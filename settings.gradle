@@ -1,0 +1,8 @@
+rootProject.name = 'ppa'
+
+//modules child
+include 'common'
+include 'domain'
+include 'infrastructure'
+include 'application'
+include 'presentation'

@@ -1,0 +1,7 @@
+description = 'Domain và các quy tắc nghiệp vụ cốt lõi'
+
+dependencies {
+    implementation project(':common')
+
+    implementation 'jakarta.validation:jakarta.validation-api:3.1.1'
+}

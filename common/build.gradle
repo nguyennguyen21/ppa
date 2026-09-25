@@ -1,0 +1,4 @@
+description = 'Các thành phần dùng chung của hệ thống'
+
+dependencies {
+}
