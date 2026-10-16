@@ -1,0 +1,32 @@
+package makko.dev.domain.repository;
+
+import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.domain.enums.SnippetStatus;
+import java.time.LocalDateTime;
+import java.util.List;
+import java.util.Optional;
+
+public interface CodeSnippetRepository {
+    Optional<CodeSnippet> findById(Integer codeId);
+    List<CodeSnippet> findAll();
+    List<CodeSnippet> findAll(int limit, int offset);
+    CodeSnippet save(CodeSnippet snippet);
+    CodeSnippet update(CodeSnippet snippet);
+    void deleteById(Integer codeId);
+
+    List<CodeSnippet> findByStatus(SnippetStatus status);
+    List<CodeSnippet> findByStatus(SnippetStatus status, int limit, int offset);
+    List<CodeSnippet> findByLanguage(String language);
+    List<CodeSnippet> findByLanguageAndStatus(String language, SnippetStatus status);
+    List<CodeSnippet> findByAssignmentId(String assignmentId);
+    List<CodeSnippet> findBySubmissionBatch(String batch);
+    List<CodeSnippet> findByBatchAndStatusAndLanguage(String batch, SnippetStatus status, String language);
+    Optional<CodeSnippet> findByDigest(String digest);
+    List<CodeSnippet> findByActorId(Integer actorId);
+    List<CodeSnippet> findByUpdatedAfter(LocalDateTime timestamp);
+    List<CodeSnippet> findProcessedUpdatedBefore(LocalDateTime timestamp);
+
+    long count();
+    long countByStatus(SnippetStatus status);
+    boolean existsByDigest(String digest);
+}
