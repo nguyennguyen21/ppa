@@ -1,0 +1,15 @@
+package makko.dev.infrastructure.persistence.repository;
+
+import makko.dev.domain.enums.ActorType;
+import org.springframework.data.jpa.repository.JpaRepository;
+import org.springframework.stereotype.Repository;
+import java.util.List;
+import java.util.Optional;
+
+@Repository
+public interface ActorJpaRepository extends JpaRepository<makko.dev.infrastructure.persistence.model.Actor, Integer> {
+    Optional<makko.dev.infrastructure.persistence.model.Actor> findByActorCode(String actorCode);
+    List<makko.dev.infrastructure.persistence.model.Actor> findByActorType(ActorType type);
+    List<makko.dev.infrastructure.persistence.model.Actor> findByIsActive(Boolean isActive);
+    boolean existsByActorCode(String actorCode);
+}
