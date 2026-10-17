@@ -14,4 +14,6 @@ public interface FeatureVectorJpaRepository extends JpaRepository<makko.dev.infr
 
     @Query("SELECT MAX(v.dimension) FROM makko.dev.infrastructure.persistence.model.FeatureVector v")
     Integer maxDimension();
+
+
 }

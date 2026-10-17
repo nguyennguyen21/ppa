@@ -13,7 +13,7 @@ import java.util.List;
 import java.util.Optional;
 
 @Repository
-public class CodeSnippetRepositoryImpl implements CodeSnippetRepository {
+public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
     private final CodeSnippetJpaRepository jpa;
     private final CodeSnippetMapper mapper;
 
