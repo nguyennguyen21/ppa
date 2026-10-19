@@ -1,25 +1,49 @@
-
-Cấu trúc dự án Clean Architecture + Gradle Multi-modules
-Gồm 5 modules :
- - common : Thành phần dùng chung
- - domain : Lõi nghiệp vụ
- - application : Điều phối Use Case
- - infrastructure : Hiện thực công nghệ bên ngoài
- - presentation : giao tiếp với bên ngoài hệ thống
 # PPA – Hệ thống phân tích mã nguồn
 
 ## 1. Giới thiệu
 
-PPA là dự án được xây dựng bằng Java và Spring Boot, sử dụng Gradle để quản lý quá trình biên dịch, kiểm thử và đóng gói ứng dụng. Repository được tổ chức theo các module nhằm phân tách trách nhiệm giữa các thành phần của hệ thống.
+PPA là dự án được phát triển bằng Java và Spring Boot, sử dụng Gradle để quản lý quá trình biên dịch, kiểm thử và đóng gói ứng dụng.
 
-## 2. Môi trường phát triển
+Dự án áp dụng **Clean Architecture kết hợp Gradle Multi-modules** nhằm phân chia trách nhiệm giữa các thành phần, giảm sự phụ thuộc giữa các lớp và giúp việc bảo trì, mở rộng hệ thống thuận tiện hơn.
 
-- **Java:** Kiểm tra phiên bản bằng `java -version`.
-- **Gradle:** Sử dụng Gradle Wrapper đi kèm repository.
+## 2. Cấu trúc dự án
+
+Dự án được tổ chức thành 5 module chính:
+
+| Module | Trách nhiệm |
+|---|---|
+| `common` | Chứa các thành phần dùng chung giữa những module, chẳng hạn các tiện ích hoặc định nghĩa chung. |
+| `domain` | Chứa các thực thể, quy tắc và logic nghiệp vụ cốt lõi của hệ thống. |
+| `application` | Điều phối các Use Case, kết nối luồng xử lý nghiệp vụ với những thành phần liên quan. |
+| `infrastructure` | Hiện thực các công nghệ bên ngoài như cơ sở dữ liệu, repository, dịch vụ AI/ML và các tích hợp kỹ thuật khác theo cấu hình dự án. |
+| `presentation` | Tiếp nhận yêu cầu từ bên ngoài và trả kết quả thông qua các thành phần giao tiếp như REST API. |
+
+Mỗi module đảm nhận một nhóm trách nhiệm riêng. Cách tổ chức này giúp phân tách nghiệp vụ khỏi các chi tiết triển khai công nghệ, đồng thời tạo điều kiện cho việc kiểm thử và phát triển từng phần của hệ thống.
+
+## 3. Công nghệ và môi trường phát triển
+
+- **Ngôn ngữ:** Java.
+- **Framework:** Spring Boot.
+- **Build tool:** Gradle Multi-modules.
+- **Kiến trúc:** Clean Architecture.
 - **IDE:** Visual Studio Code hoặc IntelliJ IDEA.
-- **Cơ sở dữ liệu:** Cấu hình theo thiết lập thực tế của dự án, nếu cần.
+- **Cơ sở dữ liệu:** Sử dụng theo cấu hình thực tế của dự án.
 
-## 3. Lấy mã nguồn
+Kiểm tra Java:
+
+```powershell
+java -version
+```
+
+Kiểm tra Gradle Wrapper:
+
+```powershell
+.\gradlew.bat --version
+```
+
+## 4. Lấy mã nguồn
+
+Clone repository:
 
 ```bash
 git clone <URL_REPOSITORY>
@@ -28,38 +52,65 @@ cd ppa
 
 Thay `<URL_REPOSITORY>` bằng URL GitHub thực tế của repository.
 
-## 4. Build dự án
+## 5. Build dự án
 
-Trên Windows PowerShell:
+Trên Windows PowerShell, chạy:
 
 ```powershell
 .\gradlew.bat build
 ```
 
-Lệnh này thực hiện các tác vụ build được Gradle cấu hình, bao gồm kiểm thử nếu chúng nằm trong luồng build.
+Lệnh này thực hiện các tác vụ build được cấu hình trong Gradle, bao gồm biên dịch và các tác vụ kiểm thử thuộc luồng build.
 
-## 5. Chạy kiểm thử
+Nếu build thành công, Gradle thường hiển thị:
+
+```text
+BUILD SUCCESSFUL
+```
+
+Nếu có lỗi, kiểm tra thông báo trong Terminal để xác định module hoặc tác vụ gặp vấn đề.
+
+## 6. Chạy kiểm thử
+
+Chạy các bài kiểm thử được cấu hình trong dự án:
 
 ```powershell
 .\gradlew.bat test
 ```
 
-Sau khi chạy, kiểm tra kết quả trong Terminal và báo cáo kiểm thử HTML do Gradle tạo ra, nếu có. Với dự án nhiều module, báo cáo có thể nằm trong thư mục `build/reports/tests/test/` của từng module.
+Kiểm tra kết quả trong Terminal. Nếu Gradle tạo báo cáo HTML, báo cáo thường nằm trong thư mục `build/reports/tests/test/` của module tương ứng.
 
-## 6. Chạy ứng dụng
+Lưu ý: Kết quả kiểm thử phụ thuộc vào số lượng test hiện có và cấu hình của từng module.
 
-Cần xác định module chứa lớp khởi chạy Spring Boot và cấu hình ứng dụng trước khi chạy. Nếu module đó có task `bootRun`, có thể sử dụng:
+## 7. Chạy ứng dụng
+
+Trước khi chạy, cần xác định module chứa lớp khởi chạy Spring Boot và kiểm tra các cấu hình cần thiết, chẳng hạn thông tin kết nối cơ sở dữ liệu hoặc dịch vụ bên ngoài.
+
+Nếu module có task `bootRun`, sử dụng:
 
 ```powershell
 .\gradlew.bat :<ten-module>:bootRun
 ```
 
-Thay `<ten-module>` bằng tên module thực tế. Nếu dự án yêu cầu cơ sở dữ liệu hoặc dịch vụ bên ngoài, hãy cấu hình chúng trước khi khởi chạy.
+Thay `<ten-module>` bằng tên module thực tế chứa ứng dụng Spring Boot. Không chạy lệnh với tên module giả định khi chưa xác minh cấu hình Gradle.
 
-## 7. Trạng thái baseline
+## 8. Baseline dự án
 
-Trạng thái build, kiểm thử và các vấn đề đã biết được ghi nhận trong báo cáo TH1. Tag `course-baseline` được sử dụng để đánh dấu phiên bản baseline đã được nhóm xác định và kiểm tra.
+Tag `course-baseline` được sử dụng để đánh dấu phiên bản nền của dự án đã được lựa chọn và kiểm tra trong khuôn khổ bài thực hành TH1.
 
-## 8. Git workflow
+Trạng thái build, kiểm thử và các vấn đề đã biết được ghi nhận trong báo cáo TH1, làm cơ sở đối chiếu với những thay đổi được thực hiện sau baseline.
 
-Các thay đổi sau baseline được thực hiện trên branch riêng và gửi Pull Request vào `main`. Không commit trực tiếp lên `main`. Mỗi Pull Request cần nêu rõ mục đích, nội dung thay đổi và kết quả kiểm tra phù hợp.
+## 9. Git workflow
+
+Các thay đổi sau baseline được thực hiện trên branch riêng và gửi Pull Request để xem xét trước khi hợp nhất vào `main`.
+
+Quy trình cơ bản:
+
+1. Tạo branch theo nội dung công việc hoặc Issue.
+2. Thực hiện và kiểm tra thay đổi.
+3. Commit với thông điệp mô tả rõ mục đích.
+4. Push branch lên GitHub.
+5. Tạo Pull Request, liên kết Issue liên quan và kiểm tra nội dung thay đổi.
+6. Merge Pull Request vào `main` theo quy trình của dự án.
+
+Không commit trực tiếp lên `main` đối với các thay đổi sau baseline theo yêu cầu của bài thực hành TH1.
