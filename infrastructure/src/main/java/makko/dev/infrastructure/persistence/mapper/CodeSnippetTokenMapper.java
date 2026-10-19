@@ -1,5 +1,6 @@
 package makko.dev.infrastructure.persistence.mapper;
 
+import makko.dev.domain.enums.TokenType;
 import org.springframework.stereotype.Component;
 import java.util.Collections;
 import java.util.List;
@@ -20,7 +21,7 @@ public class CodeSnippetTokenMapper {
         if (jpa.getCodeSnippet() != null) d.setCodeSnippet(codeSnippetMapper.toDomain(jpa.getCodeSnippet()));
         d.setTokenData(jpa.getTokenData());
         d.setTokenPosition(jpa.getTokenPosition());
-        d.setTokenType(jpa.getTokenType());
+        d.setTokenType(String.valueOf(TokenType.valueOf(jpa.getTokenType())));
         d.setTokenLength(jpa.getTokenLength());
         d.setLineNumber(jpa.getLineNumber());
         d.setColumnNumber(jpa.getColumnNumber());

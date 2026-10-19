@@ -5,4 +5,40 @@ plugins {
 dependencies {
     implementation project(':domain')
     implementation project(':common')
+
+
+    implementation 'org.springframework.boot:spring-boot-starter-web:3.2.5'
+    implementation 'org.springframework.boot:spring-boot-starter:3.2.5'
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+    implementation 'org.springframework.boot:spring-boot-starter-json'
+    implementation 'org.springframework:spring-tx:6.1.4'
+    compileOnly 'org.projectlombok:lombok:1.18.42'
+    annotationProcessor 'org.projectlombok:lombok:1.18.42'
+
+    implementation 'org.springframework.ai:spring-ai-model'
+    implementation 'com.fasterxml.jackson.core:jackson-databind'
+
+    testImplementation 'org.springframework.boot:spring-boot-starter-test:3.2.0'
+    testImplementation 'org.mockito:mockito-core:5.7.0'
+    testImplementation("org.junit.jupiter:junit-jupiter:5.10.2")
+    testImplementation 'net.bytebuddy:byte-buddy:1.15.4'
+    testImplementation 'net.bytebuddy:byte-buddy-agent:1.15.4'
+
+    testImplementation 'org.mockito:mockito-core:5.14.2'
+    testImplementation 'org.mockito:mockito-junit-jupiter:5.14.2'
+    // Required runtime dependency for JUnit Platform
+    testRuntimeOnly("org.junit.platform:junit-platform-launcher")
+    testImplementation 'org.assertj:assertj-core:3.24.2'
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.mockito:mockito-junit-jupiter'
+    testImplementation 'org.assertj:assertj-core'
+}
+
+test {
+    useJUnitPlatform()
+    jvmArgs '-Dnet.bytebuddy.experimental=true'
+    testLogging {
+        events "passed", "skipped", "failed"
+        exceptionFormat "full"
+    }
 }

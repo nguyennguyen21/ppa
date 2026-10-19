@@ -10,10 +10,11 @@ import java.util.stream.Collectors;
 public class CodeSnippetMapper {
     @Lazy
     private final ActorMapper actorMapper;
-
-    public CodeSnippetMapper(ActorMapper actorMapper) {
+    public CodeSnippetMapper(@Lazy ActorMapper actorMapper) {
         this.actorMapper = actorMapper;
     }
+
+
 
     public makko.dev.domain.entity.CodeSnippet toDomain(makko.dev.infrastructure.persistence.model.CodeSnippet jpa) {
         if (jpa == null) return null;

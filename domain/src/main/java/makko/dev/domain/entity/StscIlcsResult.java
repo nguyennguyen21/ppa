@@ -1,10 +1,14 @@
 package makko.dev.domain.entity;
 
+import lombok.AllArgsConstructor;
+import lombok.Builder;
+import lombok.NoArgsConstructor;
 import makko.dev.domain.enums.AlgorithmUsed;
 
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
-
+@AllArgsConstructor
+@Builder
 public class StscIlcsResult {
 
     private Integer stscIlcsId;
@@ -19,6 +23,7 @@ public class StscIlcsResult {
     private LocalDateTime createdAt;
 
     public StscIlcsResult() {}
+
 
     public Integer getStscIlcsId() { return stscIlcsId; }
     public void setStscIlcsId(Integer stscIlcsId) { this.stscIlcsId = stscIlcsId; }

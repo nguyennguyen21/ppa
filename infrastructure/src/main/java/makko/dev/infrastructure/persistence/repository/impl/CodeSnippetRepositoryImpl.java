@@ -48,4 +48,13 @@ public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
     @Override public long count() { return jpa.count(); }
     @Override public long countByStatus(SnippetStatus s) { return jpa.countByStatus(s); }
     @Override public boolean existsByDigest(String d) { return jpa.existsByDigest(d); }
+
+    public List<CodeSnippet> findByAssignmentIdAndStatus(
+            String assignmentId,
+            SnippetStatus snippetStatus
+    ) {
+        return mapper.toDomainList(
+                jpa.findByAssignmentIdAndStatus(assignmentId, snippetStatus)
+        );
+    }
 }

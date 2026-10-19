@@ -36,10 +36,9 @@ public class CodeSnippetToken {
     @Column(name = "token_position", nullable = false)
     private Integer tokenPosition;
 
-    @Enumerated(EnumType.STRING)
-    @Column(name = "token_type", nullable = false,
-            columnDefinition = "ENUM('identifier','keyword','operator','literal','number','string','comment','whitespace','delimiter','type','function','variable','other')")
-    private TokenType tokenType;
+
+    @Column(name = "token_type", nullable = false)
+    private String tokenType;
 
     @Column(name = "token_length")
     private Integer tokenLength;

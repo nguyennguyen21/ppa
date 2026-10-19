@@ -2,19 +2,21 @@ spring:
   application:
     name: ppa
 
-  spring:
-    datasource:
-      url: jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
-      username: root
-      password: 1234
+  datasource:
+    url: jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
+    username: root
+    password: 1234
+    driver-class-name: com.mysql.cj.jdbc.Driver
 
-    jpa:
+  jpa:
+    hibernate:
+      ddl-auto: update  # <-- ĐỔI THÀNH 'update' ĐỂ TỰ ĐỘNG TẠO BẢNG
+    show-sql: true
+    properties:
       hibernate:
-        ddl-auto: validate
-      show-sql: true
-      properties:
-        hibernate:
-          format_sql: true
+        format_sql: true
+        dialect: org.hibernate.dialect.MySQLDialect
+
   ai:
     ollama:
       base-url: http://localhost:11434

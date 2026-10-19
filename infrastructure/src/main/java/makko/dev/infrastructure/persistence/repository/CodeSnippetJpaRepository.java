@@ -33,4 +33,6 @@ public interface CodeSnippetJpaRepository extends JpaRepository<makko.dev.infras
 
     long countByStatus(SnippetStatus status);
     boolean existsByDigest(String digest);
+
+    List<CodeSnippet> findByAssignmentIdAndStatus(String assignmentId, SnippetStatus snippetStatus);
 }

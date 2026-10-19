@@ -1,32 +1,38 @@
 plugins {
+    id 'java' // Bắt buộc phải có
     id 'org.springframework.boot'
+    id 'io.spring.dependency-management' // Bắt buộc để quản lý version Spring
 }
 
 description = 'Presentation - REST API và giao tiếp với client'
 
 dependencies {
+    // 1. Các module nội bộ
     implementation project(':application')
     implementation project(':common')
     implementation project(':infrastructure')
 
-    implementation 'org.springframework.boot:spring-boot-starter-webmvc'
+    // 2. SỬA LỖI: Đổi webmvc thành web
+    implementation 'org.springframework.boot:spring-boot-starter-web'
+
+
+    implementation 'org.springframework.boot:spring-boot-starter-data-jpa'
+
     implementation 'org.springframework.boot:spring-boot-starter-security'
-    implementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client'
+    implementation 'org.springframework.boot:spring-boot-starter-oauth2-client' // Sửa lại tên cho chuẩn
     implementation 'org.springframework.boot:spring-boot-starter-thymeleaf'
     implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
     implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
-
+    implementation 'org.springframework.boot:spring-boot-starter-validation'
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
     compileOnly 'org.projectlombok:lombok'
     annotationProcessor 'org.projectlombok:lombok'
 
-    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-security-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-security-oauth2-client-test'
-    testImplementation 'org.springframework.boot:spring-boot-starter-thymeleaf-test'
+    // 3. SỬA LỖI: Dùng spring-boot-starter-test chuẩn
+    testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.security:spring-security-test'
 
     testCompileOnly 'org.projectlombok:lombok'
     testAnnotationProcessor 'org.projectlombok:lombok'
-    testRuntimeOnly 'org.junit.platform:junit-platform-launcher'
 }

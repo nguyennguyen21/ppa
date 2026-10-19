@@ -10,7 +10,7 @@ public class CodeSnippetToken {
     private CodeSnippet codeSnippet;
     private String tokenData;
     private Integer tokenPosition;
-    private TokenType tokenType;
+    private String tokenType;
     private Integer tokenLength;
     private Integer lineNumber;
     private Integer columnNumber;
@@ -34,8 +34,8 @@ public class CodeSnippetToken {
     public Integer getTokenPosition() { return tokenPosition; }
     public void setTokenPosition(Integer tokenPosition) { this.tokenPosition = tokenPosition; }
 
-    public TokenType getTokenType() { return tokenType; }
-    public void setTokenType(TokenType tokenType) { this.tokenType = tokenType; }
+    public String getTokenType() { return tokenType; }
+    public void setTokenType(String tokenType) { this.tokenType = tokenType; }
 
     public Integer getTokenLength() { return tokenLength; }
     public void setTokenLength(Integer tokenLength) { this.tokenLength = tokenLength; }
