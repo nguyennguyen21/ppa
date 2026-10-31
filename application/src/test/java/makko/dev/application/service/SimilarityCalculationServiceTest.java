@@ -140,18 +140,49 @@ class SimilarityCalculationServiceTest {
     @Test
     @DisplayName("Should determine severity correctly for high similarity")
     void calculateSimilarity_HighSimilarity_ReturnsCriticalSeverity() {
-        // Given
-        when(kgramIndexRepository.findByCodeSnippetId(anyInt())).thenReturn(Collections.emptyList());
+        // Given - Identical code and identical metrics
+        String identicalCode = """
+            public void calculate(int x) {
+                int firstValue = 10;
+                int secondValue = 20;
+                int thirdValue = firstValue + secondValue;
+                int fourthValue = thirdValue * 2;
+                return;
+            }
+            """;
+
+        snippet1.setNormalizedContent(identicalCode);
+        snippet2.setNormalizedContent(identicalCode);
+
+        metrics1 = createMetrics(10, 5, 2, 1, 3, 8);
+        metrics2 = createMetrics(10, 5, 2, 1, 3, 8);
+
+        when(kgramIndexRepository.findByCodeSnippetId(anyInt()))
+                .thenReturn(Collections.emptyList());
+
         when(winnowingService.calculateSimilarity(anyList(), anyList()))
                 .thenReturn(new BigDecimal("0.95"));
+
         when(winnowingService.findMatchingSegments(anyList(), anyList()))
                 .thenReturn(Collections.emptyList());
 
         // When
         SimilarityCalculationService.SimilarityResult result =
-                similarityCalculationService.calculateSimilarity(snippet1, metrics1, snippet2, metrics2);
+                similarityCalculationService.calculateSimilarity(
+                        snippet1, metrics1, snippet2, metrics2
+                );
 
         // Then
+        assertThat(result).isNotNull();
+        assertThat(result.winnowingSimilarity())
+                .isEqualByComparingTo(new BigDecimal("0.95"));
+
+        assertThat(result.tfidfSimilarity())
+                .isEqualByComparingTo(BigDecimal.ONE);
+
+        assertThat(result.structuralSimilarity())
+                .isEqualByComparingTo(BigDecimal.ONE);
+
         assertThat(result.severity()).isEqualTo("CRITICAL");
     }
 
