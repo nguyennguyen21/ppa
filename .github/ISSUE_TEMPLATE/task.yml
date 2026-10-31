@@ -1,0 +1,65 @@
+name: Task / Feature Request
+description: Create a task or request a new feature
+title: "[TASK] "
+labels:
+  - enhancement
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Task Description
+        Describe the task or feature that needs to be implemented.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Description
+      description: Clearly describe the task.
+      placeholder: Describe what needs to be done...
+    validations:
+      required: true
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason / Motivation
+      description: Explain why this task is necessary.
+      placeholder: Explain the purpose of this task...
+    validations:
+      required: true
+
+  - type: textarea
+    id: requirements
+    attributes:
+      label: Requirements
+      description: List the expected requirements.
+      placeholder: |
+        - Requirement 1
+        - Requirement 2
+        - Requirement 3
+    validations:
+      required: true
+
+  - type: textarea
+    id: acceptance
+    attributes:
+      label: Acceptance Criteria
+      description: Define when this task is considered completed.
+      placeholder: |
+        - [ ] Requirement 1 is completed
+        - [ ] Tests pass
+        - [ ] Documentation is updated
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - Low
+        - Medium
+        - High
+        - Critical
+    validations:
+      required: true
