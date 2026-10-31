@@ -16,4 +16,5 @@ public interface AstNodeRepository {
     void deleteByAstId(Integer astId);
     long countByAstId(Integer astId);
     long countByAstIdAndNodeType(Integer astId, String nodeType);
+    void updateParentNodeId(Integer nodeId, Integer parentNodeId);
 }

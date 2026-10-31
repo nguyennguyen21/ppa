@@ -4,12 +4,15 @@ import makko.dev.domain.entity.CodeFeatureMetrics;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.entity.KgramIndex;
 import makko.dev.domain.repository.KgramIndexRepository;
+import makko.dev.domain.repository.SimilarityResultRepository;
+import makko.dev.domain.enums.MethodType; // <-- THÊM IMPORT
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
+import java.time.LocalDateTime; // <-- THÊM IMPORT
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -24,11 +27,14 @@ public class SimilarityCalculationService {
 
     private final WinnowingService winnowingService;
     private final KgramIndexRepository kgramIndexRepository;
+    private final SimilarityResultRepository similarityResultRepository;
+
 
     public SimilarityCalculationService(WinnowingService winnowingService,
-                                        KgramIndexRepository kgramIndexRepository) {
+                                        KgramIndexRepository kgramIndexRepository , SimilarityResultRepository similarityResultRepository) {
         this.winnowingService = winnowingService;
         this.kgramIndexRepository = kgramIndexRepository;
+        this.similarityResultRepository = similarityResultRepository; // <-- THÊM DÒNG NÀY ĐỂ FIX LỖI "might not have been initialized"
     }
 
     /**
@@ -93,6 +99,45 @@ public class SimilarityCalculationService {
                 fingerprints1.size(),
                 fingerprints2.size()
         );
+    }
+
+    // 🆕 THÊM METHOD MỚI ĐỂ TÍNH TOÁN VÀ LƯU XUỐNG DATABASE
+    public makko.dev.domain.entity.SimilarityResult calculateAndSave(CodeSnippet snippet1, CodeFeatureMetrics metrics1,
+                                                                     CodeSnippet snippet2, CodeFeatureMetrics metrics2,
+                                                                     MethodType methodType, BigDecimal threshold) {
+        long startTime = System.currentTimeMillis();
+
+        // Gọi lại hàm calculateSimilarity cũ (trả về record)
+        SimilarityResult calcResult = calculateSimilarity(snippet1, metrics1, snippet2, metrics2);
+
+        long endTime = System.currentTimeMillis();
+
+        // Map sang Entity (Dùng Fully Qualified Name để tránh trùng tên với record SimilarityResult ở cuối file)
+        makko.dev.domain.entity.SimilarityResult entity = new makko.dev.domain.entity.SimilarityResult();
+        entity.setFirstSnippet(snippet1);
+        entity.setSecondSnippet(snippet2);
+        entity.setMethodType(methodType != null ? methodType : MethodType.COMPOSITE);
+        entity.setSimScore(calcResult.overallSimilarity());
+        entity.setThresholdPassed(calcResult.overallSimilarity().compareTo(threshold) >= 0);
+        entity.setThresholdValue(threshold);
+        entity.setWeightConfig("{\"winnowing\":0.60,\"tfidf\":0.25,\"structural\":0.15}");
+        entity.setExecutionTimeMs(BigDecimal.valueOf(endTime - startTime));
+
+        // Đóng gói chi tiết vào JSON
+        String detailJson = String.format(
+                "{\"winnowing\":%s,\"tfidf\":%s,\"structural\":%s,\"severity\":\"%s\",\"matches\":%d,\"fp1\":%d,\"fp2\":%d}",
+                calcResult.winnowingSimilarity(), calcResult.tfidfSimilarity(), calcResult.structuralSimilarity(),
+                calcResult.severity(), calcResult.matchingSegmentsCount(), calcResult.fingerprintCount1(), calcResult.fingerprintCount2()
+        );
+        entity.setDetailJson(detailJson);
+        entity.setCreatedAt(LocalDateTime.now());
+
+        // Lưu vào DB thông qua Repository
+        makko.dev.domain.entity.SimilarityResult savedEntity = similarityResultRepository.save(entity);
+        log.info("✅ Đã lưu kết quả so sánh ID: {} giữa snippet {} và {} vào DB.",
+                savedEntity.getResultId(), snippet1.getCodeId(), snippet2.getCodeId());
+
+        return savedEntity;
     }
 
     /**

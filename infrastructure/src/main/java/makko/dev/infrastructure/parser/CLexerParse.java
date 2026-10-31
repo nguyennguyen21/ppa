@@ -1,280 +1,802 @@
 package makko.dev.infrastructure.parser;
 
+import makko.dev.application.service.CodeLexerService;
 import makko.dev.domain.entity.CodeSnippetToken;
 import makko.dev.domain.enums.TokenType;
 import org.springframework.stereotype.Service;
-import makko.dev.application.service.CodeLexerService;
 
+import java.time.LocalDateTime;
 import java.util.*;
 
 @Service
 public class CLexerParse implements CodeLexerService {
 
-    // === Keyword Map (Từ C_TOKENS.hpp) ===
+    // =========================================================
+    // 1. KEYWORDS
+    // =========================================================
+
     private static final Map<String, TokenType> KEYWORDS = new HashMap<>();
+
     private static final Set<String> STANDARD_TYPEDEFS = Set.of(
-            "size_t", "wchar_t", "ptrdiff_t", "max_align_t", "nullptr_t",
-            "FILE", "fpos_t", "time_t", "clock_t", "va_list"
+            "size_t", "wchar_t", "ptrdiff_t", "max_align_t",
+            "nullptr_t", "FILE", "fpos_t", "time_t",
+            "clock_t", "va_list"
     );
 
-    // === Operator Map (Longest match first) ===
+    // =========================================================
+    // 2. OPERATORS
+    // =========================================================
+
     private static final List<Map.Entry<String, TokenType>> OPERATORS = new ArrayList<>();
 
     static {
-        // Initialize Keywords
-        addKeyword("auto", TokenType.AUTO); addKeyword("break", TokenType.BREAK);
-        addKeyword("case", TokenType.CASE); addKeyword("char", TokenType.CHAR);
-        addKeyword("const", TokenType.CONST); addKeyword("continue", TokenType.CONTINUE);
-        addKeyword("default", TokenType.DEFAULT); addKeyword("do", TokenType.DO);
-        addKeyword("double", TokenType.DOUBLE); addKeyword("else", TokenType.ELSE);
-        addKeyword("enum", TokenType.ENUM); addKeyword("extern", TokenType.EXTERN);
-        addKeyword("float", TokenType.FLOAT); addKeyword("for", TokenType.FOR);
-        addKeyword("goto", TokenType.GOTO); addKeyword("if", TokenType.IF);
-        addKeyword("inline", TokenType.INLINE); addKeyword("int", TokenType.INT);
-        addKeyword("long", TokenType.LONG); addKeyword("register", TokenType.REGISTER);
-        addKeyword("restrict", TokenType.RESTRICT); addKeyword("return", TokenType.RETURN);
-        addKeyword("short", TokenType.SHORT); addKeyword("signed", TokenType.SIGNED);
-        addKeyword("sizeof", TokenType.SIZEOF); addKeyword("static", TokenType.STATIC);
-        addKeyword("struct", TokenType.STRUCT); addKeyword("switch", TokenType.SWITCH);
-        addKeyword("typedef", TokenType.TYPEDEF); addKeyword("union", TokenType.UNION);
-        addKeyword("unsigned", TokenType.UNSIGNED); addKeyword("void", TokenType.VOID);
-        addKeyword("volatile", TokenType.VOLATILE); addKeyword("while", TokenType.WHILE);
-        addKeyword("_Alignas", TokenType.ALIGNAS); addKeyword("_Bool", TokenType.BOOL);
+        // --- C Keywords ---
+        addKeyword("auto", TokenType.AUTO);
+        addKeyword("break", TokenType.BREAK);
+        addKeyword("case", TokenType.CASE);
+        addKeyword("char", TokenType.CHAR);
+        addKeyword("const", TokenType.CONST);
+        addKeyword("continue", TokenType.CONTINUE);
+        addKeyword("default", TokenType.DEFAULT);
+        addKeyword("do", TokenType.DO);
+        addKeyword("double", TokenType.DOUBLE);
+        addKeyword("else", TokenType.ELSE);
+        addKeyword("enum", TokenType.ENUM);
+        addKeyword("extern", TokenType.EXTERN);
+        addKeyword("float", TokenType.FLOAT);
+        addKeyword("for", TokenType.FOR);
+        addKeyword("goto", TokenType.GOTO);
+        addKeyword("if", TokenType.IF);
+        addKeyword("inline", TokenType.INLINE);
+        addKeyword("int", TokenType.INT);
+        addKeyword("long", TokenType.LONG);
+        addKeyword("register", TokenType.REGISTER);
+        addKeyword("restrict", TokenType.RESTRICT);
+        addKeyword("return", TokenType.RETURN);
+        addKeyword("short", TokenType.SHORT);
+        addKeyword("signed", TokenType.SIGNED);
+        addKeyword("sizeof", TokenType.SIZEOF);
+        addKeyword("static", TokenType.STATIC);
+        addKeyword("struct", TokenType.STRUCT);
+        addKeyword("switch", TokenType.SWITCH);
+        addKeyword("typedef", TokenType.TYPEDEF);
+        addKeyword("union", TokenType.UNION);
+        addKeyword("unsigned", TokenType.UNSIGNED);
+        addKeyword("void", TokenType.VOID);
+        addKeyword("volatile", TokenType.VOLATILE);
+        addKeyword("while", TokenType.WHILE);
+        addKeyword("_Alignas", TokenType.ALIGNAS);
+        addKeyword("_Bool", TokenType.BOOL);
         addKeyword("_Noreturn", TokenType.NORETURN);
 
-        // Initialize Operators (Sorted by length descending for longest match)
-        addOp("<<=", TokenType.SHIFT_LEFT_ASSIGN); addOp(">>=", TokenType.SHIFT_RIGHT_ASSIGN);
-        addOp("+=", TokenType.PLUS_ASSIGN); addOp("-=", TokenType.MINUS_ASSIGN);
-        addOp("*=", TokenType.MUL_ASSIGN); addOp("/=", TokenType.DIV_ASSIGN);
-        addOp("%=", TokenType.MOD_ASSIGN); addOp("&=", TokenType.BIT_AND_ASSIGN);
-        addOp("|=", TokenType.BIT_OR_ASSIGN); addOp("^=", TokenType.BIT_XOR_ASSIGN);
-        addOp("==", TokenType.EQUAL); addOp("!=", TokenType.NOT_EQUAL);
-        addOp("<=", TokenType.LESS_EQUAL); addOp(">=", TokenType.GREATER_EQUAL);
-        addOp("&&", TokenType.AND); addOp("||", TokenType.OR);
-        addOp("<<", TokenType.SHIFT_LEFT); addOp(">>", TokenType.SHIFT_RIGHT);
-        addOp("++", TokenType.INCREMENT); addOp("--", TokenType.DECREMENT);
+        // --- BỔ SUNG: Từ khóa C++ quan trọng ---
+        // Được đưa vào KEYWORDS để tầng Clone Detection không chuẩn hóa nhầm thành $p như IDENTIFIER.
+        // Lưu ý: Nếu enum TokenType của bạn chưa có KEYWORD, hãy thêm nó hoặc thay bằng TokenType.IDENTIFIER 
+        // nhưng phải cấu hình tầng dịch vụ bỏ qua việc chuẩn hóa các từ này.
+        addKeyword("class", TokenType.KEYWORD);
+        addKeyword("namespace", TokenType.KEYWORD);
+        addKeyword("template", TokenType.KEYWORD);
+        addKeyword("true", TokenType.KEYWORD);
+        addKeyword("false", TokenType.KEYWORD);
+        addKeyword("nullptr", TokenType.KEYWORD);
+        addKeyword("public", TokenType.KEYWORD);
+        addKeyword("private", TokenType.KEYWORD);
+        addKeyword("protected", TokenType.KEYWORD);
+        addKeyword("virtual", TokenType.KEYWORD);
+        addKeyword("constexpr", TokenType.KEYWORD);
+        addKeyword("decltype", TokenType.KEYWORD);
+        addKeyword("override", TokenType.KEYWORD);
+        addKeyword("final", TokenType.KEYWORD);
+        addKeyword("noexcept", TokenType.KEYWORD);
+        addKeyword("friend", TokenType.KEYWORD);
+        addKeyword("explicit", TokenType.KEYWORD);
+        addKeyword("_Alignof", TokenType.KEYWORD);
+        addKeyword("_Atomic", TokenType.KEYWORD);
+        addKeyword("_Generic", TokenType.KEYWORD);
+        addKeyword("_Static_assert", TokenType.KEYWORD);
+        addKeyword("_Thread_local", TokenType.KEYWORD);
+
+        // --- Toán tử nhiều ký tự được ưu tiên trước (đã sắp xếp giảm dần độ dài) ---
+        addOp("<<=", TokenType.SHIFT_LEFT_ASSIGN);
+        addOp(">>=", TokenType.SHIFT_RIGHT_ASSIGN);
+        addOp("+=", TokenType.PLUS_ASSIGN);
+        addOp("-=", TokenType.MINUS_ASSIGN);
+        addOp("*=", TokenType.MUL_ASSIGN);
+        addOp("/=", TokenType.DIV_ASSIGN);
+        addOp("%=", TokenType.MOD_ASSIGN);
+        addOp("&=", TokenType.BIT_AND_ASSIGN);
+        addOp("|=", TokenType.BIT_OR_ASSIGN);
+        addOp("^=", TokenType.BIT_XOR_ASSIGN);
+        addOp("==", TokenType.EQUAL);
+        addOp("!=", TokenType.NOT_EQUAL);
+        addOp("<=", TokenType.LESS_EQUAL);
+        addOp(">=", TokenType.GREATER_EQUAL);
+        addOp("&&", TokenType.AND);
+        addOp("||", TokenType.OR);
+        addOp("<<", TokenType.SHIFT_LEFT);
+        addOp(">>", TokenType.SHIFT_RIGHT);
+        addOp("++", TokenType.INCREMENT);
+        addOp("--", TokenType.DECREMENT);
         addOp("->", TokenType.ARROW);
 
-        addOp("=", TokenType.ASSIGN); addOp("+", TokenType.PLUS); addOp("-", TokenType.MINUS);
-        addOp("*", TokenType.MULTIPLY); addOp("/", TokenType.DIVIDE); addOp("%", TokenType.MODULO);
-        addOp("&", TokenType.BIT_AND); addOp("|", TokenType.BIT_OR); addOp("^", TokenType.BIT_XOR);
-        addOp("~", TokenType.BIT_NOT); addOp("!", TokenType.NOT);
-        addOp("<", TokenType.LESS); addOp(">", TokenType.GREATER);
-        addOp("?", TokenType.QUESTION); addOp(":", TokenType.COLON);
-        addOp("{", TokenType.LBRACE); addOp("}", TokenType.RBRACE);
-        addOp("(", TokenType.LPAREN); addOp(")", TokenType.RPAREN);
-        addOp("[", TokenType.LSQBRACKET); addOp("]", TokenType.RSQBRACKET);
-        addOp(";", TokenType.SEMICOLON); addOp(",", TokenType.COMMA);
-        addOp(".", TokenType.DOT); addOp("#", TokenType.PREPROCESSOR);
+        // --- BỔ SUNG: Toán tử C++ còn thiếu ---
+        // Sử dụng TokenType.OPERATOR làm fallback an toàn. Bạn có thể thay bằng enum cụ thể nếu đã có.
+        addOp("<=>", TokenType.OPERATOR);       // Three-way comparison (C++20)
+        addOp("->*", TokenType.OPERATOR);       // Pointer-to-member dereference
+        addOp(".*", TokenType.OPERATOR);        // Pointer-to-member
+        addOp("::", TokenType.OPERATOR);        // Scope resolution
+        addOp("##", TokenType.OPERATOR);        // Token paste (macro)
+        addOp("...", TokenType.OPERATOR);       // Variadic / pack expansion
+
+        // --- Toán tử một ký tự ---
+        addOp("=", TokenType.ASSIGN);
+        addOp("+", TokenType.PLUS);
+        addOp("-", TokenType.MINUS);
+        addOp("*", TokenType.MULTIPLY);
+        addOp("/", TokenType.DIVIDE);
+        addOp("%", TokenType.MODULO);
+        addOp("&", TokenType.BIT_AND);
+        addOp("|", TokenType.BIT_OR);
+        addOp("^", TokenType.BIT_XOR);
+        addOp("~", TokenType.BIT_NOT);
+        addOp("!", TokenType.NOT);
+        addOp("<", TokenType.LESS);
+        addOp(">", TokenType.GREATER);
+        addOp("?", TokenType.QUESTION);
+        addOp(":", TokenType.COLON);
+        addOp("{", TokenType.LBRACE);
+        addOp("}", TokenType.RBRACE);
+        addOp("(", TokenType.LPAREN);
+        addOp(")", TokenType.RPAREN);
+        addOp("[", TokenType.LSQBRACKET);
+        addOp("]", TokenType.RSQBRACKET);
+        addOp(";", TokenType.SEMICOLON);
+        addOp(",", TokenType.COMMA);
+        addOp(".", TokenType.DOT);
+        addOp("#", TokenType.PREPROCESSOR);
+
+        // Sắp xếp toán tử theo độ dài giảm dần để ưu tiên khớp toán tử dài hơn trước
+        OPERATORS.sort(
+                Comparator.comparingInt(
+                        (Map.Entry<String, TokenType> entry) -> entry.getKey().length()
+                ).reversed()
+        );
     }
 
-    private static void addKeyword(String word, TokenType type) { KEYWORDS.put(word, type); }
-    private static void addOp(String op, TokenType type) { OPERATORS.add(Map.entry(op, type)); }
+    private static void addKeyword(String word, TokenType type) {
+        KEYWORDS.put(word, type);
+    }
 
-    /**
-     * Main tokenize method matching Moore machine behavior
-     */
+    private static void addOp(String operator, TokenType type) {
+        OPERATORS.add(new AbstractMap.SimpleImmutableEntry<>(operator, type));
+    }
+
+    // =========================================================
+    // 3. MAIN TOKENIZER
+    // =========================================================
+
+    @Override
     public List<CodeSnippetToken> tokenize(String code) {
         List<CodeSnippetToken> tokens = new ArrayList<>();
+
+        if (code == null || code.isEmpty()) {
+            tokens.add(createToken("", TokenType.TOKEN_EOF, 1, 1));
+            return tokens;
+        }
+
         Set<String> userDefinedTypes = new HashSet<>(STANDARD_TYPEDEFS);
 
-        int i = 0, n = code.length(), line = 1, col = 1;
-        boolean isDeadCode = false;
-        boolean afterReturnBreak = false;
-        String conditionalKeyword = "";
+        int i = 0;
+        int n = code.length();
+        int line = 1;
+        int col = 1;
 
         while (i < n) {
             char c = code.charAt(i);
 
-            // 1. Whitespace handling
+            // -------------------------------------------------
+            // 1. Whitespace
+            // -------------------------------------------------
             if (Character.isWhitespace(c)) {
-                if (c == '\n') { line++; col = 1; } else { col++; }
-                i++; continue;
+                if (c == '\n') {
+                    line++;
+                    col = 1;
+                } else if (c == '\r') {
+                    if (i + 1 >= n || code.charAt(i + 1) != '\n') {
+                        line++;
+                    }
+                    col = 1;
+                } else {
+                    col++;
+                }
+                i++;
+                continue;
             }
 
-            // 2. Comments (Skip completely like Moore machine)
+            // -------------------------------------------------
+            // 2. Comments
+            // -------------------------------------------------
             if (c == '/' && i + 1 < n) {
-                if (code.charAt(i + 1) == '/') {
-                    while (i < n && code.charAt(i) != '\n') { i++; col++; }
-                    continue;
-                } else if (code.charAt(i + 1) == '*') {
-                    i += 2; col += 2;
-                    while (i + 1 < n && !(code.charAt(i) == '*' && code.charAt(i + 1) == '/')) {
-                        if (code.charAt(i) == '\n') { line++; col = 1; } else { col++; }
+                char next = code.charAt(i + 1);
+
+                // Line comment: // ...
+                if (next == '/') {
+                    i += 2;
+                    col += 2;
+                    while (i < n && code.charAt(i) != '\n' && code.charAt(i) != '\r') {
                         i++;
+                        col++;
                     }
-                    i += 2; col += 2; continue;
+                    continue;
+                }
+
+                // Block comment: /* ... */
+                if (next == '*') {
+                    i += 2;
+                    col += 2;
+                    while (i < n) {
+                        if (i + 1 < n && code.charAt(i) == '*' && code.charAt(i + 1) == '/') {
+                            i += 2;
+                            col += 2;
+                            break;
+                        }
+                        char ch = code.charAt(i);
+                        if (ch == '\r') {
+                            if (i + 1 < n && code.charAt(i + 1) == '\n') {
+                                i += 2;
+                            } else {
+                                i++;
+                            }
+                            line++;
+                            col = 1;
+                        } else if (ch == '\n') {
+                            i++;
+                            line++;
+                            col = 1;
+                        } else {
+                            i++;
+                            col++;
+                        }
+                    }
+                    continue;
                 }
             }
 
-            // 3. Preprocessor directives (Handled but not emitted to AST usually)
-            if (c == '#') {
-                StringBuilder sb = new StringBuilder("#"); i++; col++;
-                while (i < n && code.charAt(i) != '\n') { sb.append(code.charAt(i)); i++; col++; }
-                // In C++, preprocessor tokens are often filtered out before parsing
-                // Uncomment next line if you want them in the token stream
-                // tokens.add(createToken(sb.toString(), TokenType.PREPROCESSOR, line, col - sb.length()));
+            // -------------------------------------------------
+            // 3. Preprocessor directive
+            // -------------------------------------------------
+            if (c == '#' && isPreprocessorStart(code, i)) {
+                int[] position = skipPreprocessorDirective(code, i, line, col);
+                i = position[0];
+                line = position[1];
+                col = position[2];
                 continue;
             }
 
-            // 4. String Literals
-            if (c == '"') {
-                StringBuilder sb = new StringBuilder("\""); i++; col++;
-                while (i < n && code.charAt(i) != '"') {
-                    if (code.charAt(i) == '\\' && i + 1 < n) {
-                        sb.append(code.charAt(i)).append(code.charAt(i+1)); i += 2; col += 2;
-                    } else {
-                        sb.append(code.charAt(i)); i++; col++;
+            // -------------------------------------------------
+            // 4. String literal
+            // -------------------------------------------------
+            int literalStart = i;
+            int literalStartLine = line;
+            int literalStartCol = col;
+            String stringPrefix = getStringPrefix(code, i);
+
+            if (stringPrefix != null) {
+                int quoteIndex = i + stringPrefix.length();
+
+                // Raw string: R"...", u8R"...", uR"...", UR"...", LR"..."
+                if (stringPrefix.endsWith("R")) {
+                    int end = scanRawString(code, quoteIndex);
+                    if (end > quoteIndex) {
+                        while (i < end) {
+                            char ch = code.charAt(i);
+                            if (ch == '\r') {
+                                if (i + 1 < end && code.charAt(i + 1) == '\n') {
+                                    i += 2;
+                                } else {
+                                    i++;
+                                }
+                                line++;
+                                col = 1;
+                            } else if (ch == '\n') {
+                                i++;
+                                line++;
+                                col = 1;
+                            } else {
+                                i++;
+                                col++;
+                            }
+                        }
+                        tokens.add(createToken(code.substring(literalStart, i), TokenType.STRING_LITERAL, literalStartLine, literalStartCol));
+                        continue;
                     }
                 }
-                if (i < n) { sb.append('"'); i++; col++; }
-                tokens.add(createToken(sb.toString(), TokenType.STRING_LITERAL, line, col - sb.length()));
-                continue;
-            }
 
-            // 5. Char Literals
-            if (c == '\'') {
-                StringBuilder sb = new StringBuilder("'"); i++; col++;
-                while (i < n && code.charAt(i) != '\'') {
-                    if (code.charAt(i) == '\\' && i + 1 < n) {
-                        sb.append(code.charAt(i)).append(code.charAt(i+1)); i += 2; col += 2;
-                    } else {
-                        sb.append(code.charAt(i)); i++; col++;
+                // String thường: "..." hoặc u8"...", L"...", ...
+                i = quoteIndex;
+                col += stringPrefix.length();
+
+                if (i < n && code.charAt(i) == '"') {
+                    i++;
+                    col++;
+                    while (i < n) {
+                        char ch = code.charAt(i);
+                        if (ch == '\\' && i + 1 < n) {
+                            char escaped = code.charAt(i + 1);
+                            if (escaped == '\n') {
+                                i += 2;
+                                line++;
+                                col = 1;
+                            } else if (escaped == '\r') {
+                                i += 2;
+                                if (i < n && code.charAt(i) == '\n') {
+                                    i++;
+                                }
+                                line++;
+                                col = 1;
+                            } else {
+                                i += 2;
+                                col += 2;
+                            }
+                            continue;
+                        }
+                        if (ch == '"') {
+                            i++;
+                            col++;
+                            break;
+                        }
+                        if (ch == '\r') {
+                            if (i + 1 < n && code.charAt(i + 1) == '\n') {
+                                i += 2;
+                            } else {
+                                i++;
+                            }
+                            line++;
+                            col = 1;
+                        } else if (ch == '\n') {
+                            i++;
+                            line++;
+                            col = 1;
+                        } else {
+                            i++;
+                            col++;
+                        }
                     }
+                    // Hướng A: Nếu vòng lặp kết thúc mà chưa gặp '"', vẫn tạo token để không làm sập parser
+                    tokens.add(createToken(code.substring(literalStart, i), TokenType.STRING_LITERAL, literalStartLine, literalStartCol));
+                    continue;
                 }
-                if (i < n) { sb.append('\''); i++; col++; }
-                tokens.add(createToken(sb.toString(), TokenType.CHAR_LITERAL, line, col - sb.length()));
-                continue;
+
+                // Phòng trường hợp tiền tố không tạo thành literal.
+                i = literalStart;
+                col = literalStartCol;
             }
 
-            // 6. Numbers (With full normalization from Moore machine)
+            // -------------------------------------------------
+            // 5. Character literal
+            // -------------------------------------------------
+            int charPrefixLength = getCharPrefixLength(code, i);
+            if (charPrefixLength >= 0) {
+                int start = i;
+                int startLine = line;
+                int startCol = col;
+                i += charPrefixLength;
+                col += charPrefixLength;
+
+                if (i < n && code.charAt(i) == '\'') {
+                    i++;
+                    col++;
+                    while (i < n) {
+                        char ch = code.charAt(i);
+                        if (ch == '\\' && i + 1 < n) {
+                            char escaped = code.charAt(i + 1);
+                            if (escaped == '\n') {
+                                i += 2;
+                                line++;
+                                col = 1;
+                            } else if (escaped == '\r') {
+                                i += 2;
+                                if (i < n && code.charAt(i) == '\n') {
+                                    i++;
+                                }
+                                line++;
+                                col = 1;
+                            } else {
+                                i += 2;
+                                col += 2;
+                            }
+                            continue;
+                        }
+                        if (ch == '\'') {
+                            i++;
+                            col++;
+                            break;
+                        }
+                        if (ch == '\r') {
+                            if (i + 1 < n && code.charAt(i + 1) == '\n') {
+                                i += 2;
+                            } else {
+                                i++;
+                            }
+                            line++;
+                            col = 1;
+                        } else if (ch == '\n') {
+                            i++;
+                            line++;
+                            col = 1;
+                        } else {
+                            i++;
+                            col++;
+                        }
+                    }
+                    // Hướng A: Tương tự string literal, chấp nhận literal chưa đóng
+                    tokens.add(createToken(code.substring(start, i), TokenType.CHAR_LITERAL, startLine, startCol));
+                    continue;
+                }
+                i = start;
+                col = startCol;
+            }
+
+            // -------------------------------------------------
+            // 6. Numeric literal
+            // -------------------------------------------------
             if (Character.isDigit(c) || (c == '.' && i + 1 < n && Character.isDigit(code.charAt(i + 1)))) {
+                int start = i;
+                int startLine = line;
                 int startCol = col;
-                String numStr = parseNumber(code, i, n);
-                String normalized = normalizeNumber(numStr);
-                tokens.add(createToken(normalized, TokenType.NUMBER, line, startCol));
-                i += numStr.length(); col += numStr.length();
+
+                i = scanNumber(code, i);
+
+                String raw = code.substring(start, i);
+                String normalized = normalizeNumber(raw);
+                col += i - start;
+
+                tokens.add(createToken(normalized, TokenType.NUMBER, startLine, startCol));
                 continue;
             }
 
-            // 7. Identifiers & Keywords
+            // -------------------------------------------------
+            // 7. Identifier và keyword
+            // -------------------------------------------------
             if (Character.isLetter(c) || c == '_') {
+                int start = i;
+                int startLine = line;
                 int startCol = col;
-                StringBuilder sb = new StringBuilder();
-                while (i < n && (Character.isLetterOrDigit(code.charAt(i)) || code.charAt(i) == '_')) {
-                    sb.append(code.charAt(i)); i++; col++;
-                }
-                String word = sb.toString();
 
-                // Handle Typedef tracking logic
-                if (word.equals("typedef")) {
-                    // Simplified typedef tracking for lexer context
-                    // In real implementation, you'd need lookahead or parser integration
-                }
-
-                TokenType type = KEYWORDS.getOrDefault(word,
-                        userDefinedTypes.contains(word) ? TokenType.TYPEDEF_NAME : TokenType.IDENTIFIER);
-
-                // Dead code / Return tracking flags (for parser use)
-                if (type == TokenType.RETURN || type == TokenType.BREAK) afterReturnBreak = true;
-                if (type == TokenType.IF || type == TokenType.WHILE || type == TokenType.FOR ||
-                        type == TokenType.ELSE || type == TokenType.DO || type == TokenType.CASE) {
-                    conditionalKeyword = word;
-                } else if (!word.equals("case")) {
-                    conditionalKeyword = "";
+                while (i < n) {
+                    char ch = code.charAt(i);
+                    if (Character.isLetterOrDigit(ch) || ch == '_') {
+                        i++;
+                        col++;
+                    } else {
+                        break;
+                    }
                 }
 
-                tokens.add(createToken(word, type, line, startCol));
+                String word = code.substring(start, i);
+                TokenType type;
+
+                if (KEYWORDS.containsKey(word)) {
+                    type = KEYWORDS.get(word);
+                } else if (userDefinedTypes.contains(word)) {
+                    type = TokenType.TYPEDEF_NAME;
+                } else {
+                    type = TokenType.IDENTIFIER;
+                }
+
+                /*
+                 * ĐÃ TỐI ƯU: Loại bỏ logic gán IDENTIFIER cho CPP_KEYWORDS.
+                 * Vì các từ khóa C++ quan trọng đã được đưa trực tiếp vào KEYWORDS ở trên,
+                 * chúng sẽ được giữ nguyên loại token, giúp tầng Clone Detection không chuẩn hóa thành $p.
+                 */
+
+                tokens.add(createToken(word, type, startLine, startCol));
                 continue;
             }
 
-            // 8. Operators & Delimiters (Longest match)
+            // -------------------------------------------------
+            // 8. Operators và delimiters
+            // -------------------------------------------------
             boolean matched = false;
             for (Map.Entry<String, TokenType> entry : OPERATORS) {
-                String op = entry.getKey();
-                if (i + op.length() <= n && code.substring(i, i + op.length()).equals(op)) {
-                    tokens.add(createToken(op, entry.getValue(), line, col));
-                    i += op.length(); col += op.length();
-
-                    // Update state flags
-                    if (op.equals("{")) afterReturnBreak = false;
-                    if (op.equals(";") && afterReturnBreak && !conditionalKeyword.equals("case")) {
-                        // Skip dead code logic would go here (requires complex lookahead)
-                        afterReturnBreak = false;
-                    }
-                    matched = true; break;
+                String operator = entry.getKey();
+                if (i + operator.length() <= n && code.startsWith(operator, i)) {
+                    tokens.add(createToken(operator, entry.getValue(), line, col));
+                    i += operator.length();
+                    col += operator.length();
+                    matched = true;
+                    break;
                 }
             }
-            if (matched) continue;
+            if (matched) {
+                continue;
+            }
 
-            // Unknown character skip
-            i++; col++;
+            // -------------------------------------------------
+            // 9. Ký tự chưa được hỗ trợ / Không nhận diện được
+            // -------------------------------------------------
+            // ĐÃ TỐI ƯU: Thay vì bỏ qua âm thầm (i++; col++;), giờ đây tạo token UNKNOWN 
+            // để tầng trên có thể ghi nhận cảnh báo và không làm sai lệch kết quả so sánh.
+            // (Nếu enum TokenType chưa có UNKNOWN, hãy thêm vào hoặc tạm dùng TokenType.OPERATOR)
+            tokens.add(createToken(String.valueOf(c), TokenType.UNKNOWN, line, col));
+            i++;
+            col++;
         }
 
         tokens.add(createToken("", TokenType.TOKEN_EOF, line, col));
         return tokens;
     }
 
-    // === Helper Methods ===
+    // =========================================================
+    // 4. PREPROCESSOR HELPERS
+    // =========================================================
 
-    private CodeSnippetToken createToken(String data, TokenType type, int line, int col) {
-        CodeSnippetToken t = new CodeSnippetToken();
-        t.setTokenData(data);
-        t.setTokenType(String.valueOf(type));
-        t.setLineNumber(line);
-        t.setColumnNumber(col);
-        t.setTokenLength(data.length());
-        t.setCreatedAt(java.time.LocalDateTime.now());
-        return t;
+    private boolean isPreprocessorStart(String code, int index) {
+        if (index < 0 || index >= code.length() || code.charAt(index) != '#') {
+            return false;
+        }
+        for (int i = index - 1; i >= 0; i--) {
+            char ch = code.charAt(i);
+            if (ch == '\n' || ch == '\r') {
+                return true;
+            }
+            if (ch != ' ' && ch != '\t' && ch != '\f') {
+                return false;
+            }
+        }
+        return true;
     }
 
-    private String parseNumber(String code, int start, int n) {
-        StringBuilder sb = new StringBuilder();
+    private int[] skipPreprocessorDirective(String code, int start, int currentLine, int currentCol) {
         int i = start;
-        char c = code.charAt(i);
+        int line = currentLine;
+        int col = currentCol;
+        int n = code.length();
 
-        // Check base prefix
-        if (c == '0' && i + 1 < n) {
-            char next = code.charAt(i + 1);
-            if (next == 'x' || next == 'X') { sb.append("0x"); i += 2; }
-            else if (next == 'b' || next == 'B') { sb.append("0b"); i += 2; }
-        }
-
-        // Read digits
         while (i < n) {
+            while (i < n && code.charAt(i) != '\n' && code.charAt(i) != '\r') {
+                i++;
+                col++;
+            }
+            if (i >= n) {
+                return new int[]{i, line, col};
+            }
+            int last = i - 1;
+            while (last >= start && (code.charAt(last) == ' ' || code.charAt(last) == '\t' || code.charAt(last) == '\f')) {
+                last--;
+            }
+            boolean continued = last >= start && code.charAt(last) == '\\';
+
+            if (code.charAt(i) == '\r') {
+                i++;
+                if (i < n && code.charAt(i) == '\n') {
+                    i++;
+                }
+            } else {
+                i++;
+            }
+            line++;
+            col = 1;
+
+            if (!continued) {
+                return new int[]{i, line, col};
+            }
+        }
+        return new int[]{i, line, col};
+    }
+
+    // =========================================================
+    // 5. STRING LITERAL HELPERS
+    // =========================================================
+
+    private String getStringPrefix(String code, int index) {
+        String[] prefixes = {"u8R", "uR", "UR", "LR", "R", "u8", "u", "U", "L", ""};
+        for (String prefix : prefixes) {
+            int quoteIndex = index + prefix.length();
+            if (!code.startsWith(prefix, index) || quoteIndex >= code.length() || code.charAt(quoteIndex) != '"') {
+                continue;
+            }
+            return prefix;
+        }
+        return null;
+    }
+
+    private int scanRawString(String code, int quoteIndex) {
+        int n = code.length();
+        if (quoteIndex >= n || code.charAt(quoteIndex) != '"') {
+            return quoteIndex;
+        }
+        int delimiterStart = quoteIndex + 1;
+        int openParen = code.indexOf('(', delimiterStart);
+        if (openParen < 0) {
+            return quoteIndex;
+        }
+        if (openParen - delimiterStart > 16) {
+            return quoteIndex;
+        }
+        for (int i = delimiterStart; i < openParen; i++) {
             char ch = code.charAt(i);
-            if (Character.isLetterOrDigit(ch) || ch == '.' || ch == '_' ||
-                    ch == 'x' || ch == 'X' || ch == 'b' || ch == 'B' ||
-                    ch == 'e' || ch == 'E') {
-                sb.append(ch); i++;
-            } else break;
+            if (Character.isWhitespace(ch) || ch == '\\' || ch == ')') {
+                return quoteIndex;
+            }
+        }
+        String delimiter = code.substring(delimiterStart, openParen);
+        String terminator = ")" + delimiter + "\"";
+        int closeIndex = code.indexOf(terminator, openParen + 1);
+        if (closeIndex < 0) {
+            return n; // Raw string chưa đóng: xem phần còn lại là literal
+        }
+        return closeIndex + terminator.length();
+    }
+
+    private int getCharPrefixLength(String code, int index) {
+        String[] prefixes = {"u8", "u", "U", "L", ""};
+        for (String prefix : prefixes) {
+            int quoteIndex = index + prefix.length();
+            if (code.startsWith(prefix, index) && quoteIndex < code.length() && code.charAt(quoteIndex) == '\'') {
+                return prefix.length();
+            }
+        }
+        return -1;
+    }
+
+    // =========================================================
+    // 6. NUMBER HELPERS
+    // =========================================================
+
+    private int scanNumber(String code, int start) {
+        int i = start;
+        int n = code.length();
+
+        // 1. Số hexadecimal và Hexadecimal floating-point: 0xFF, 0x1.8p+2
+        if (i + 1 < n && code.charAt(i) == '0' && (code.charAt(i + 1) == 'x' || code.charAt(i + 1) == 'X')) {
+            i += 2;
+            i = scanDigitsWithSeparators(code, i, 16);
+
+            // BỔ SUNG: Hỗ trợ phần thập phân trong hex float
+            if (i < n && code.charAt(i) == '.') {
+                i++;
+                i = scanDigitsWithSeparators(code, i, 16);
+            }
+            // BỔ SUNG: Hỗ trợ phần số mũ hex: p hoặc P
+            if (i < n && (code.charAt(i) == 'p' || code.charAt(i) == 'P')) {
+                i++;
+                if (i < n && (code.charAt(i) == '+' || code.charAt(i) == '-')) {
+                    i++;
+                }
+                // Số mũ trong hex float luôn là hệ thập phân
+                i = scanDigitsWithSeparators(code, i, 10);
+            }
+            return scanIntegerSuffix(code, i);
         }
 
-        // Read suffixes (u, l, f, etc.)
-        while (i < n) {
-            char ch = code.charAt(i);
-            if (ch == 'U' || ch == 'u' || ch == 'L' || ch == 'l' || ch == 'F' || ch == 'f') {
-                sb.append(ch); i++;
-            } else break;
+        // 2. Số binary: 0b1010, 0b1010'0101
+        if (i + 1 < n && code.charAt(i) == '0' && (code.charAt(i + 1) == 'b' || code.charAt(i + 1) == 'B')) {
+            i += 2;
+            i = scanDigitsWithSeparators(code, i, 2);
+            return scanIntegerSuffix(code, i);
         }
-        return sb.toString();
+
+        // 3. Số thập phân và số thực.
+        boolean hasDot = false;
+        if (code.charAt(i) == '.') {
+            hasDot = true;
+            i++;
+        }
+        i = scanDigitsWithSeparators(code, i, 10);
+
+        if (!hasDot && i < n && code.charAt(i) == '.') {
+            hasDot = true;
+            i++;
+            i = scanDigitsWithSeparators(code, i, 10);
+        }
+
+        // 4. Quét số mũ thập phân: 1e10, 1.5e-3, 1e+6.
+        if (i < n && (code.charAt(i) == 'e' || code.charAt(i) == 'E')) {
+            int exponentStart = i;
+            int j = i + 1;
+            if (j < n && (code.charAt(j) == '+' || code.charAt(j) == '-')) {
+                j++;
+            }
+            int digitStart = j;
+            j = scanDigitsWithSeparators(code, j, 10);
+            if (j > digitStart) {
+                i = j;
+            } else {
+                i = exponentStart;
+            }
+        }
+
+        // 5. Quét hậu tố số thực hoặc số nguyên.
+        return scanNumericSuffix(code, i);
+    }
+
+    private boolean isHexDigit(char c) {
+        return (c >= '0' && c <= '9') || (c >= 'a' && c <= 'f') || (c >= 'A' && c <= 'F');
+    }
+
+    private int scanIntegerSuffix(String code, int index) {
+        int i = index;
+        int n = code.length();
+        boolean hasUnsigned = false;
+        boolean hasLong = false;
+
+        if (i < n && (code.charAt(i) == 'u' || code.charAt(i) == 'U')) {
+            hasUnsigned = true;
+            i++;
+        }
+        if (i < n && (code.charAt(i) == 'l' || code.charAt(i) == 'L')) {
+            char longChar = code.charAt(i);
+            hasLong = true;
+            i++;
+            if (i < n && code.charAt(i) == longChar) {
+                i++;
+            }
+        }
+        if (!hasUnsigned && i < n && (code.charAt(i) == 'u' || code.charAt(i) == 'U')) {
+            i++;
+        } else if (!hasLong && i < n && (code.charAt(i) == 'l' || code.charAt(i) == 'L')) {
+            char longChar = code.charAt(i);
+            i++;
+            if (i < n && code.charAt(i) == longChar) {
+                i++;
+            }
+        }
+        return i;
+    }
+
+    private int scanNumericSuffix(String code, int index) {
+        int i = index;
+        if (i < code.length() && (code.charAt(i) == 'f' || code.charAt(i) == 'F' || code.charAt(i) == 'l' || code.charAt(i) == 'L')) {
+            return i + 1;
+        }
+        return scanIntegerSuffix(code, i);
     }
 
     private String normalizeNumber(String raw) {
-        try {
-            if (raw.startsWith("0x") || raw.startsWith("0X")) {
-                return String.valueOf(Long.parseLong(raw.substring(2).replaceAll("[^0-9a-fA-F]", ""), 16));
-            } else if (raw.startsWith("0b") || raw.startsWith("0B")) {
-                return String.valueOf(Long.parseLong(raw.substring(2).replaceAll("[^01]", ""), 2));
-            } else if (raw.startsWith("0") && raw.length() > 1 && Character.isDigit(raw.charAt(1))) {
-                // Octal
-                return String.valueOf(Long.parseLong(raw.replaceAll("[^0-7]", ""), 8));
-            }
-            // Remove underscores and suffixes for decimal
-            String cleaned = raw.replaceAll("[_uUlLfFdD]", "");
-            return cleaned;
-        } catch (Exception e) {
-            return raw; // Fallback to original if parsing fails
+        if (raw == null || raw.isEmpty()) {
+            return raw;
         }
+        return raw;
+    }
+
+    private boolean isDigitForBase(char c, int base) {
+        int digit = Character.digit(c, base);
+        return digit >= 0;
+    }
+
+    // ĐÃ SỬA: Loại bỏ hoàn toàn đoạn mã repository bị dính nhầm vào đây ở phiên bản trước
+    private int scanDigitsWithSeparators(String code, int start, int base) {
+        int i = start;
+        while (i < code.length()) {
+            char c = code.charAt(i);
+            if (isDigitForBase(c, base)) {
+                i++;
+                continue;
+            }
+            if (c == '\'' && i > start && i + 1 < code.length()
+                    && isDigitForBase(code.charAt(i - 1), base)
+                    && isDigitForBase(code.charAt(i + 1), base)) {
+                i++;
+                continue;
+            }
+            break;
+        }
+        return i;
+    }
+
+    // =========================================================
+    // 7. TOKEN FACTORY
+    // =========================================================
+
+    private CodeSnippetToken createToken(String data, TokenType type, int line, int col) {
+        CodeSnippetToken token = new CodeSnippetToken();
+        token.setTokenData(data);
+        token.setTokenType(String.valueOf(type));
+        token.setLineNumber(line);
+        token.setColumnNumber(col);
+        token.setTokenLength(data.length());
+        token.setCreatedAt(LocalDateTime.now());
+        return token;
     }
 }

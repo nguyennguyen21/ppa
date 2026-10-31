@@ -36,4 +36,12 @@ public class CodeSnippetTokenRepositoryImpl implements CodeSnippetTokenRepositor
         Double v = jpa.averageLengthByCodeSnippetIdAndType(id, t);
         return v == null ? 0 : v;
     }
+
+    @Override
+    public Integer findMaxTokenVersionByCodeSnippetId(Integer codeSnippetId) {
+        Integer maxVersion =
+                jpa.findMaxTokenVersionByCodeSnippetId(codeSnippetId);
+
+        return maxVersion != null ? maxVersion : 0;
+    }
 }

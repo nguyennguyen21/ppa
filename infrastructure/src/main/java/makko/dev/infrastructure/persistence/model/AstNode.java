@@ -3,7 +3,6 @@ package makko.dev.infrastructure.persistence.model;
 import jakarta.persistence.*;
 import lombok.*;
 import org.hibernate.annotations.CreationTimestamp;
-
 import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.List;
@@ -35,12 +34,18 @@ public class AstNode {
     @Column(name = "node_value", columnDefinition = "TEXT")
     private String nodeValue;
 
+    // [FIX 1] BỎ cascade = CascadeType.ALL ở phía Cha
     @ManyToOne(fetch = FetchType.LAZY)
     @JoinColumn(name = "parent_node_id")
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private AstNode parentNode;
 
-    @OneToMany(mappedBy = "parentNode", fetch = FetchType.LAZY)
+    // [FIX 2] GIỮ cascade = CascadeType.ALL ở phía Con và thêm orphanRemoval
+    @OneToMany(mappedBy = "parentNode", fetch = FetchType.LAZY, cascade = CascadeType.ALL, orphanRemoval = true)
     @Builder.Default
+    @ToString.Exclude
+    @EqualsAndHashCode.Exclude
     private List<AstNode> children = new ArrayList<>();
 
     @Column(name = "depth_level")

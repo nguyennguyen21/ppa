@@ -21,4 +21,9 @@ public interface CodeSnippetTokenJpaRepository extends JpaRepository<makko.dev.i
 
     @Query("SELECT AVG(LENGTH(t.tokenData)) FROM makko.dev.infrastructure.persistence.model.CodeSnippetToken t WHERE t.codeSnippet.codeId = :id AND t.tokenType = :type")
     Double averageLengthByCodeSnippetIdAndType(@Param("id") Integer id, @Param("type") TokenType type);
+
+    @Query("SELECT MAX(t.tokenVersion) FROM CodeSnippetToken t WHERE t.codeSnippet.codeId = :codeId")
+    Integer findMaxTokenVersionByCodeSnippetId(@Param("codeId") Integer codeId);
+
+
 }
