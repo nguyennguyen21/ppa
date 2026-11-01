@@ -1,0 +1,23 @@
+* [33me0a5f26[m[33m ([m[1;36mHEAD[m[33m -> [m[1;32mdocs/7-update-readme[m[33m, [m[1;31morigin/docs/7-update-readme[m[33m)[m docs(readme): add build and run guide (#7)
+[31m|[m * [33m1d7a087[m[33m ([m[1;32mmain[m[33m)[m docs(readme): add build and run guide (#7)
+[31m|[m[31m/[m  
+[31m|[m * [33m5660ef8[m[33m ([m[1;31morigin/main[m[33m, [m[1;31morigin/HEAD[m[33m)[m Update README.md
+[31m|[m * [33m0d82f42[m Update README.md
+[31m|[m[31m/[m  
+* [33me8c511d[m[33m ([m[1;33mtag: [m[1;33mcourse-baseline[m[33m)[m cập nhật service và controller
+* [33m685654c[m cập nhật các repo cơ bản
+* [33mb2ab066[m  cập nhật empiment ở nhánh inf
+* [33mc23a2ce[m cập nhật repository ở module domain
+* [33m39f1a4c[m Thay đổi hệ thống
+* [33mbbeaf39[m cập nhật các file mapper
+*   [33m5382d78[m Merge pull request #5 from nguyennguyen21/create-views
+[34m|[m[35m\[m  
+[34m|[m *   [33mbb26906[m[33m ([m[1;31morigin/create-views[m[33m)[m Merge pull request #4 from nguyennguyen21/main
+[34m|[m [36m|[m[34m\[m  
+[34m|[m [36m|[m[34m/[m  
+[34m|[m[34m/[m[36m|[m   
+* [36m|[m   [33mda54ea2[m Merge pull request #3 from nguyennguyen21/create-models
+[1;32m|[m[1;33m\[m [36m\[m  
+[1;32m|[m * [36m|[m [33mcd465d0[m[33m ([m[1;31morigin/create-models[m[33m, [m[1;32mcreate-models[m[33m)[m tạo các model kết hợp với các enum từ branch create-enums
+* [1;33m|[m [36m|[m   [33mbefbea6[m Merge pull request #1 from nguyennguyen21/create-enums
+[1;34m|[m[1;35m\[m [1;33m\[m [36m\[m  

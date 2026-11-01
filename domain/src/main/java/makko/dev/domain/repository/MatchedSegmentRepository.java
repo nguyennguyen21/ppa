@@ -2,9 +2,13 @@ package makko.dev.domain.repository;
 
 import makko.dev.domain.entity.MatchedSegment;
 import makko.dev.domain.enums.MatchType;
+
+
+
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
+import java.util.stream.Stream;
 
 public interface MatchedSegmentRepository {
     Optional<MatchedSegment> findById(Integer segmentId);
@@ -17,6 +21,10 @@ public interface MatchedSegmentRepository {
     List<MatchedSegment> findByConfirmedById(Integer confirmedById);
     MatchedSegment save(MatchedSegment segment);
     MatchedSegment update(MatchedSegment segment);
+    List<MatchedSegment> findAll();
+
+
+
     void deleteById(Integer segmentId);
     void deleteBySnippetId(Integer snippetId);
 }

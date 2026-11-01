@@ -15,7 +15,7 @@ public class CodeTokenService {
     private final int charPositionInLine;
     private final long hash;
 
-    // ❌ ĐÃ XÓA: Không dùng static MessageDigest để tránh xung đột đa luồng (Race Condition)
+
 
     public CodeTokenService(String text, String normalized, String snippetId, int line, int charPositionInLine) {
         this.text = text;

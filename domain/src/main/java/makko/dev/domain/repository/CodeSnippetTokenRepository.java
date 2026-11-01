@@ -18,4 +18,6 @@ public interface CodeSnippetTokenRepository {
     long countByCodeSnippetId(Integer codeSnippetId);
     long countDistinctDataByCodeSnippetId(Integer codeSnippetId);
     double averageLengthByCodeSnippetIdAndType(Integer codeSnippetId, TokenType type);
+    Integer findMaxTokenVersionByCodeSnippetId(Integer codeSnippetId);
+
 }

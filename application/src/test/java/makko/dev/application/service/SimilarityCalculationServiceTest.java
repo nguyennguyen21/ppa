@@ -256,7 +256,27 @@ class SimilarityCalculationServiceTest {
         snippet.setNormalizedContent(content);
         return snippet;
     }
+    @Test
+    @DisplayName("Should determine severity correctly for critical similarity")
+    void calculateSimilarity_CriticalSimilarity_ReturnsCriticalSeverity() {
+        // Given - Sử dụng nội dung giống hệt nhau để đảm bảo tất cả các chỉ số (TF-IDF, Structural) đều cao
+        String content = "public void method1() { int x = 10; int y = 20; int z = x + y; System.out.println(z); }";
+        snippet1.setNormalizedContent(content);
+        snippet2.setNormalizedContent(content);
 
+        when(kgramIndexRepository.findByCodeSnippetId(anyInt())).thenReturn(Collections.emptyList());
+        when(winnowingService.calculateSimilarity(anyList(), anyList()))
+                .thenReturn(new BigDecimal("1.0")); // Mock điểm tối đa
+        when(winnowingService.findMatchingSegments(anyList(), anyList()))
+                .thenReturn(Collections.emptyList());
+
+        // When
+        SimilarityCalculationService.SimilarityResult result =
+                similarityCalculationService.calculateSimilarity(snippet1, metrics1, snippet2, metrics2);
+
+        // Then
+        assertThat(result.severity()).isEqualTo("CRITICAL");
+    }
     private CodeFeatureMetrics createMetrics(int lineCount, int functionCount, int loopCount,
                                              int conditionalCount, int complexity, int uniqueIds) {
         CodeFeatureMetrics metrics = new CodeFeatureMetrics();
