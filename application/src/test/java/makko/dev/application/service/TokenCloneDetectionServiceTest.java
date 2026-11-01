@@ -167,7 +167,7 @@ class TokenCloneDetectionServiceTest {
         snippet1.setNormalizedContent(null);
         snippet2.setNormalizedContent(null);
 
-//        when(cLexerParse.tokenize(null)).thenReturn(List.of());
+        when(cLexerParse.tokenize(null)).thenReturn(List.of());
 
         // When
         List<TokenCloneDetectionService.CloneMatch> clones =
