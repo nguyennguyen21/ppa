@@ -35,3 +35,10 @@ out/
 
 ### VS Code ###
 .vscode/
+
+### Application Logs ###
+/logs/
+*.log
+
+### Database Backups ###
+/backups/
