@@ -42,3 +42,5 @@ out/
 
 ### Database Backups ###
 /backups/
+# Database backups
+/backups/
