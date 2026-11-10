@@ -144,7 +144,20 @@ public class SimilarityCalculationService {
         entity.setCreatedAt(LocalDateTime.now());
 
         // Lưu vào DB thông qua Repository
-        makko.dev.domain.entity.SimilarityResult savedEntity = similarityResultRepository.save(entity);
+        // [FIX REPROCESS] Trước đây luôn INSERT => snippet bị reprocess sẽ vi phạm
+        // UNIQUE uq_sim_pair_method (snippet_first_id, snippet_second_id, method_type)
+        // => lỗi "Duplicate entry" độc hại transaction chứa nó (rollback-only).
+        // Giờ: nếu cặp + method đã tồn tại thì UPDATE kết quả (tính lại, không mất logic).
+        MethodType effectiveMethod = methodType != null ? methodType : MethodType.COMPOSITE;
+        makko.dev.domain.entity.SimilarityResult existingResult = similarityResultRepository
+                .findBySnippetPairAndMethod(snippet1.getCodeId(), snippet2.getCodeId(), effectiveMethod)
+                .orElse(null);
+        if (existingResult != null && existingResult.getResultId() != null) {
+            entity.setResultId(existingResult.getResultId());
+        }
+        makko.dev.domain.entity.SimilarityResult savedEntity = existingResult != null && existingResult.getResultId() != null
+                ? similarityResultRepository.update(entity)
+                : similarityResultRepository.save(entity);
         log.info("✅ Đã lưu kết quả so sánh ID: {} giữa snippet {} và {} vào DB.",
                 savedEntity.getResultId(), snippet1.getCodeId(), snippet2.getCodeId());
 
@@ -162,7 +175,7 @@ public class SimilarityCalculationService {
         for (KgramIndex index : kgramIndices) {
             long hash;
             try {
-                hash = Long.parseLong(index.getKgramHash(), 16);
+                hash = Long.parseUnsignedLong(index.getKgramHash(), 16);
             } catch (NumberFormatException e) {
                 log.warn("Invalid kgram hash format: {}", index.getKgramHash());
                 continue;

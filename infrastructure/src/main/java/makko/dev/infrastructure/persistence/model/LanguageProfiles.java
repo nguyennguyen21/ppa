@@ -22,11 +22,14 @@ public class LanguageProfiles {
     @Column(name = "language_code", nullable = false, unique = true, length = 20)
     private String languageCode;
 
-    @Column(name = "language_name", nullable = false, length = 50)
-    private String languageName;
-
-    @Column(name = "is_active")
-    private Boolean isActive;
+    /**
+     * Read-only reference to the normalized {@code language} table.
+     * {@code language_name} / {@code is_active} are NOT duplicated here anymore (3NF).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "language_code", referencedColumnName = "language_code",
+            insertable = false, updatable = false)
+    private Language language;
 
     @Column(name = "case_sensitive")
     private Boolean caseSensitive;

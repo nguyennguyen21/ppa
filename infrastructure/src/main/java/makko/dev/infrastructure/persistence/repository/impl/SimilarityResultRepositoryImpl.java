@@ -27,8 +27,8 @@ public class SimilarityResultRepositoryImpl implements SimilarityResultRepositor
     @Override public List<SimilarityResult> findByFirstSnippetId(Integer id) { return mapper.toDomainList(jpa.findByFirstSnippet_CodeId(id)); }
     @Override public List<SimilarityResult> findBySecondSnippetId(Integer id) { return mapper.toDomainList(jpa.findBySecondSnippet_CodeId(id)); }
     @Override public List<SimilarityResult> findBySnippetPair(Integer f, Integer s) { return mapper.toDomainList(jpa.findBySnippetPair(f, s)); }
-    @Override public Optional<SimilarityResult> findBySnippetPairAndMethod(Integer f, Integer s, MethodType m) { return jpa.findBySnippetPairAndMethod(f, s, m.getDbValue()).map(mapper::toDomain); }
-    @Override public List<SimilarityResult> findByMethodType(MethodType m) { return mapper.toDomainList(jpa.findByMethodType(m.getDbValue())); }
+    @Override public Optional<SimilarityResult> findBySnippetPairAndMethod(Integer f, Integer s, MethodType m) { return jpa.findBySnippetPairAndMethod(f, s, m).map(mapper::toDomain); }
+    @Override public List<SimilarityResult> findByMethodType(MethodType m) { return mapper.toDomainList(jpa.findByMethodType(m)); }
     @Override public List<SimilarityResult> findBySimScoreGreaterThan(BigDecimal m) { return mapper.toDomainList(jpa.findBySimScoreGreaterThan(m)); }
     @Override public List<SimilarityResult> findByThresholdPassed(Boolean p) { return mapper.toDomainList(jpa.findByThresholdPassed(p)); }
     @Override public List<SimilarityResult> findTopBySimScore(int limit) { return mapper.toDomainList(jpa.findTopBySimScore(PageRequest.of(0, limit)).getContent()); }

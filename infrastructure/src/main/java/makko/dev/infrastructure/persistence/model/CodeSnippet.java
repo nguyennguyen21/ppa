@@ -14,12 +14,6 @@ import java.util.List;
 
 @Entity
 @Table(name = "code_snippets", indexes = {
-        @Index(name = "idx_snippets_language", columnList = "language"),
-        @Index(name = "idx_snippets_language_status", columnList = "language, status"),
-        @Index(name = "idx_snippets_digest", columnList = "digest"),
-        @Index(name = "idx_snippets_assignment", columnList = "assignment_id"),
-        @Index(name = "idx_snippets_status", columnList = "status"),
-        @Index(name = "idx_snippets_batch_status", columnList = "submission_batch, status, language"),
         @Index(name = "idx_snippets_created", columnList = "created_at DESC")
 })
 @Getter
@@ -50,14 +44,15 @@ public class CodeSnippet {
     @Column(name = "detection_method", columnDefinition = "ENUM('extension','content','header','manual')")
     private DetectionMethod detectionMethod;
 
-    @Column(name = "language_family", length = 50)
-    private String languageFamily;
+    // language_family is normalized into the `language` table (fk_snippet_language)
+    // and exposed through a read-only relation instead of a duplicated column.
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "language", referencedColumnName = "language_code",
+            insertable = false, updatable = false)
+    private Language languageRef;
 
     @Column(name = "student_name", length = 200)
     private String studentName;
-
-    @Column(name = "luru_b0_c2_l6u", length = 100)
-    private String luruB0C2L6u;
 
     @Column(name = "algorithm_name", length = 200)
     private String algorithmName;
@@ -81,11 +76,9 @@ public class CodeSnippet {
     @Column(name = "file_size_bytes")
     private Long fileSizeBytes;
 
-    @Lob
     @Column(name = "raw_content", columnDefinition = "LONGTEXT")
     private String rawContent;
 
-    @Lob
     @Column(name = "normalized_content", columnDefinition = "LONGTEXT")
     private String normalizedContent;
 
@@ -102,11 +95,9 @@ public class CodeSnippet {
     @Column(name = "processing_notes", columnDefinition = "TEXT")
     private String processingNotes;
 
-    @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
 
-    @UpdateTimestamp
     @Column(name = "updated_at")
     private LocalDateTime updatedAt;
 
@@ -115,10 +106,6 @@ public class CodeSnippet {
     @OneToMany(mappedBy = "codeSnippet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
     @Builder.Default
     private List<CodeSnippetToken> tokens = new ArrayList<>();
-
-    @OneToMany(mappedBy = "codeSnippet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<PreprocessingLog> preprocessingLogs = new ArrayList<>();
 
     @OneToMany(mappedBy = "codeSnippet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
     @Builder.Default
@@ -150,13 +137,6 @@ public class CodeSnippet {
     @OneToMany(mappedBy = "codeSnippet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
     @Builder.Default
     private List<ProcessingQueue> processingQueues = new ArrayList<>();
-
-    @OneToMany(mappedBy = "codeSnippet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<FeatureVector> featureVectors = new ArrayList<>();
-
-    @OneToOne(mappedBy = "codeSnippet", cascade = {CascadeType.PERSIST, CascadeType.MERGE}, fetch = FetchType.LAZY)
-    private SnippetOverviewCache overviewCache;
 
     @OneToMany(mappedBy = "firstSnippet", fetch = FetchType.LAZY)
     @Builder.Default

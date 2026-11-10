@@ -25,9 +25,9 @@ public class CodeSnippetMapper {
         d.setDetectedLanguage(jpa.getDetectedLanguage());
         d.setLanguageConfidence(jpa.getLanguageConfidence());
         d.setDetectionMethod(jpa.getDetectionMethod());
-        d.setLanguageFamily(jpa.getLanguageFamily());
+        // language_family is resolved through the normalized `language` reference
+        d.setLanguageFamily(jpa.getLanguageRef() != null ? jpa.getLanguageRef().getLanguageFamily() : null);
         d.setStudentName(jpa.getStudentName());
-        d.setLuruB0C2L6u(jpa.getLuruB0C2L6u());
         d.setAlgorithmName(jpa.getAlgorithmName());
         d.setDigest(jpa.getDigest());
         d.setInsertedAt(jpa.getInsertedAt());
@@ -62,9 +62,7 @@ public class CodeSnippetMapper {
         jpa.setDetectedLanguage(d.getDetectedLanguage());
         jpa.setLanguageConfidence(d.getLanguageConfidence());
         jpa.setDetectionMethod(d.getDetectionMethod());
-        jpa.setLanguageFamily(d.getLanguageFamily());
         jpa.setStudentName(d.getStudentName());
-        jpa.setLuruB0C2L6u(d.getLuruB0C2L6u());
         jpa.setAlgorithmName(d.getAlgorithmName());
         jpa.setDigest(d.getDigest());
         jpa.setInsertedAt(d.getInsertedAt());

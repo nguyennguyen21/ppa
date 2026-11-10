@@ -66,6 +66,19 @@ public class AstProcessingService {
             return;
         }
 
+        // [FIX REPROCESS] Truoc khi luu AST moi, xoa analysis + nodes cu cua snippet
+        // (processAndSaveAst khong he kiem tra trung lap: luu lai se sinh them nhieu
+        // bo ast_agiarism/ast_nodes cho cung snippet). FK ast_nodes_ibfk_1 ON DELETE
+        // CASCADE nen xoa analysis se don luon toan bo nodes con lai.
+        if (snippet.getCodeId() != null) {
+            int removed = astAnalysisRepository.findByCodeSnippetId(snippet.getCodeId()).size();
+            if (removed > 0) {
+                log.info("♻️ Reprocess AST snippet ID {}: removing {} stale AST analysis record(s).",
+                        snippet.getCodeId(), removed);
+                astAnalysisRepository.deleteByCodeSnippetId(snippet.getCodeId());
+            }
+        }
+
         long startTime = System.currentTimeMillis();
         String codeHash = generateSha256(snippet.getNormalizedContent());
 

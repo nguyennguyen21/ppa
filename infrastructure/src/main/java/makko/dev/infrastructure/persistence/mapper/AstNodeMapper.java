@@ -28,6 +28,7 @@ public class AstNodeMapper {
         d.setDepthLevel(jpa.getDepthLevel());
         d.setPositionStart(jpa.getPositionStart());
         d.setPositionEnd(jpa.getPositionEnd());
+        d.setLineNumber(jpa.getLineNumber());
         d.setChildrenCount(jpa.getChildrenCount());
         d.setNodeHash(jpa.getNodeHash());
         d.setDetails(jpa.getDetails());
@@ -50,6 +51,7 @@ public class AstNodeMapper {
         jpa.setDepthLevel(d.getDepthLevel());
         jpa.setPositionStart(d.getPositionStart());
         jpa.setPositionEnd(d.getPositionEnd());
+        jpa.setLineNumber(d.getLineNumber());
         jpa.setChildrenCount(d.getChildrenCount());
         jpa.setNodeHash(d.getNodeHash());
         jpa.setDetails(d.getDetails());

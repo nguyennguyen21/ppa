@@ -56,7 +56,13 @@ public class WinnowingService {
     /**
      * Record to store fingerprint with line number
      */
-    public record Fingerprint(long hash, int lineNumber) {
+    public record Fingerprint(long hash, int lineNumber, String kgram) {
+
+        /** Backwards-compatible constructor (k-gram text unknown). */
+        public Fingerprint(long hash, int lineNumber) {
+            this(hash, lineNumber, null);
+        }
+
         @Override
         public boolean equals(Object o) {
             if (this == o) return true;
@@ -160,7 +166,8 @@ public class WinnowingService {
                         ln = lineOf[pos];
                     }
                     if (ln <= 0) ln = 1;
-                    fingerprints.add(new Fingerprint(selected, ln));
+                    String kgramText = text.substring(pos, Math.min(pos + k, n));
+                    fingerprints.add(new Fingerprint(selected, ln, kgramText));
                     lastHash = selected;
                     hasLast = true;
                 }

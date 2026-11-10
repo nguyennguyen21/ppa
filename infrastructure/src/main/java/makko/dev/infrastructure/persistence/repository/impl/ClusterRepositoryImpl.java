@@ -55,11 +55,6 @@ public class ClusterRepositoryImpl implements ClusterRepository {
     }
 
     @Override
-    public List<Cluster> findByReportId(Integer id) {
-        return mapper.toDomainList(jpa.findByReport_PlagiarismReportsId(id));
-    }
-
-    @Override
     public List<Cluster> findByAlgorithm(ClusterAlgorithm algorithm) {
         return findByClusterAlgorithm(algorithm);
     }
@@ -72,22 +67,6 @@ public class ClusterRepositoryImpl implements ClusterRepository {
     @Override
     public List<Cluster> findByIsSuspicious(Boolean s) {
         return mapper.toDomainList(jpa.findByIsSuspicious(s));
-    }
-
-    @Override
-    public List<Cluster> findSuspiciousClustersByReportId(Integer id) {
-        return mapper.toDomainList(jpa.findSuspiciousClustersByReportId(id));
-    }
-
-    @Override
-    @Transactional
-    public void deleteByReportId(Integer id) {
-        jpa.deleteByReport_PlagiarismReportsId(id);
-    }
-
-    @Override
-    public long countByReportId(Integer id) {
-        return jpa.countByReport_PlagiarismReportsId(id);
     }
 
     @Override

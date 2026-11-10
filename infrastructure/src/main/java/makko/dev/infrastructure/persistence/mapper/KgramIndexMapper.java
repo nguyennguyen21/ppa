@@ -19,8 +19,11 @@ public class KgramIndexMapper {
         d.setKgramId(jpa.getKgramId());
         if (jpa.getCodeSnippet() != null) d.setCodeSnippet(codeSnippetMapper.toDomain(jpa.getCodeSnippet()));
         d.setKgramHash(jpa.getKgramHash());
-        d.setKgramValue(jpa.getKgramValue());
-        d.setKgramSize(jpa.getKgramSize());
+        // kgram_value / kgram_size live in the normalized `kgram` dictionary (3NF)
+        if (jpa.getKgram() != null) {
+            d.setKgramValue(jpa.getKgram().getKgramValue());
+            d.setKgramSize(jpa.getKgram().getKgramSize());
+        }
         d.setPositions(jpa.getPositions());
         d.setTokenSequence(jpa.getTokenSequence());
         d.setCreatedAt(jpa.getCreatedAt());
@@ -33,8 +36,6 @@ public class KgramIndexMapper {
         jpa.setKgramId(d.getKgramId());
         if (d.getCodeSnippet() != null) jpa.setCodeSnippet(codeSnippetMapper.toEntity(d.getCodeSnippet()));
         jpa.setKgramHash(d.getKgramHash());
-        jpa.setKgramValue(d.getKgramValue());
-        jpa.setKgramSize(d.getKgramSize());
         jpa.setPositions(d.getPositions());
         jpa.setTokenSequence(d.getTokenSequence());
         jpa.setCreatedAt(d.getCreatedAt());

@@ -9,8 +9,7 @@ import java.time.LocalDateTime;
 @Entity
 @Table(name = "kgram_index", indexes = {
         @Index(name = "idx_kgram_hash", columnList = "kgram_hash"),
-        @Index(name = "idx_kgram_size", columnList = "kgram_size"),
-        @Index(name = "idx_kgram_hash_size", columnList = "kgram_hash, kgram_size, codesnippets_id")
+        @Index(name = "idx_kgram_hash_snippet", columnList = "kgram_hash, codesnippets_id")
 })
 @Getter
 @Setter
@@ -31,11 +30,14 @@ public class KgramIndex {
     @Column(name = "kgram_hash", nullable = false, length = 128)
     private String kgramHash;
 
-    @Column(name = "kgram_value", columnDefinition = "TEXT")
-    private String kgramValue;
-
-    @Column(name = "kgram_size", nullable = false)
-    private Integer kgramSize;
+    /**
+     * Read-only association to the normalized kgram dictionary.
+     * {@code kgram_value} / {@code kgram_size} are no longer stored in kgram_index (3NF).
+     */
+    @ManyToOne(fetch = FetchType.LAZY)
+    @JoinColumn(name = "kgram_hash", referencedColumnName = "kgram_hash",
+            insertable = false, updatable = false)
+    private Kgram kgram;
 
     @Column(name = "positions", nullable = false, columnDefinition = "JSON")
     private String positions;

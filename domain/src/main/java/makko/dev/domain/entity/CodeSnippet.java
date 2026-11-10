@@ -18,7 +18,6 @@ public class CodeSnippet {
     private DetectionMethod detectionMethod;
     private String languageFamily;
     private String studentName;
-    private String luruB0C2L6u;
     private String algorithmName;
     private String digest;
     private LocalDateTime insertedAt;
@@ -37,7 +36,6 @@ public class CodeSnippet {
 
     // Relationships
     private List<CodeSnippetToken> tokens = new ArrayList<>();
-    private List<PreprocessingLog> preprocessingLogs = new ArrayList<>();
     private List<AstAnalysis> astAnalyses = new ArrayList<>();
     private List<CodeAdvancedMetrics> advancedMetrics = new ArrayList<>();
     private CodeFeatureMetrics featureMetrics;
@@ -46,8 +44,6 @@ public class CodeSnippet {
     private List<TfidfVector> tfidfVectors = new ArrayList<>();
     private List<NgramData> ngramDataList = new ArrayList<>();
     private List<ProcessingQueue> processingQueues = new ArrayList<>();
-    private List<FeatureVector> featureVectors = new ArrayList<>();
-    private SnippetOverviewCache overviewCache;
     private List<MatchedSegment> matchedSegmentsAsFirst = new ArrayList<>();
     private List<MatchedSegment> matchedSegmentsAsSecond = new ArrayList<>();
     private List<SimilarityResult> similarityResultsAsFirst = new ArrayList<>();
@@ -82,9 +78,6 @@ public class CodeSnippet {
 
     public String getStudentName() { return studentName; }
     public void setStudentName(String studentName) { this.studentName = studentName; }
-
-    public String getLuruB0C2L6u() { return luruB0C2L6u; }
-    public void setLuruB0C2L6u(String luruB0C2L6u) { this.luruB0C2L6u = luruB0C2L6u; }
 
     public String getAlgorithmName() { return algorithmName; }
     public void setAlgorithmName(String algorithmName) { this.algorithmName = algorithmName; }
@@ -134,8 +127,6 @@ public class CodeSnippet {
     public List<CodeSnippetToken> getTokens() { return tokens; }
     public void setTokens(List<CodeSnippetToken> tokens) { this.tokens = tokens; }
 
-    public List<PreprocessingLog> getPreprocessingLogs() { return preprocessingLogs; }
-    public void setPreprocessingLogs(List<PreprocessingLog> preprocessingLogs) { this.preprocessingLogs = preprocessingLogs; }
 
     public List<AstAnalysis> getAstAnalyses() { return astAnalyses; }
     public void setAstAnalyses(List<AstAnalysis> astAnalyses) { this.astAnalyses = astAnalyses; }
@@ -161,11 +152,7 @@ public class CodeSnippet {
     public List<ProcessingQueue> getProcessingQueues() { return processingQueues; }
     public void setProcessingQueues(List<ProcessingQueue> processingQueues) { this.processingQueues = processingQueues; }
 
-    public List<FeatureVector> getFeatureVectors() { return featureVectors; }
-    public void setFeatureVectors(List<FeatureVector> featureVectors) { this.featureVectors = featureVectors; }
 
-    public SnippetOverviewCache getOverviewCache() { return overviewCache; }
-    public void setOverviewCache(SnippetOverviewCache overviewCache) { this.overviewCache = overviewCache; }
 
     public List<MatchedSegment> getMatchedSegmentsAsFirst() { return matchedSegmentsAsFirst; }
     public void setMatchedSegmentsAsFirst(List<MatchedSegment> matchedSegmentsAsFirst) { this.matchedSegmentsAsFirst = matchedSegmentsAsFirst; }

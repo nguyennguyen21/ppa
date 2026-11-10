@@ -6,6 +6,7 @@ import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
 import org.springframework.stereotype.Repository;
+import makko.dev.domain.enums.MethodType;
 import java.math.BigDecimal;
 import java.util.List;
 import java.util.Optional;
@@ -19,9 +20,9 @@ public interface SimilarityResultJpaRepository extends JpaRepository<makko.dev.i
     List<makko.dev.infrastructure.persistence.model.SimilarityResult> findBySnippetPair(@Param("f") Integer f, @Param("s") Integer s);
 
     @Query("SELECT r FROM makko.dev.infrastructure.persistence.model.SimilarityResult r WHERE r.firstSnippet.codeId = :f AND r.secondSnippet.codeId = :s AND r.methodType = :m")
-    Optional<makko.dev.infrastructure.persistence.model.SimilarityResult> findBySnippetPairAndMethod(@Param("f") Integer f, @Param("s") Integer s, @Param("m") String m);
+    Optional<makko.dev.infrastructure.persistence.model.SimilarityResult> findBySnippetPairAndMethod(@Param("f") Integer f, @Param("s") Integer s, @Param("m") MethodType m);
 
-    List<makko.dev.infrastructure.persistence.model.SimilarityResult> findByMethodType(String method);
+    List<makko.dev.infrastructure.persistence.model.SimilarityResult> findByMethodType(MethodType method);
     List<makko.dev.infrastructure.persistence.model.SimilarityResult> findBySimScoreGreaterThan(BigDecimal min);
     List<makko.dev.infrastructure.persistence.model.SimilarityResult> findByThresholdPassed(Boolean p);
 
