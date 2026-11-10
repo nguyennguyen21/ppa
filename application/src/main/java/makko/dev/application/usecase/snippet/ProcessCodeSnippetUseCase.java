@@ -23,6 +23,7 @@ import makko.dev.domain.repository.CodeSnippetRepository;
 import makko.dev.domain.repository.CodeSnippetTokenRepository;
 import makko.dev.domain.repository.FingerprintIndexRepository;
 import makko.dev.domain.repository.KgramIndexRepository;
+import makko.dev.domain.repository.KgramRepository;
 import makko.dev.domain.repository.NgramDataRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -204,6 +205,7 @@ public class ProcessCodeSnippetUseCase {
     private final CodeFeatureMetricsRepository metricsRepo;
     private final CodeAdvancedMetricsRepository advancedMetricsRepo;
     private final KgramIndexRepository kgramIndexRepo;
+    private final KgramRepository kgramRepository;
     private final NgramDataRepository ngramDataRepository;
     private final FingerprintIndexRepository fingerprintIndexRepository;
     private final AlgorithmDetectionService algorithmDetectionService;
@@ -221,6 +223,7 @@ public class ProcessCodeSnippetUseCase {
                                      CodeFeatureMetricsRepository metricsRepo,
                                      CodeAdvancedMetricsRepository advancedMetricsRepo,
                                      KgramIndexRepository kgramIndexRepo,
+                                     KgramRepository kgramRepository,
                                      NgramDataRepository ngramDataRepository,
                                      FingerprintIndexRepository fingerprintIndexRepository,
                                      AlgorithmDetectionService algorithmDetectionService,
@@ -237,6 +240,7 @@ public class ProcessCodeSnippetUseCase {
         this.metricsRepo = metricsRepo;
         this.advancedMetricsRepo = advancedMetricsRepo;
         this.kgramIndexRepo = kgramIndexRepo;
+        this.kgramRepository = kgramRepository;
         this.ngramDataRepository = ngramDataRepository;
         this.fingerprintIndexRepository = fingerprintIndexRepository;
         this.algorithmDetectionService = algorithmDetectionService;
@@ -491,6 +495,22 @@ public class ProcessCodeSnippetUseCase {
         ensureAlgorithmName(snippet);
 
         long startTime = System.currentTimeMillis();
+
+        // [FIX REPROCESS] Neu snippet tung duoc xu ly (dang 'failed' hoac bi requeue lai)
+        // thi data derived cua lan xu ly truoc con sot lai. Khong don dep se vi pham
+        // UNIQUE uq_feature_snippet khi insert moi => transaction bi rollback-only
+        // va AST khong duoc luu. Don dep TRUOC KHI tinh lai, giu nguyen logic tinh toan.
+        boolean isReprocess = snippet.getCodeId() != null
+                && metricsRepo.findByCodeSnippetId(snippet.getCodeId()).isPresent();
+        if (isReprocess) {
+            Integer codeId = snippet.getCodeId();
+            log.info("♻️ Reprocess snippet ID {}: purging stale derived data (metrics, advanced_metrics, kgram_index, ngram_data).", codeId);
+            advancedMetricsRepo.deleteByCodeSnippetId(codeId);
+            metricsRepo.deleteByCodeSnippetId(codeId);
+            kgramIndexRepo.deleteByCodeSnippetId(codeId);
+            ngramDataRepository.deleteByCodeSnippetId(codeId);
+        }
+
         CodeFeatureMetrics metrics = calculateMetrics(snippet.getNormalizedContent(), snippet.getLanguage());
         metrics.setCodeSnippet(snippet);
         metrics.setCalculationTimeMs(BigDecimal.valueOf(System.currentTimeMillis() - startTime));
@@ -649,11 +669,16 @@ public class ProcessCodeSnippetUseCase {
         List<KgramIndex> kgramIndices = new ArrayList<>(grouped.size());
         List<NgramData> ngramDataList = new ArrayList<>(grouped.size());
         List<FingerprintIndex> fingerprintIndexList = new ArrayList<>(grouped.size());
+        List<KgramRepository.KgramEntry> kgramEntries = new ArrayList<>(grouped.size());
 
         for (Map.Entry<Long, List<WinnowingService.Fingerprint>> entry : grouped.entrySet()) {
             List<WinnowingService.Fingerprint> occurrences = entry.getValue();
             String hashHex = Long.toHexString(entry.getKey());
             String positions = buildPositions(occurrences);
+            String kgramText = occurrences.isEmpty() ? null : occurrences.get(0).kgram();
+
+            // 0. Kgram dictionary (normalized): kgram_index references kgram.kgram_hash
+            kgramEntries.add(new KgramRepository.KgramEntry(hashHex, kgramText, KGRAM_SIZE));
 
             // 1. KgramIndex
             KgramIndex kgramIndex = new KgramIndex();
@@ -689,6 +714,9 @@ public class ProcessCodeSnippetUseCase {
             fingerprintIndex.setCreatedAt(now);
             fingerprintIndexList.add(fingerprintIndex);
         }
+
+        // The dictionary MUST be populated before kgram_index (fk_kgram_index_hash).
+        kgramRepository.saveAllIfAbsent(kgramEntries);
 
         saveBatch(KGRAM_INDEX_TABLE, kgramIndices, kgramIndexRepo::saveAll, snippet.getCodeId(), null);
         saveBatch(NGRAM_DATA_TABLE, ngramDataList, ngramDataRepository::saveAll, snippet.getCodeId(), null);

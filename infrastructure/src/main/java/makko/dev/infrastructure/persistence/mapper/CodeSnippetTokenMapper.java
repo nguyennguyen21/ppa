@@ -26,7 +26,6 @@ public class CodeSnippetTokenMapper {
         d.setLineNumber(jpa.getLineNumber());
         d.setColumnNumber(jpa.getColumnNumber());
         d.setTokenCount(jpa.getTokenCount());
-        d.setTotalTokenCount(jpa.getTotalTokenCount());
         d.setIsStopWord(jpa.getIsStopWord());
         d.setTokenVersion(jpa.getTokenVersion());
         d.setCreatedAt(jpa.getCreatedAt());
@@ -45,7 +44,6 @@ public class CodeSnippetTokenMapper {
         jpa.setLineNumber(d.getLineNumber());
         jpa.setColumnNumber(d.getColumnNumber());
         jpa.setTokenCount(d.getTokenCount());
-        jpa.setTotalTokenCount(d.getTotalTokenCount());
         jpa.setIsStopWord(d.getIsStopWord());
         jpa.setTokenVersion(d.getTokenVersion());
         jpa.setCreatedAt(d.getCreatedAt());

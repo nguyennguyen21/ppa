@@ -23,8 +23,8 @@ public class KgramIndexRepositoryImpl implements KgramIndexRepository {
     @Override public Optional<KgramIndex> findById(Integer id) { return jpa.findById(id).map(mapper::toDomain); }
     @Override public List<KgramIndex> findByCodeSnippetId(Integer id) { return mapper.toDomainList(jpa.findByCodeSnippet_CodeId(id)); }
     @Override public List<KgramIndex> findByKgramHash(String h) { return mapper.toDomainList(jpa.findByKgramHash(h)); }
-    @Override public List<KgramIndex> findByKgramHashAndSize(String h, Integer s) { return mapper.toDomainList(jpa.findByKgramHashAndKgramSize(h, s)); }
-    @Override public List<KgramIndex> findByKgramSize(Integer s) { return mapper.toDomainList(jpa.findByKgramSize(s)); }
+    @Override public List<KgramIndex> findByKgramHashAndSize(String h, Integer s) { return mapper.toDomainList(jpa.findByKgramHashAndKgram_KgramSize(h, s)); }
+    @Override public List<KgramIndex> findByKgramSize(Integer s) { return mapper.toDomainList(jpa.findByKgram_KgramSize(s)); }
     @Override public KgramIndex save(KgramIndex d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
     @Override public List<KgramIndex> saveAll(List<KgramIndex> list) { return mapper.toDomainList(jpa.saveAll(mapper.toEntityList(list))); }
     @Override public void deleteById(Integer id) { jpa.deleteById(id); }

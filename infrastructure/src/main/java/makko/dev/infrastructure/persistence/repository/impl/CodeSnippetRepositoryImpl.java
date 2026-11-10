@@ -44,7 +44,7 @@ public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
     @Override public Optional<CodeSnippet> findByDigest(String d) { return jpa.findByDigest(d).map(mapper::toDomain); }
     @Override public List<CodeSnippet> findByActorId(Integer id) { return mapper.toDomainList(jpa.findByActor_ActorId(id)); }
     @Override public List<CodeSnippet> findByUpdatedAfter(LocalDateTime ts) { return mapper.toDomainList(jpa.findByUpdatedAfter(ts)); }
-    @Override public List<CodeSnippet> findProcessedUpdatedBefore(LocalDateTime ts) { return mapper.toDomainList(jpa.findProcessedUpdatedBefore(ts)); }
+    @Override public List<CodeSnippet> findProcessedUpdatedBefore(LocalDateTime ts) { return mapper.toDomainList(jpa.findProcessedUpdatedBefore(SnippetStatus.processed, ts)); }
     @Override public long count() { return jpa.count(); }
     @Override public long countByStatus(SnippetStatus s) { return jpa.countByStatus(s); }
     @Override public boolean existsByDigest(String d) { return jpa.existsByDigest(d); }

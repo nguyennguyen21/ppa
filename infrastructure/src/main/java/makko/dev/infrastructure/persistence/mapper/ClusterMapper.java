@@ -7,17 +7,14 @@ import java.util.stream.Collectors;
 
 @Component
 public class ClusterMapper {
-    private final PlagiarismReportMapper reportMapper;
 
-    public ClusterMapper(PlagiarismReportMapper reportMapper) {
-        this.reportMapper = reportMapper;
+    public ClusterMapper() {
     }
 
     public makko.dev.domain.entity.Cluster toDomain(makko.dev.infrastructure.persistence.model.Cluster jpa) {
         if (jpa == null) return null;
         makko.dev.domain.entity.Cluster d = new makko.dev.domain.entity.Cluster();
         d.setClusterId(jpa.getClusterId());
-        if (jpa.getReport() != null) d.setReport(reportMapper.toDomain(jpa.getReport()));
         d.setClusterName(jpa.getClusterName());
         d.setClusterAlgorithm(jpa.getClusterAlgorithm());
         d.setAverageSimilarity(jpa.getAverageSimilarity());
@@ -33,7 +30,6 @@ public class ClusterMapper {
         if (d == null) return null;
         makko.dev.infrastructure.persistence.model.Cluster jpa = new makko.dev.infrastructure.persistence.model.Cluster();
         jpa.setClusterId(d.getClusterId());
-        if (d.getReport() != null) jpa.setReport(reportMapper.toEntity(d.getReport()));
         jpa.setClusterName(d.getClusterName());
         jpa.setClusterAlgorithm(d.getClusterAlgorithm());
         jpa.setAverageSimilarity(d.getAverageSimilarity());

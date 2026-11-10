@@ -14,11 +14,11 @@ public interface ClusterMemberJpaRepository extends JpaRepository<makko.dev.infr
     List<makko.dev.infrastructure.persistence.model.ClusterMember> findBySnippet_CodeId(Integer id);
     List<makko.dev.infrastructure.persistence.model.ClusterMember> findByCluster_ClusterIdAndRoleInCluster(Integer id, ClusterRole r);
 
-    @Query("SELECT m FROM makko.dev.infrastructure.persistence.model.ClusterMember m WHERE m.cluster.clusterId = :id AND m.roleInCluster = 'original'")
-    Optional<makko.dev.infrastructure.persistence.model.ClusterMember> findOriginalOfCluster(@Param("id") Integer id);
+    @Query("SELECT m FROM makko.dev.infrastructure.persistence.model.ClusterMember m WHERE m.cluster.clusterId = :id AND m.roleInCluster = :role")
+    Optional<makko.dev.infrastructure.persistence.model.ClusterMember> findOriginalOfCluster(@Param("id") Integer id, @Param("role") ClusterRole role);
 
-    @Query("SELECT m FROM makko.dev.infrastructure.persistence.model.ClusterMember m WHERE m.cluster.clusterId = :id AND m.roleInCluster = 'suspect'")
-    List<makko.dev.infrastructure.persistence.model.ClusterMember> findSuspectsOfCluster(@Param("id") Integer id);
+    @Query("SELECT m FROM makko.dev.infrastructure.persistence.model.ClusterMember m WHERE m.cluster.clusterId = :id AND m.roleInCluster = :role")
+    List<makko.dev.infrastructure.persistence.model.ClusterMember> findSuspectsOfCluster(@Param("id") Integer id, @Param("role") ClusterRole role);
 
     void deleteByCluster_ClusterId(Integer id);
     long countByCluster_ClusterId(Integer id);

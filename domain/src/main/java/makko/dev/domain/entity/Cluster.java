@@ -10,7 +10,6 @@ import java.util.List;
 public class Cluster {
 
     private Integer clusterId;
-    private PlagiarismReport report;
     private String clusterName;
     private ClusterAlgorithm clusterAlgorithm;
     private BigDecimal averageSimilarity;
@@ -27,9 +26,6 @@ public class Cluster {
 
     public Integer getClusterId() { return clusterId; }
     public void setClusterId(Integer clusterId) { this.clusterId = clusterId; }
-
-    public PlagiarismReport getReport() { return report; }
-    public void setReport(PlagiarismReport report) { this.report = report; }
 
     public String getClusterName() { return clusterName; }
     public void setClusterName(String clusterName) { this.clusterName = clusterName; }

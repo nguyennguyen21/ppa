@@ -85,12 +85,12 @@ public class ClusterMemberRepositoryImpl implements ClusterMemberRepository {
 
     @Override
     public Optional<ClusterMember> findOriginalOfCluster(Integer id) {
-        return jpa.findOriginalOfCluster(id).map(mapper::toDomain);
+        return jpa.findOriginalOfCluster(id, makko.dev.domain.enums.ClusterRole.original).map(mapper::toDomain);
     }
 
     @Override
     public List<ClusterMember> findSuspectsOfCluster(Integer id) {
-        return mapper.toDomainList(jpa.findSuspectsOfCluster(id));
+        return mapper.toDomainList(jpa.findSuspectsOfCluster(id, makko.dev.domain.enums.ClusterRole.suspect));
     }
 
     @Override

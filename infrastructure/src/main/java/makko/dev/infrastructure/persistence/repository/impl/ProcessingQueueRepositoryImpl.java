@@ -56,7 +56,7 @@ public class ProcessingQueueRepositoryImpl implements ProcessingQueueRepository 
 
     @Override
     public List<ProcessingQueue> findQueuedOrderByPriority(int limit) {
-        return mapper.toDomainList(jpa.findQueuedOrderByPriority(PageRequest.of(0, Math.max(limit, 1))).getContent());
+        return mapper.toDomainList(jpa.findQueuedOrderByPriority(QueueStatus.queued, PageRequest.of(0, Math.max(limit, 1))).getContent());
     }
 
     @Override
@@ -66,7 +66,7 @@ public class ProcessingQueueRepositoryImpl implements ProcessingQueueRepository 
 
     @Override
     public List<ProcessingQueue> findStuck(LocalDateTime t) {
-        return mapper.toDomainList(jpa.findStuck(t));
+        return mapper.toDomainList(jpa.findStuck(QueueStatus.processing, t));
     }
 
     @Override

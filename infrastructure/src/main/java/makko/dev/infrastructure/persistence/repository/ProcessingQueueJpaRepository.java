@@ -17,11 +17,11 @@ public interface ProcessingQueueJpaRepository extends JpaRepository<makko.dev.in
     List<makko.dev.infrastructure.persistence.model.ProcessingQueue> findByStatus(QueueStatus s);
     List<makko.dev.infrastructure.persistence.model.ProcessingQueue> findByAssignedTo(String a);
 
-    @Query("SELECT q FROM makko.dev.infrastructure.persistence.model.ProcessingQueue q WHERE q.status = 'queued' ORDER BY q.priority DESC, q.createdAt ASC")
-    Page<makko.dev.infrastructure.persistence.model.ProcessingQueue> findQueuedOrderByPriority(Pageable pageable);
+    @Query("SELECT q FROM makko.dev.infrastructure.persistence.model.ProcessingQueue q WHERE q.status = :status ORDER BY q.priority DESC, q.createdAt ASC")
+    Page<makko.dev.infrastructure.persistence.model.ProcessingQueue> findQueuedOrderByPriority(@Param("status") QueueStatus status, Pageable pageable);
 
-    @Query("SELECT q FROM makko.dev.infrastructure.persistence.model.ProcessingQueue q WHERE q.status = 'processing' AND q.startedAt < :t")
-    List<makko.dev.infrastructure.persistence.model.ProcessingQueue> findStuck(@Param("t") LocalDateTime t);
+    @Query("SELECT q FROM makko.dev.infrastructure.persistence.model.ProcessingQueue q WHERE q.status = :status AND q.startedAt < :t")
+    List<makko.dev.infrastructure.persistence.model.ProcessingQueue> findStuck(@Param("status") QueueStatus status, @Param("t") LocalDateTime t);
 
     void deleteByCodeSnippet_CodeId(Integer id);
     void deleteByStatusAndFinishedAtBefore(QueueStatus s, LocalDateTime t);

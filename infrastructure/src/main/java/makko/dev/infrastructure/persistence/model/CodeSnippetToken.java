@@ -52,9 +52,6 @@ public class CodeSnippetToken {
     @Column(name = "token_count")
     private Integer tokenCount;
 
-    @Column(name = "total_token_count")
-    private Integer totalTokenCount;
-
     @Column(name = "is_stop_word")
     private Boolean isStopWord;
 

@@ -37,10 +37,6 @@ public class Actor {
     @Column(name = "is_active")
     private Boolean isActive;
 
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "code_id")
-    private CodeSnippet codeSnippet;
-
     @CreationTimestamp
     @Column(name = "created_at", updatable = false)
     private LocalDateTime createdAt;
@@ -61,26 +57,6 @@ public class Actor {
     @OneToMany(mappedBy = "reviewedBy", fetch = FetchType.LAZY)
     @Builder.Default
     private List<PlagiarismMatch> reviewedPlagiarismMatches = new ArrayList<>();
-
-    @OneToMany(mappedBy = "generatedBy", fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<PlagiarismReport> generatedReports = new ArrayList<>();
-
-    @OneToMany(mappedBy = "assignedTo", fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<PlagiarismCase> assignedCases = new ArrayList<>();
-
-    @OneToMany(mappedBy = "createdBy", fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<ThresholdConfig> createdThresholds = new ArrayList<>();
-
-    @OneToMany(mappedBy = "triggeredBy", fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<Orchestrator> triggeredOrchestrators = new ArrayList<>();
-
-    @OneToMany(mappedBy = "updatedBy", fetch = FetchType.LAZY)
-    @Builder.Default
-    private List<SystemConfig> updatedConfigs = new ArrayList<>();
 
     @OneToMany(mappedBy = "performedBy", fetch = FetchType.LAZY)
     @Builder.Default

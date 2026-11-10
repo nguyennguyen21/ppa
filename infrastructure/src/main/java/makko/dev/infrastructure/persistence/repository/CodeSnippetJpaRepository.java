@@ -28,8 +28,8 @@ public interface CodeSnippetJpaRepository extends JpaRepository<makko.dev.infras
     @Query("SELECT c FROM makko.dev.infrastructure.persistence.model.CodeSnippet c WHERE c.updatedAt > :ts")
     List<makko.dev.infrastructure.persistence.model.CodeSnippet> findByUpdatedAfter(@Param("ts") LocalDateTime ts);
 
-    @Query("SELECT c FROM makko.dev.infrastructure.persistence.model.CodeSnippet c WHERE c.status = 'processed' AND c.updatedAt < :ts")
-    List<makko.dev.infrastructure.persistence.model.CodeSnippet> findProcessedUpdatedBefore(@Param("ts") LocalDateTime ts);
+    @Query("SELECT c FROM makko.dev.infrastructure.persistence.model.CodeSnippet c WHERE c.status = :status AND c.updatedAt < :ts")
+    List<makko.dev.infrastructure.persistence.model.CodeSnippet> findProcessedUpdatedBefore(@Param("status") SnippetStatus status, @Param("ts") LocalDateTime ts);
 
     long countByStatus(SnippetStatus status);
     boolean existsByDigest(String digest);

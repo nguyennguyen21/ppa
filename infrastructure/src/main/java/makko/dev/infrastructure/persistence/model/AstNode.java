@@ -10,7 +10,8 @@ import java.util.List;
 @Entity
 @Table(name = "ast_nodes", indexes = {
         @Index(name = "idx_ast_nodes_type", columnList = "node_type"),
-        @Index(name = "idx_ast_nodes_ast_type", columnList = "ast_id, node_type")
+        @Index(name = "idx_ast_nodes_ast_type", columnList = "ast_id, node_type"),
+        @Index(name = "idx_ast_nodes_line", columnList = "line_number")
 })
 @Getter
 @Setter
@@ -56,6 +57,12 @@ public class AstNode {
 
     @Column(name = "position_end")
     private Integer positionEnd;
+
+    // [FIX] Trước đây domain entity set lineNumber nhưng JPA model không map
+    // => cột line_number luôn NULL khi lưu. DB đã có sẵn cột + index
+    // idx_ast_nodes_line, giờ map lại cho khớp 100% domain entity.
+    @Column(name = "line_number")
+    private Integer lineNumber;
 
     @Column(name = "children_count")
     private Integer childrenCount;

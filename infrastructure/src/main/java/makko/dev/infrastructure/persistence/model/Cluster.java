@@ -13,7 +13,6 @@ import java.util.List;
 
 @Entity
 @Table(name = "`cluster`", indexes = {
-        @Index(name = "idx_cluster_report", columnList = "report_id"),
         @Index(name = "idx_cluster_suspicious", columnList = "is_suspicious")
 })
 @Getter
@@ -27,10 +26,6 @@ public class Cluster {
     @GeneratedValue(strategy = GenerationType.IDENTITY)
     @Column(name = "cluster_id")
     private Integer clusterId;
-
-    @ManyToOne(fetch = FetchType.LAZY)
-    @JoinColumn(name = "report_id")
-    private PlagiarismReport report;
 
     @Column(name = "cluster_name", length = 200)
     private String clusterName;

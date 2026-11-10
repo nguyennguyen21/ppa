@@ -12,8 +12,6 @@ public class LanguageProfileMapper {
         return LanguageProfiles.builder()
                 .profileId(domain.getProfileId())
                 .languageCode(domain.getLanguageCode())
-                .languageName(domain.getLanguageName())
-                .isActive(domain.getIsActive())
                 .caseSensitive(domain.getCaseSensitive())
                 .ignoreWhitespace(domain.getIgnoreWhitespace())
                 .commentStyle(domain.getCommentStyle())
@@ -30,8 +28,11 @@ public class LanguageProfileMapper {
         LanguageProfile domain = new LanguageProfile();
         domain.setProfileId(entity.getProfileId());
         domain.setLanguageCode(entity.getLanguageCode());
-        domain.setLanguageName(entity.getLanguageName());
-        domain.setIsActive(entity.getIsActive());
+        // language_name / is_active come from the normalized `language` table
+        if (entity.getLanguage() != null) {
+            domain.setLanguageName(entity.getLanguage().getLanguageName());
+            domain.setIsActive(entity.getLanguage().getIsActive());
+        }
         domain.setCaseSensitive(entity.getCaseSensitive());
         domain.setIgnoreWhitespace(entity.getIgnoreWhitespace());
         domain.setCommentStyle(entity.getCommentStyle());

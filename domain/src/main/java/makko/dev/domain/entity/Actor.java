@@ -21,11 +21,6 @@ public class Actor {
     private List<CodeSnippet> authoredSnippets = new ArrayList<>();
     private List<MatchedSegment> confirmedSegments = new ArrayList<>();
     private List<PlagiarismMatch> reviewedPlagiarismMatches = new ArrayList<>();
-    private List<PlagiarismReport> generatedReports = new ArrayList<>();
-    private List<PlagiarismCase> assignedCases = new ArrayList<>();
-    private List<ThresholdConfig> createdThresholds = new ArrayList<>();
-    private List<Orchestrator> triggeredOrchestrators = new ArrayList<>();
-    private List<SystemConfig> updatedConfigs = new ArrayList<>();
     private List<AuditLog> auditLogs = new ArrayList<>();
 
     public Actor() {}
@@ -63,20 +58,10 @@ public class Actor {
     public List<PlagiarismMatch> getReviewedPlagiarismMatches() { return reviewedPlagiarismMatches; }
     public void setReviewedPlagiarismMatches(List<PlagiarismMatch> reviewedPlagiarismMatches) { this.reviewedPlagiarismMatches = reviewedPlagiarismMatches; }
 
-    public List<PlagiarismReport> getGeneratedReports() { return generatedReports; }
-    public void setGeneratedReports(List<PlagiarismReport> generatedReports) { this.generatedReports = generatedReports; }
 
-    public List<PlagiarismCase> getAssignedCases() { return assignedCases; }
-    public void setAssignedCases(List<PlagiarismCase> assignedCases) { this.assignedCases = assignedCases; }
 
-    public List<ThresholdConfig> getCreatedThresholds() { return createdThresholds; }
-    public void setCreatedThresholds(List<ThresholdConfig> createdThresholds) { this.createdThresholds = createdThresholds; }
 
-    public List<Orchestrator> getTriggeredOrchestrators() { return triggeredOrchestrators; }
-    public void setTriggeredOrchestrators(List<Orchestrator> triggeredOrchestrators) { this.triggeredOrchestrators = triggeredOrchestrators; }
 
-    public List<SystemConfig> getUpdatedConfigs() { return updatedConfigs; }
-    public void setUpdatedConfigs(List<SystemConfig> updatedConfigs) { this.updatedConfigs = updatedConfigs; }
 
     public List<AuditLog> getAuditLogs() { return auditLogs; }
     public void setAuditLogs(List<AuditLog> auditLogs) { this.auditLogs = auditLogs; }
