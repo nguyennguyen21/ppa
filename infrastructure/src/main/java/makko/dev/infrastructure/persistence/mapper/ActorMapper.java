@@ -23,7 +23,12 @@ public class ActorMapper {
         d.setActorType(jpa.getActorType());
         d.setDescription(jpa.getDescription());
         d.setIsActive(jpa.getIsActive());
-        if (jpa.getCodeSnippet() != null) d.setCodeSnippet(codeSnippetMapper.toDomain(jpa.getCodeSnippet()));
+        // Tranh vong lap vo han: chi gan codeId, khong map toan bo CodeSnippet
+        if (jpa.getCodeSnippet() != null) {
+            makko.dev.domain.entity.CodeSnippet stub = new makko.dev.domain.entity.CodeSnippet();
+            stub.setCodeId(jpa.getCodeSnippet().getCodeId());
+            d.setCodeSnippet(stub);
+        }
         d.setCreatedAt(jpa.getCreatedAt());
         d.setUpdatedAt(jpa.getUpdatedAt());
         return d;

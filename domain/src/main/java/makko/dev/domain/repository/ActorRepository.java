@@ -7,6 +7,7 @@ import java.util.Optional;
 
 public interface ActorRepository {
     Optional<Actor> findById(Integer actorId);
+    Optional<Actor> findByIdWithCodeSnippet(Integer actorId);
     Optional<Actor> findByActorCode(String actorCode);
     List<Actor> findAll();
     List<Actor> findByActorType(ActorType type);

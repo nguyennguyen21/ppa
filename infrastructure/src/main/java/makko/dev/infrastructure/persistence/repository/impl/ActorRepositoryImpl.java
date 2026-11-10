@@ -21,6 +21,7 @@ public class ActorRepositoryImpl implements ActorRepository {
     }
 
     @Override public Optional<Actor> findById(Integer id) { return jpa.findById(id).map(mapper::toDomain); }
+    @Override public Optional<Actor> findByIdWithCodeSnippet(Integer id) { return jpa.findWithCodeSnippetByActorId(id).map(mapper::toDomain); }
     @Override public Optional<Actor> findByActorCode(String code) { return jpa.findByActorCode(code).map(mapper::toDomain); }
     @Override public List<Actor> findAll() { return mapper.toDomainList(jpa.findAll()); }
     @Override public List<Actor> findByActorType(ActorType t) { return mapper.toDomainList(jpa.findByActorType(t)); }

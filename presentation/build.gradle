@@ -4,6 +4,10 @@ plugins {
     id 'io.spring.dependency-management'
 }
 
+bootRun {
+    jvmArgs '--enable-native-access=ALL-UNNAMED'
+}
+
 description = 'Presentation - REST API và giao tiếp với client'
 
 dependencies {
@@ -24,6 +28,7 @@ dependencies {
     implementation 'org.springframework.ai:spring-ai-starter-model-ollama'
     implementation 'org.thymeleaf.extras:thymeleaf-extras-springsecurity6'
     implementation 'org.springframework.boot:spring-boot-starter-validation'
+    implementation 'org.springframework.boot:spring-boot-starter-actuator'
     developmentOnly 'org.springframework.boot:spring-boot-devtools'
 
     compileOnly 'org.projectlombok:lombok'

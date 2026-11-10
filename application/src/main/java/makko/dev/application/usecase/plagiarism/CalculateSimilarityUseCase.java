@@ -2,8 +2,8 @@ package makko.dev.application.usecase.plagiarism;
 
 import makko.dev.application.dto.response.SimilarityCalculationResponse;
 import makko.dev.application.dto.response.SimilarityCalculationResponse.SimilarityPair;
-import makko.dev.application.service.SimilarityCalculationService;
-import makko.dev.application.service.SimilarityCalculationService.SimilarityResult;
+import makko.dev.application.service.similarity.SimilarityCalculationService;
+import makko.dev.application.service.similarity.SimilarityCalculationService.SimilarityResult;
 import makko.dev.domain.entity.CodeFeatureMetrics;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.repository.CodeFeatureMetricsRepository;

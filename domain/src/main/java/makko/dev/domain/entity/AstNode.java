@@ -15,6 +15,7 @@ public class AstNode {
     private Integer depthLevel;
     private Integer positionStart;
     private Integer positionEnd;
+    private Integer lineNumber;
     private Integer childrenCount;
     private String nodeHash;
     private String details;
@@ -48,9 +49,25 @@ public class AstNode {
 
     public Integer getPositionEnd() { return positionEnd; }
     public void setPositionEnd(Integer positionEnd) { this.positionEnd = positionEnd; }
+    public Integer getLineNumber() { return lineNumber; }
+    public void setLineNumber(Integer lineNumber) { this.lineNumber = lineNumber; }
 
     public Integer getChildrenCount() { return childrenCount; }
     public void setChildrenCount(Integer childrenCount) { this.childrenCount = childrenCount; }
+
+    // equals/hashCode by id (for Set dedup in AST-CC filterDescendants)
+    @Override
+    public boolean equals(Object o) {
+        if (this == o) return true;
+        if (o == null || getClass() != o.getClass()) return false;
+        AstNode other = (AstNode) o;
+        return nodeId != null && nodeId.equals(other.nodeId);
+    }
+
+    @Override
+    public int hashCode() {
+        return nodeId != null ? nodeId.hashCode() : System.identityHashCode(this);
+    }
 
     public String getNodeHash() { return nodeHash; }
     public void setNodeHash(String nodeHash) { this.nodeHash = nodeHash; }

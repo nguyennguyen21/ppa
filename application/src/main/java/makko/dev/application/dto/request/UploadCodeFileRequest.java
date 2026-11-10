@@ -9,5 +9,6 @@ public record UploadCodeFileRequest(
         String assignmentId,
         String submissionBatch,
         String language,
-        String algorithmName
+        String algorithmName,
+        String actorType
 ) {}
