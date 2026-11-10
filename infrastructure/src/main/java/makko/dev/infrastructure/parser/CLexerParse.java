@@ -1,6 +1,6 @@
 package makko.dev.infrastructure.parser;
 
-import makko.dev.application.service.CodeLexerService;
+import makko.dev.application.service.lexer.CodeLexerService;
 import makko.dev.domain.entity.CodeSnippetToken;
 import makko.dev.domain.enums.TokenType;
 import org.springframework.stereotype.Service;
@@ -95,6 +95,36 @@ public class CLexerParse implements CodeLexerService {
         addKeyword("_Generic", TokenType.KEYWORD);
         addKeyword("_Static_assert", TokenType.KEYWORD);
         addKeyword("_Thread_local", TokenType.KEYWORD);
+
+        // --- BỔ SUNG: Từ khóa C++ còn thiếu (common) ---
+        addKeyword("using", TokenType.KEYWORD);
+        addKeyword("new", TokenType.KEYWORD);
+        addKeyword("delete", TokenType.KEYWORD);
+        addKeyword("this", TokenType.KEYWORD);
+        addKeyword("operator", TokenType.KEYWORD);
+        addKeyword("typename", TokenType.KEYWORD);
+        addKeyword("try", TokenType.KEYWORD);
+        addKeyword("catch", TokenType.KEYWORD);
+        addKeyword("throw", TokenType.KEYWORD);
+        addKeyword("const_cast", TokenType.KEYWORD);
+        addKeyword("dynamic_cast", TokenType.KEYWORD);
+        addKeyword("reinterpret_cast", TokenType.KEYWORD);
+        addKeyword("static_cast", TokenType.KEYWORD);
+        addKeyword("typeid", TokenType.KEYWORD);
+        addKeyword("alignas", TokenType.KEYWORD);
+        addKeyword("alignof", TokenType.KEYWORD);
+        addKeyword("asm", TokenType.KEYWORD);
+        addKeyword("concept", TokenType.KEYWORD);
+        addKeyword("requires", TokenType.KEYWORD);
+        addKeyword("co_await", TokenType.KEYWORD);
+        addKeyword("co_return", TokenType.KEYWORD);
+        addKeyword("co_yield", TokenType.KEYWORD);
+        addKeyword("consteval", TokenType.KEYWORD);
+        addKeyword("constinit", TokenType.KEYWORD);
+        addKeyword("export", TokenType.KEYWORD);
+        addKeyword("import", TokenType.KEYWORD);
+        addKeyword("module", TokenType.KEYWORD);
+        addKeyword("thread_local", TokenType.KEYWORD);
 
         // --- Toán tử nhiều ký tự được ưu tiên trước (đã sắp xếp giảm dần độ dài) ---
         addOp("<<=", TokenType.SHIFT_LEFT_ASSIGN);

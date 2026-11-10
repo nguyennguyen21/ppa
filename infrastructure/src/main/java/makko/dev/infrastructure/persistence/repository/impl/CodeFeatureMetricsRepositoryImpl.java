@@ -23,6 +23,10 @@ public class CodeFeatureMetricsRepositoryImpl implements CodeFeatureMetricsRepos
 
     @Override public Optional<CodeFeatureMetrics> findById(Integer id) { return jpa.findById(id).map(mapper::toDomain); }
     @Override public Optional<CodeFeatureMetrics> findByCodeSnippetId(Integer id) { return jpa.findByCodeSnippet_CodeId(id).map(mapper::toDomain); }
+    @Override public List<CodeFeatureMetrics> findAllByCodeSnippetIdIn(List<Integer> ids) {
+        if (ids == null || ids.isEmpty()) return List.of();
+        return mapper.toDomainList(jpa.findAllByCodeSnippet_CodeIdIn(ids));
+    }
     @Override public List<CodeFeatureMetrics> findAll() { return mapper.toDomainList(jpa.findAll()); }
     @Override public List<CodeFeatureMetrics> findByCyclomaticComplexityGreaterThan(Integer min) { return mapper.toDomainList(jpa.findByCyclomaticComplexityFeatGreaterThan(min)); }
     @Override public List<CodeFeatureMetrics> findByNamingConsistencyGreaterThan(BigDecimal min) { return mapper.toDomainList(jpa.findByFunctionNamingConsistencyGreaterThan(min)); }

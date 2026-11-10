@@ -1,8 +1,8 @@
 package makko.dev.application.usecase.plagiarism;
 
 import makko.dev.application.dto.PlagiarismHighlightDTO; // ✅ CHỈ THÊM: Import DTO mới
-import makko.dev.application.service.TokenCloneDetectionService;
-import makko.dev.application.service.TokenCloneDetectionService.CloneMatch;
+import makko.dev.application.service.detection.TokenCloneDetectionService;
+import makko.dev.application.service.detection.TokenCloneDetectionService.CloneMatch;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.entity.StscIlcsResult;
 import makko.dev.domain.entity.PlagiarismMatch;

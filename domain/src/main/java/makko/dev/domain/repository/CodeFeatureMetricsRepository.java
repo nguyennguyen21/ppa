@@ -9,6 +9,7 @@ public interface CodeFeatureMetricsRepository {
     Optional<CodeFeatureMetrics> findById(Integer featureId);
     Optional<CodeFeatureMetrics> findByCodeSnippetId(Integer codeSnippetId);
     List<CodeFeatureMetrics> findAll();
+    List<CodeFeatureMetrics> findAllByCodeSnippetIdIn(List<Integer> codeSnippetIds);
     List<CodeFeatureMetrics> findByCyclomaticComplexityGreaterThan(Integer min);
     List<CodeFeatureMetrics> findByNamingConsistencyGreaterThan(BigDecimal minConsistency);
     List<CodeFeatureMetrics> findByCommentRatioGreaterThan(BigDecimal minRatio);

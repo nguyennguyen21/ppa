@@ -1,6 +1,7 @@
 package makko.dev.infrastructure.persistence.repository;
 
 import makko.dev.domain.enums.ActorType;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.stereotype.Repository;
 import java.util.List;
@@ -12,4 +13,7 @@ public interface ActorJpaRepository extends JpaRepository<makko.dev.infrastructu
     List<makko.dev.infrastructure.persistence.model.Actor> findByActorType(ActorType type);
     List<makko.dev.infrastructure.persistence.model.Actor> findByIsActive(Boolean isActive);
     boolean existsByActorCode(String actorCode);
+
+    @EntityGraph(attributePaths = "codeSnippet")
+    Optional<makko.dev.infrastructure.persistence.model.Actor> findWithCodeSnippetByActorId(Integer actorId);
 }

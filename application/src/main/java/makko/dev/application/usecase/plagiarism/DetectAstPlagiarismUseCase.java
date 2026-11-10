@@ -1,8 +1,8 @@
 package makko.dev.application.usecase.plagiarism;
 
-import makko.dev.application.service.ASTCCSimilarityService;
-import makko.dev.application.service.ASTCCSimilarityService.AstCCResult;
-import makko.dev.application.service.ASTCCSimilarityService.MatchingSubtree;
+import makko.dev.application.service.similarity.ASTCCSimilarityService;
+import makko.dev.application.service.similarity.ASTCCSimilarityService.AstCCResult;
+import makko.dev.application.service.similarity.ASTCCSimilarityService.MatchingSubtree;
 import makko.dev.domain.entity.AstAnalysis;
 import makko.dev.domain.entity.AstNode;
 import makko.dev.domain.entity.CodeSnippet;

@@ -10,8 +10,8 @@ spring:
 
   jpa:
     hibernate:
-      ddl-auto: update  # <-- ĐỔI THÀNH 'update' ĐỂ TỰ ĐỘNG TẠO BẢNG
-    show-sql: true
+      ddl-auto: update
+    show-sql: false
     properties:
       hibernate:
         format_sql: true
@@ -23,6 +23,26 @@ spring:
       chat:
         options:
           model: qwen2.5:3b
+
+server:
+  tomcat:
+    threads:
+      max: 50
+      min-spare: 5
+
+similarity:
+  weights:
+    winnowing: 0.60
+    tfidf: 0.25
+    structural: 0.15
+
+plagiarism:
+  stopwords:
+    default: "int,void,char,float,double,bool,auto,include,define,pragma,using,namespace,std,return,if,else,for,while,do,switch,case,break,continue"
+    c: "int,void,char,float,double,bool,auto,include,define,pragma,using,namespace,std,return,if,else,for,while,do,switch,case,break,continue"
+    cpp: "int,void,char,float,double,bool,auto,include,define,pragma,using,namespace,std,return,if,else,for,while,do,switch,case,break,continue,class,struct,template,typename,public,private,protected"
+    java: "public,private,protected,static,final,abstract,class,interface,enum,void,int,double,float,char,boolean,long,short,byte,if,else,for,while,do,switch,case,break,continue,return,try,catch,finally,throw,throws,new,this,super,import,package"
+    python: "def,return,if,else,for,while,import,from,class,pass,lambda,try,except,finally,with,as"
 
 logging:
   file:

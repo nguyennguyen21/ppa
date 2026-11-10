@@ -3,9 +3,12 @@ package makko.dev.application.usecase.snippet;
 import makko.dev.application.dto.request.UploadCodeFileRequest;
 import makko.dev.application.dto.response.BatchUploadResponse;
 import makko.dev.application.dto.response.BatchUploadResponse.UploadResult;
-import makko.dev.application.service.LanguageDetectionService;
+import makko.dev.application.service.language.LanguageDetectionService;
+import makko.dev.domain.entity.Actor;
 import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.domain.enums.ActorType;
 import makko.dev.domain.enums.SnippetStatus;
+import makko.dev.domain.repository.ActorRepository;
 import makko.dev.domain.repository.CodeSnippetRepository;
 import makko.dev.domain.util.AssignmentIdGenerator; // ✅ THÊM: Import utility để tự động sinh assignmentId
 import makko.dev.domain.util.SubmissionBatchGenerator; // ✅ THÊM: Import utility để tự động sinh submissionBatch
@@ -31,6 +34,7 @@ public class UploadCodeFileUseCase {
     private static final Logger log = LoggerFactory.getLogger(UploadCodeFileUseCase.class);
 
     private final CodeSnippetRepository codeSnippetRepository;
+    private final ActorRepository actorRepository;
     private final LanguageDetectionService languageDetectionService;
 
     private static final List<String> ALLOWED_EXTENSIONS = List.of(
@@ -46,8 +50,10 @@ public class UploadCodeFileUseCase {
     );
 
     public UploadCodeFileUseCase(CodeSnippetRepository codeSnippetRepository,
+                                 ActorRepository actorRepository,
                                  LanguageDetectionService languageDetectionService) {
         this.codeSnippetRepository = codeSnippetRepository;
+        this.actorRepository = actorRepository;
         this.languageDetectionService = languageDetectionService;
         log.info("UploadCodeFileUseCase initialized (Async mode - no AI call)");
     }
@@ -149,7 +155,16 @@ public class UploadCodeFileUseCase {
                     // ✅ SỬA: Truyền effective IDs vào buildSnippet
                     CodeSnippet newSnippet = buildSnippet(request, entryName, extractedStudentName, rawContent,
                             effectiveAssignmentId, effectiveSubmissionBatch);
+                    Actor actor = new Actor();
+                    actor.setActorCode("ACTOR_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+                    actor.setActorType(resolveActorType(request.actorType()));
+                    actor.setDescription(extractedStudentName + " - Author of " + entryName);
+                    actor.setIsActive(true);
+                    Actor savedActor = actorRepository.save(actor);
+                    newSnippet.setActor(savedActor);
                     CodeSnippet saved = codeSnippetRepository.save(newSnippet);
+                    savedActor.setCodeSnippet(saved);
+                    actorRepository.update(savedActor);
 
                     log.info("Successfully processed ZIP entry: {} (ID: {})", entryName, saved.getCodeId());
                     results.add(new UploadResult(saved.getCodeId(), entryName, extractedStudentName, "SUCCESS", "Uploaded successfully"));
@@ -193,7 +208,16 @@ public class UploadCodeFileUseCase {
         // ✅ SỬA: Truyền effective IDs vào buildSnippet
         CodeSnippet newSnippet = buildSnippet(request, file.getOriginalFilename(), extractedStudentName, rawContent,
                 effectiveAssignmentId, effectiveSubmissionBatch);
+        Actor actor = new Actor();
+        actor.setActorCode("ACTOR_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12));
+        actor.setActorType(resolveActorType(request.actorType()));
+        actor.setDescription(extractedStudentName + " - Author of " + file.getOriginalFilename());
+        actor.setIsActive(true);
+        Actor savedActor = actorRepository.save(actor);
+        newSnippet.setActor(savedActor);
         CodeSnippet saved = codeSnippetRepository.save(newSnippet);
+        savedActor.setCodeSnippet(saved);
+        actorRepository.update(savedActor);
 
         log.info("Successfully processed single file: {} (ID: {})", saved.getFileName(), saved.getCodeId());
         return new UploadResult(saved.getCodeId(), saved.getFileName(), saved.getStudentName(), "SUCCESS", "File uploaded successfully");
@@ -303,6 +327,16 @@ public class UploadCodeFileUseCase {
         snippet.setInsertedAt(LocalDateTime.now());
 
         return snippet;
+    }
+
+    private ActorType resolveActorType(String actorType) {
+        if (actorType == null || actorType.isBlank()) return ActorType.human;
+        try {
+            return ActorType.valueOf(actorType.trim().toLowerCase());
+        } catch (IllegalArgumentException e) {
+            log.warn("Unknown actorType '{}', defaulting to human", actorType);
+            return ActorType.human;
+        }
     }
 
     private String normalizeContent(String content) {

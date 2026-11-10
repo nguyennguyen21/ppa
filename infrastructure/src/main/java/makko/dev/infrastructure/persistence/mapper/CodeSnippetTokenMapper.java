@@ -21,7 +21,7 @@ public class CodeSnippetTokenMapper {
         if (jpa.getCodeSnippet() != null) d.setCodeSnippet(codeSnippetMapper.toDomain(jpa.getCodeSnippet()));
         d.setTokenData(jpa.getTokenData());
         d.setTokenPosition(jpa.getTokenPosition());
-        d.setTokenType(String.valueOf(TokenType.valueOf(jpa.getTokenType())));
+        d.setTokenType(jpa.getTokenType());
         d.setTokenLength(jpa.getTokenLength());
         d.setLineNumber(jpa.getLineNumber());
         d.setColumnNumber(jpa.getColumnNumber());

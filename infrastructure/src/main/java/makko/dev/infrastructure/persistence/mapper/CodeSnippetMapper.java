@@ -31,7 +31,14 @@ public class CodeSnippetMapper {
         d.setAlgorithmName(jpa.getAlgorithmName());
         d.setDigest(jpa.getDigest());
         d.setInsertedAt(jpa.getInsertedAt());
-        if (jpa.getActor() != null) d.setActor(actorMapper.toDomain(jpa.getActor()));
+        // Tranh vong lap vo han: chi gan actorId (va actorType), khong map toan bo Actor
+        if (jpa.getActor() != null) {
+            makko.dev.domain.entity.Actor stub = new makko.dev.domain.entity.Actor();
+            stub.setActorId(jpa.getActor().getActorId());
+            stub.setActorCode(jpa.getActor().getActorCode());
+            stub.setActorType(jpa.getActor().getActorType());
+            d.setActor(stub);
+        }
         d.setFilePath(jpa.getFilePath());
         d.setFileName(jpa.getFileName());
         d.setFileSizeBytes(jpa.getFileSizeBytes());
