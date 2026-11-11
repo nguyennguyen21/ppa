@@ -26,6 +26,32 @@ public class ActorMapper {
         return d;
     }
 
+    /**
+     * Maps an actor whose {@code authoredSnippets} were eagerly fetched.
+     *
+     * <p>Actors no longer own a {@code code_id} column, so the legacy
+     * {@code ActorResponse.codeId} contract is resolved from the inverse
+     * relation instead. Only the snippet id is mapped (as a stub) to avoid the
+     * previous actor &lt;-&gt; snippet recursion; the latest authored snippet wins
+     * when an actor has more than one submission.</p>
+     */
+    public makko.dev.domain.entity.Actor toDomainWithCodeSnippet(makko.dev.infrastructure.persistence.model.Actor jpa) {
+        makko.dev.domain.entity.Actor d = toDomain(jpa);
+        if (d == null || jpa.getAuthoredSnippets() == null || jpa.getAuthoredSnippets().isEmpty()) {
+            return d;
+        }
+        jpa.getAuthoredSnippets().stream()
+                .map(makko.dev.infrastructure.persistence.model.CodeSnippet::getCodeId)
+                .filter(java.util.Objects::nonNull)
+                .max(Integer::compareTo)
+                .ifPresent(codeId -> {
+                    makko.dev.domain.entity.CodeSnippet stub = new makko.dev.domain.entity.CodeSnippet();
+                    stub.setCodeId(codeId);
+                    d.setCodeSnippet(stub);
+                });
+        return d;
+    }
+
     public makko.dev.infrastructure.persistence.model.Actor toEntity(makko.dev.domain.entity.Actor d) {
         if (d == null) return null;
         makko.dev.infrastructure.persistence.model.Actor jpa = new makko.dev.infrastructure.persistence.model.Actor();

@@ -99,18 +99,40 @@ public class DetectTokenClonesUseCase {
                         log.info("Clone detected between {} and {} | Score: {} | Max Match Tokens: {}",
                                 snippet1.getCodeId(), snippet2.getCodeId(), similarity, maxMatch);
 
+                        // ✅ FIX: Chuẩn hoá thứ tự cặp snippet (ID nhỏ hơn luôn là first) để khớp
+                        // với unique key uq_stsc_pair_algo và với PlagiarismMatch/MatchedSegment.
+                        boolean isSnippet1First = snippet1.getCodeId() < snippet2.getCodeId();
+                        CodeSnippet resultFirst = isSnippet1First ? snippet1 : snippet2;
+                        CodeSnippet resultSecond = isSnippet1First ? snippet2 : snippet1;
+
                         StscIlcsResult result = StscIlcsResult.builder()
-                                .firstSnippet(snippet1)
-                                .secondSnippet(snippet2)
+                                .firstSnippet(resultFirst)
+                                .secondSnippet(resultSecond)
                                 .algorithmUsed(AlgorithmUsed.STSC)
-                                .longestCommonSubstring(matches.get(0).previewCode1())
+                                .longestCommonSubstring(isSnippet1First
+                                        ? matches.get(0).previewCode1()
+                                        : matches.get(0).previewCode2())
                                 .lcsLength(maxMatch)
                                 .similarityScore(similarity)
                                 .executionTimeMs(executionTimeMs)
                                 .iterationCount(matches.size())
                                 .build();
 
-                        stscIlcsResultRepository.save(result);
+                        // ✅ FIX: Gọi lặp không còn lỗi Duplicate entry. Nếu cặp snippet + thuật toán
+                        // đã có kết quả STSC thì cập nhật bản ghi cũ (giữ nguyên stsc_ilcs_id).
+                        Optional<StscIlcsResult> existingResult = stscIlcsResultRepository
+                                .findBySnippetPairAndAlgorithm(
+                                        resultFirst.getCodeId(), resultSecond.getCodeId(), AlgorithmUsed.STSC);
+                        if (existingResult.isPresent()) {
+                            result.setStscIlcsId(existingResult.get().getStscIlcsId());
+                            stscIlcsResultRepository.save(result);
+                            log.info("Updated existing STSC result {} for snippets {} and {}",
+                                    result.getStscIlcsId(), resultFirst.getCodeId(), resultSecond.getCodeId());
+                        } else {
+                            stscIlcsResultRepository.save(result);
+                            log.info("Saved new STSC result for snippets {} and {}",
+                                    resultFirst.getCodeId(), resultSecond.getCodeId());
+                        }
 
                         // ✅ THÊM 3: Lưu kết quả tổng hợp vào bảng PlagiarismMatch
                         saveToPlagiarismMatch(snippet1, snippet2, matches);
@@ -146,9 +168,22 @@ public class DetectTokenClonesUseCase {
         int totalTokens1 = Math.max(1, first.getNormalizedContent() != null ? first.getNormalizedContent().split("\\s+").length : 0);
         int totalTokens2 = Math.max(1, second.getNormalizedContent() != null ? second.getNormalizedContent().split("\\s+").length : 0);
 
+        // ✅ FIX: Tái sử dụng các segment STSC đã có cho cặp snippet này để gọi lặp
+        // không sinh thêm bản ghi trùng; segment dư thừa sẽ được dọn ở cuối phương thức.
+        List<MatchedSegment> existingSegments = matchedSegmentRepository
+                .findBySnippetPair(first.getCodeId(), second.getCodeId())
+                .stream()
+                .filter(seg -> seg.getMatchType() == MatchType.STSC)
+                .sorted(java.util.Comparator.comparing(MatchedSegment::getSegmentOrder,
+                        java.util.Comparator.nullsLast(Integer::compareTo)))
+                .collect(Collectors.toList());
+
         for (int i = 0; i < matches.size(); i++) {
             CloneMatch match = matches.get(i);
-            MatchedSegment segment = new MatchedSegment();
+            MatchedSegment segment = (i < existingSegments.size())
+                    ? existingSegments.get(i)
+                    : new MatchedSegment();
+            boolean isNewSegment = segment.getSegmentId() == null;
 
             segment.setFirstSnippet(first);
             segment.setSecondSnippet(second);
@@ -176,7 +211,10 @@ public class DetectTokenClonesUseCase {
             // ✅ CHỈ THÊM: Lấp đầy segment_order_secondary bằng độ dài token (dùng để Tie-breaking khi sort)
             segment.setSegmentOrderSecondary(match.tokenLength());
 
-            segment.setIsConfirmed(false);
+            // Chỉ segment mới mới cần trạng thái mặc định; segment cũ giữ nguyên xác nhận của người dùng.
+            if (isNewSegment) {
+                segment.setIsConfirmed(false);
+            }
 
             // ✅ CHỈ THÊM: Tính similarity_score riêng cho đoạn clone này
             double segmentSimScore = (2.0 * match.tokenLength()) / (totalTokens1 + totalTokens2);
@@ -194,13 +232,24 @@ public class DetectTokenClonesUseCase {
             String preview2 = isFirstSnippet1 ? match.previewCode2() : match.previewCode1();
             segment.setNotes(String.format("Preview First: %s\nPreview Second: %s", preview1, preview2));
 
-            segment.setCreatedAt(LocalDateTime.now());
+            if (isNewSegment) {
+                segment.setCreatedAt(LocalDateTime.now());
+            }
             segment.setUpdatedAt(LocalDateTime.now());
 
-            matchedSegmentRepository.save(segment);
+            if (isNewSegment) {
+                matchedSegmentRepository.save(segment);
+            } else {
+                matchedSegmentRepository.update(segment);
+            }
         }
 
-        log.debug("Saved {} matched segments for snippets {} and {}", matches.size(), first.getCodeId(), second.getCodeId());
+        // Nếu lần chạy này phát hiện ít đoạn hơn lần trước, xoá các segment STSC dư thừa.
+        for (int i = matches.size(); i < existingSegments.size(); i++) {
+            matchedSegmentRepository.deleteById(existingSegments.get(i).getSegmentId());
+        }
+
+        log.debug("Saved/updated {} matched segments for snippets {} and {}", matches.size(), first.getCodeId(), second.getCodeId());
     }
 
     /**

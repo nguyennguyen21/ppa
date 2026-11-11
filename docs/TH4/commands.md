@@ -16,7 +16,7 @@ git log --first-parent --no-merges --oneline course-baseline..main
 .\gradlew.bat test
 ```
 
-## Tag/Release (sau khi merge PR)
+## Tag/Release (sau khi merge PR #30)
 
 ```powershell
 git switch main

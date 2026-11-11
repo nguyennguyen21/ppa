@@ -1,1 +1,18 @@
-﻿v1.0.0-11-g8b17b12
+﻿$ git describe --tags
+v1.0.0-19-g8d0db7d
+
+$ git rev-parse --short HEAD
+8d0db7d
+
+$ git branch --show-current
+docs/31-th4-report
+
+$ git tag
+course-baseline
+v1.0.0
+v1.1.0
+
+Ghi chu:
+- HEAD (8d0db7d) cach tag v1.0.0 dung 19 commit.
+- Tag v1.1.0 (d5b454a) nam tren nhanh main, KHONG phai ancestor cua HEAD.
+- Nhanh lam bai: docs/31-th4-report.

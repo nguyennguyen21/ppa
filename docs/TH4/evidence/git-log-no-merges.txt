@@ -1,4 +1,16 @@
-﻿8b17b12 fix: fix bugs and improve application performance
+﻿$ git log --first-parent --no-merges --oneline course-baseline..HEAD
+8d0db7d cap nhat lai v1.1.0
+46f6c6b update
+4c535a1 docs(th4): align lab 4 with actual system features
+694626a revert: remove unrelated CR-01 search code from application
+e0d6306 docs(th4): update test count after CR-01
+f18335e feat(search): add CR-01 natural language search with AI (#19)
+4bdade8 docs(th4): update evidence with v1.1.0 tag outputs
+adf5f8a docs(th4): add lab 4 report and evidence (#31)
+8b17b12 fix: fix bugs and improve application performance
 5b3f2bc feat: ML pipeline + Actor + C++ + AI highlight + similarity improvements
 ecd90bd docs/TH3-report
 a9716f4 hotfix/INC-01-mysql-connection
+ba8f7c6 cập nhật
+5660ef8 Update README.md
+0d82f42 Update README.md
