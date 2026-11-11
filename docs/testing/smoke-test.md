@@ -1,34 +1,38 @@
-# Smoke Test Checklist
+# Smoke Test Checklist (PPA)
 
-## 1. Chay ung dung
+## 1. Build & Run
 
-- Build thanh cong.
+- `.\gradlew.bat build` thanh cong.
 - Ung dung khoi dong khong loi.
 
 ## 2. Chuc nang co ban
 
-- Xem danh sach san pham.
-- Tim kiem theo tu khoa.
-- Loc theo gia/danh muc.
+- Upload / xu ly code snippet.
+- Phat hien dao van (token clone, AST).
+- Tinh toan do tuong dong.
 
-## 3. CR-01 - Tim kiem bang cau tu nhien
+## 3. Logging
 
-- Tim kiem "giay chay bo duoi 2 trieu" tra ket qua phu hop.
-- Tat tinh nang (`Search:AiEnabled=false`): chi tim theo tu khoa, he thong van chay nhu v1.0.0.
-- AI loi/timeout: fallback tim theo tu khoa.
+- File log duoc tao tai `logs/application.log`.
+- Rolling file hoat dong theo cau hinh.
 
-## 4. Cau hinh va bao mat
+## 4. Backup/Restore
+
+- Tao backup `backups/backup.sql` tren DB test.
+- Restore thanh cong tren `code_plagiarism_db_test`.
+- Du lieu sau restore khop ban goc.
+
+## 5. Bao mat
 
 - Khong co secret trong code.
-- `.env.example` day du.
-- Log khong lo secret/du lieu ca nhan.
+- Backup file khong duoc commit.
 
-## 5. Ket qua
+## 6. Ket qua
 
 | STT | Kiem tra | Ket qua | Ghi chu |
 |---|---|---|---|
 | 1 | Build |  |  |
 | 2 | Khoi dong |  |  |
-| 3 | Tim kiem tu khoa |  |  |
-| 4 | CR-01 cau tu nhien |  |  |
-| 5 | Tat tinh nang |  |  |
+| 3 | Logging |  |  |
+| 4 | Backup/Restore |  |  |
+| 5 | Phat hien dao van |  |  |

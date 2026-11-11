@@ -115,6 +115,11 @@ Quy trình cơ bản:
 
 Không commit trực tiếp lên `main` đối với các thay đổi sau baseline theo yêu cầu của bài thực hành TH1.
 
+## 10. Vận hành
+
+- Log ứng dụng: `logs/application.log` (rolling theo `application.yaml`).
+- Backup/Restore: xem `docs/runbooks/backup-restore.md` (chỉ thao tác trên DB test).
+
 ## 10. Cấu hình CR-01 (tìm kiếm bằng câu tự nhiên)
 
 - `SEARCH_AI_ENABLED=false` để tắt tính năng mới; hệ thống chạy như v1.0.0.

@@ -54,6 +54,19 @@
 ### Fixed
 - INC-01: bao loi ro rang khi mat ket noi CSDL (v1.0.1)
 
+##  [1.1.0] - 2026-11-10
+
+### Added
+- Rolling file logging theo cau hinh trong `presentation/src/main/resources/application.yaml`.
+- Runbook backup/restore CSDL MySQL (`docs/runbooks/backup-restore.md`).
+- Kiem thu va CI cho cac service/use case hien co.
+
+### Changed
+- Cai thien tai lieu van hanh va huong dan cai dat.
+
+### Fixed
+- INC-01: bao loi ro rang khi mat ket noi CSDL (v1.0.1).
+
 ##  Baseline
 
 - **`course-baseline`**: Mốc phiên bản nền tảng được sử dụng làm chuẩn để đối chiếu và đo lường mọi thay đổi phát sinh sau giai đoạn TH1.
