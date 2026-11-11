@@ -14,6 +14,9 @@ public interface ActorJpaRepository extends JpaRepository<makko.dev.infrastructu
     List<makko.dev.infrastructure.persistence.model.Actor> findByIsActive(Boolean isActive);
     boolean existsByActorCode(String actorCode);
 
-    @EntityGraph(attributePaths = "codeSnippet")
+    // The old actor.code_id FK was removed when the circular actor <-> snippet
+    // relationship was eliminated. Actor now owns the relationship through the
+    // inverse `authoredSnippets` collection, so the graph must use that attribute.
+    @EntityGraph(attributePaths = "authoredSnippets")
     Optional<makko.dev.infrastructure.persistence.model.Actor> findWithCodeSnippetByActorId(Integer actorId);
 }

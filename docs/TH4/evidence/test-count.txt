@@ -1,2 +1,1 @@
-﻿Automated tests (application module): 55
-Baseline TH1: 12 tests (reference)
+﻿Automated tests (application module): 58
