@@ -1,0 +1,4 @@
+﻿d5b454a Merge pull request #21 from nguyennguyen21/hotfix/INC-01-mysql-connection
+172c26b Merge pull request #19 from nguyennguyen21/chore/24-backup-restore
+940b6c9 Merge pull request #18 from nguyennguyen21/feat/22-logging
+3b54424 Merge pull request #17 from nguyennguyen21/docs/17-th2-final-report

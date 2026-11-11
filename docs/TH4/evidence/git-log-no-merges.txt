@@ -1,0 +1,4 @@
+﻿8b17b12 fix: fix bugs and improve application performance
+5b3f2bc feat: ML pipeline + Actor + C++ + AI highlight + similarity improvements
+ecd90bd docs/TH3-report
+a9716f4 hotfix/INC-01-mysql-connection

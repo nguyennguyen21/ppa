@@ -114,3 +114,9 @@ Quy trình cơ bản:
 6. Merge Pull Request vào `main` theo quy trình của dự án.
 
 Không commit trực tiếp lên `main` đối với các thay đổi sau baseline theo yêu cầu của bài thực hành TH1.
+
+## 10. Cấu hình CR-01 (tìm kiếm bằng câu tự nhiên)
+
+- `SEARCH_AI_ENABLED=false` để tắt tính năng mới; hệ thống chạy như v1.0.0.
+- `GEMINI_API_KEY` đọc từ biến môi trường; xem `.env.example`.
+- `SEARCH_AI_TIMEOUT_MS=5000` thời gian chờ tối đa.
