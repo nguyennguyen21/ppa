@@ -1,0 +1,7 @@
+﻿8b17b12 fix: fix bugs and improve application performance
+5b3f2bc feat: ML pipeline + Actor + C++ + AI highlight + similarity improvements
+ecd90bd docs/TH3-report
+a9716f4 hotfix/INC-01-mysql-connection
+172c26b Merge pull request #19 from nguyennguyen21/chore/24-backup-restore
+940b6c9 Merge pull request #18 from nguyennguyen21/feat/22-logging
+3b54424 Merge pull request #17 from nguyennguyen21/docs/17-th2-final-report

@@ -35,6 +35,25 @@
 
 ---
 
+##  [1.1.0] - 2026-11-10
+
+### Added
+- CR-01: tim kiem san pham bang cau tu nhien, ho tro AI (#19)
+- Cau hinh `Search:AiEnabled` de bat/tat tinh nang
+- `.env.example` cho bien moi truong `GEMINI_API_KEY`, `SEARCH_AI_TIMEOUT_MS`
+- Prompt version `prompts/search.v1.md`
+
+### Changed
+- `ProductSearchService` dung bo loc co cau truc (xem code mau trong docs/TH4/code)
+
+### Known issues
+- Chua ho tro tim kiem theo mau sac
+
+##  [1.0.1] - 2026-11-07
+
+### Fixed
+- INC-01: bao loi ro rang khi mat ket noi CSDL (v1.0.1)
+
 ##  Baseline
 
 - **`course-baseline`**: Mốc phiên bản nền tảng được sử dụng làm chuẩn để đối chiếu và đo lường mọi thay đổi phát sinh sau giai đoạn TH1.
