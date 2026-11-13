@@ -38,7 +38,7 @@ jobs:
         run: chmod +x gradlew
 
       - name: Build and test all modules
-        run: ./gradlew clean build jacocoTestReport --no-daemon
+        run: ./gradlew clean build --no-daemon
 
       - name: Upload test reports
         if: always()
