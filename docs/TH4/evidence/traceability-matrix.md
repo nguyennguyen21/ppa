@@ -50,6 +50,11 @@
 
 ## 5. Kiểm thử
 
+> **Cập nhật 2026-11-14:** bộ test hiện tại là **152/152** (120 `application`
+> + 32 `presentation`, thêm 97 test cho cache/job/batch/SSE/`/actors/page`).
+> Bảng dưới giữ số liệu snapshot TH4 ngày 2026-11-11; chi tiết mới xem
+> `docs/testing/new-feature-tests.md`.
+
 | Loại | Phạm vi | Số lượng | Đạt | Không đạt |
 |---|---|---|---|---|
 | Automated test | 5 test class của module `application` | 55 | 55 | 0 |
@@ -86,4 +91,4 @@ Chi tiết 55 test:
 - Toàn bộ chức năng kiểm tra đạo văn và kiểm tra code AI còn đầy đủ ở cả backend và frontend.
 - Hai lỗi Actor theo id và token clone gọi lặp đã được sửa, kiểm chứng lại trên runtime; không xóa/bớt logic.
 - CR-01 (tìm kiếm sản phẩm bằng câu tự nhiên) đã được revert: không còn source, prompt, `.env.example` hay cấu hình liên quan.
-- Không có reference gãy tới các class đã xóa; `.\gradlew.bat build` thành công, 55/55 test đạt.
+- Không có reference gãy tới các class đã xóa; `.\gradlew.bat build` thành công (152/152 test tại 2026-11-14).

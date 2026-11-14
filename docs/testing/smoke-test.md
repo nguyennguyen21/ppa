@@ -5,7 +5,7 @@ Tài liệu kiểm tra nhanh sau khi build/khởi động. Lệnh chi tiết xem
 ## 1. Build & khởi động
 
 - [ ] `.\gradlew.bat clean build --console=plain` thành công.
-- [ ] `.\gradlew.bat test --console=plain` thành công, 55/55 test đạt.
+- [ ] `.\gradlew.bat test --console=plain` thành công, 152/152 test đạt (120 application + 32 presentation; 97 test mới cho cache/job/batch/SSE/`/actors/page` — xem `docs/testing/new-feature-tests.md`).
 - [ ] Ứng dụng khởi động không lỗi (`Started PpaApplication`).
 - [ ] `GET http://localhost:8080/api/v1/actors` trả HTTP 200.
 

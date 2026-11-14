@@ -93,7 +93,21 @@ Cấu hình thật trong `presentation/src/main/resources/application.yaml`:
 | `SimilarityCalculationServiceTest` | 9 | Pass |
 | `WinnowingServiceTest` | 12 | Pass |
 | `CalculateSimilarityUseCaseTest` | 7 | Pass |
-| **Tổng** | **55** | **55/55 pass** |
+| `TtlCacheTest` (mới) | 11 | Pass |
+| `PageResponseTest` (mới) | 9 | Pass |
+| `ActorServiceTest` (mới) | 12 | Pass |
+| `AiHighlightServiceTest` (mới) | 10 | Pass |
+| `AnalysisJobServiceTest` (mới) | 19 | Pass |
+| `AnalysisJobWorkerTest` (mới) | 4 | Pass |
+| `ActorControllerTest` (mới) | 10 | Pass |
+| `AiHighlightControllerTest` (mới) | 8 | Pass |
+| `AnalysisJobControllerTest` (mới) | 6 | Pass |
+| `AnalysisJobSseRegistryTest` (mới) | 8 | Pass |
+| **Tổng** | **152** | **152/152 pass** |
+
+> Cập nhật 2026-11-14: bổ sung 97 test cho cache, phân trang, job queue, batch
+> highlight, SSE và `GET /actors/page`, dùng 10 bài C++ của Đề 2/Đề 3 làm dữ
+> liệu. Chi tiết: `docs/testing/new-feature-tests.md`.
 
 Chi tiết: `docs/TH4/evidence/test-count.txt`.
 
@@ -140,6 +154,6 @@ Kết quả diff thật (v1.0.0..working tree, gồm thay đổi chưa commit): 
 
 ### 9. Nhận xét và kết luận
 
-- Hệ thống build thành công, **55/55 test đạt**, các chức năng kiểm tra đạo văn và kiểm tra code AI hoạt động trên dữ liệu thật.
+- Hệ thống build thành công, **152/152 test đạt**, các chức năng kiểm tra đạo văn và kiểm tra code AI hoạt động trên dữ liệu thật.
 - Tài liệu Lab TH4, README, CHANGELOG và minh chứng đã được đồng bộ với hệ thống.
 - Không thay đổi chức năng; hai lỗi backend đã được sửa và kiểm chứng lại; sẵn sàng cho báo cáo Final Project.

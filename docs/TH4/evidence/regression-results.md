@@ -1,5 +1,11 @@
 # Kết quả kiểm thử hồi quy (PPA) — Lab TH4
 
+> **Cập nhật 2026-11-14:** bộ test hiện tại là **152/152 đạt** (120 `application`
+> + 32 `presentation`, gồm 97 test mới cho cache, phân trang, job queue, batch
+> highlight, SSE và `/actors/page`). Số liệu 55 test bên dưới là snapshot của
+> lượt chạy TH4 ngày 2026-11-11; chi tiết bộ test mới xem
+> `docs/testing/new-feature-tests.md` và `docs/TH4/evidence/test-count.txt`.
+
 ## 1. Tổng hợp
 
 | Loại | Phạm vi | Số lượng | Đạt | Không đạt |

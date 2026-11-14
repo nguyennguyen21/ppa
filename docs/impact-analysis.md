@@ -23,13 +23,20 @@
 2. Rolling policy: `10MB`/file, giữ `7` ngày, tổng tối đa `1GB`.
 3. Runbook backup/restore sử dụng DB test `code_plagiarism_db_test`, không thao tác trên DB chính.
 4. Không commit secret và file backup (`.gitignore`).
-5. Toàn bộ test hiện có vẫn đạt: **55/55**.
+5. Toàn bộ test hiện có vẫn đạt: **152/152** (120 application + 32 presentation).
 6. `GET /api/v1/actors/{id}` trả HTTP 200 (id không tồn tại trả 404).
 7. Gọi lặp `detect-token-clones` trả HTTP 200 và không nhân bản dữ liệu.
 
 ## 4. Bộ test hồi quy
 
-- Automated test: 5 test class, 55 test (TokenClone 8, Jaccard 19, SimilarityCalculation 9, Winnowing 12, CalculateSimilarityUseCase 7).
+- Automated test: 15 test class, 152 test.
+  - `application` (120): TokenClone 8, Jaccard 19, SimilarityCalculation 9,
+    Winnowing 12, CalculateSimilarityUseCase 7, TtlCache 11, PageResponse 9,
+    ActorService 12, AiHighlight 10, AnalysisJobService 19, AnalysisJobWorker 4.
+  - `presentation` (32): ActorController 10, AiHighlightController 8,
+    AnalysisJobController 6, AnalysisJobSseRegistry 8.
+- Dữ liệu test: 10 bài C++ Đề 2/Đề 3 (`application/src/test/resources/exam/`);
+  chi tiết `docs/testing/new-feature-tests.md`.
 - API smoke test: actor, similarity results/calculate, AI highlight, AST detect, token clone, upload, ML, AI chat.
 - Checklist smoke test: `docs/testing/smoke-test.md`.
 - Kết quả chi tiết: `docs/TH4/evidence/regression-results.md`.

@@ -31,12 +31,25 @@ jobs:
           java-version: '25'
 
       - name: Initialize CodeQL
-        uses: github/codeql-action/init@v3
+        uses: github/codeql-action/init@v4
         with:
           languages: java
 
       - name: Build project for CodeQL
         run: ./gradlew clean build --no-daemon
 
+      # Repo private chua bat Code scanning nen khong the upload SARIF len
+      # Security tab. Van chay phan tich va luu SARIF lam artifact de xem
+      # thu cong; khi bat duoc Code scanning thi doi upload: true (mac dinh).
       - name: Perform CodeQL analysis
-        uses: github/codeql-action/analyze@v3
+        uses: github/codeql-action/analyze@v4
+        with:
+          upload: false
+          output: sarif-results
+
+      - name: Upload SARIF as artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: codeql-sarif
+          path: sarif-results/java.sarif
+          if-no-files-found: warn
