@@ -50,7 +50,10 @@ git status --short
 Tổng hợp kết quả test từ XML:
 
 ```powershell
-$files = Get-ChildItem 'application\build\test-results\test' -Filter '*.xml'
+$files = @(
+  Get-ChildItem 'application\build\test-results\test' -Filter '*.xml'
+  Get-ChildItem 'presentation\build\test-results\test' -Filter '*.xml'
+)
 $total = 0; $fail = 0; $err = 0; $skip = 0
 foreach ($f in $files) {
   [xml]$x = Get-Content $f.FullName
@@ -62,7 +65,10 @@ foreach ($f in $files) {
 "classes=$($files.Count) tests=$total failures=$fail errors=$err skipped=$skip"
 ```
 
-Kết quả đúng: `classes=5 tests=55 failures=0 errors=0 skipped=0`.
+Kết quả đúng: `classes=15 tests=152 failures=0 errors=0 skipped=0`
+(11 class ở `application` = 120 test, 4 class ở `presentation` = 32 test;
+trong đó 97 test mới cho cache, phân trang, job, batch, SSE và `/actors/page`).
+Chi tiết xem `docs/testing/new-feature-tests.md`.
 
 ## 3. Khởi động backend và kiểm tra log
 
@@ -265,7 +271,7 @@ Mở URL mà Vite in ra (thường `http://localhost:5173`).
 |---|---|---|
 | 1 | Trạng thái Git | mục 1: `git log`, `git describe`, `git status` |
 | 2 | Build thành công | `.\gradlew.bat clean build --console=plain` |
-| 3 | Test 55/55 pass | `.\gradlew.bat test --console=plain` + đoạn tổng hợp XML |
+| 3 | Test 152/152 pass | `.\gradlew.bat test --console=plain` + đoạn tổng hợp XML |
 | 4 | Backend khởi động | `.\gradlew.bat bootRun --console=plain` (dòng `Started PpaApplication`) |
 | 5 | Log rolling file | `Get-Content 'logs\application.log' -Tail 30` |
 | 6 | API Actor | mục 4.1 (HTTP 200 + danh sách + actor theo id) |
@@ -285,5 +291,6 @@ Mở URL mà Vite in ra (thường `http://localhost:5173`).
 ## 7. Ghi chú về phạm vi bài TH4
 
 - Bài TH4 cập nhật tài liệu, bằng chứng, lệnh kiểm tra; **sửa 2 lỗi backend** (Actor theo id, token clone gọi lặp) và **bổ sung** các tối ưu chịu tải (virtual threads/Hikari/gzip, cache đọc, phân trang, batch highlight, job queue + SSE, cache TTL phía FE). Tất cả endpoint và logic cũ được giữ nguyên, không xóa/bớt chức năng.
+- Bộ test mới dùng 10 bài giải C++ của Đề 2/Đề 3 trong `application/src/test/resources/exam/` làm dữ liệu; chi tiết ánh xạ bài thi ↔ test và giải thích assertion nằm ở `docs/testing/new-feature-tests.md`.
 - CR-01 (tìm kiếm sản phẩm bằng câu tự nhiên) đã được revert khỏi hệ thống: không còn `application/search`, `prompts/search.v1.md`, `.env.example` hay cấu hình `GEMINI_API_KEY`; không có lệnh kiểm tra CR-01 trong tài liệu này.
 - Các lệnh POST ở mục 4 có thể ghi dữ liệu mới vào DB `code_plagiarism_db`; chỉ chạy trên môi trường kiểm thử.
