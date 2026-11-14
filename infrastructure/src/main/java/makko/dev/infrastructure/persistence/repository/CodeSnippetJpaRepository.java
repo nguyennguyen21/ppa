@@ -36,6 +36,8 @@ public interface CodeSnippetJpaRepository extends JpaRepository<makko.dev.infras
 
     List<CodeSnippet> findByAssignmentIdAndStatus(String assignmentId, SnippetStatus snippetStatus);
 
+    List<CodeSnippet> findByFileNameStartingWithAndStatus(String fileNamePrefix, SnippetStatus snippetStatus);
+
     /**
      * Id cac snippet da xu ly nhung chua co ket qua phan loai human/AI.
      * Dung cho backfill sau khi model duoc load lai hoac vua retrain.

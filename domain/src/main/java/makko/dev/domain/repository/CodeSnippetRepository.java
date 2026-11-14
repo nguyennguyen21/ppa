@@ -44,4 +44,10 @@ public interface CodeSnippetRepository {
     java.util.List<Integer> findIdsWithoutOriginClassification(SnippetStatus status);
 
     List<CodeSnippet> findByAssignmentIdAndStatus(String assignmentId, SnippetStatus snippetStatus);
+
+    /**
+     * Snippet theo tien to ten file + trang thai.
+     * Dung de lay thu vien code AI tham chieu (ten file bat dau bang "AI_").
+     */
+    List<CodeSnippet> findByFileNameStartingWithAndStatus(String fileNamePrefix, SnippetStatus snippetStatus);
 }

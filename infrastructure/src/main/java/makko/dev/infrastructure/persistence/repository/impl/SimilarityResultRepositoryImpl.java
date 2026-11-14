@@ -32,6 +32,7 @@ public class SimilarityResultRepositoryImpl implements SimilarityResultRepositor
     @Override public List<SimilarityResult> findBySimScoreGreaterThan(BigDecimal m) { return mapper.toDomainList(jpa.findBySimScoreGreaterThan(m)); }
     @Override public List<SimilarityResult> findByThresholdPassed(Boolean p) { return mapper.toDomainList(jpa.findByThresholdPassed(p)); }
     @Override public List<SimilarityResult> findTopBySimScore(int limit) { return mapper.toDomainList(jpa.findTopBySimScore(PageRequest.of(0, limit)).getContent()); }
+    @Override public List<SimilarityResult> findByAssignmentId(String assignmentId) { return mapper.toDomainList(jpa.findByAssignmentId(assignmentId)); }
     @Override public SimilarityResult save(SimilarityResult d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
     @Override public SimilarityResult update(SimilarityResult d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
     @Override public void deleteById(Integer id) { jpa.deleteById(id); }

@@ -1,0 +1,292 @@
+package makko.dev.application.service.snippet;
+
+import makko.dev.application.dto.response.SimilarityCalculationResponse;
+import makko.dev.application.dto.response.SnippetProgressResponse;
+import makko.dev.application.dto.response.SnippetProgressResponse.SnippetProgressItem;
+import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.domain.entity.SimilarityResult;
+import makko.dev.domain.enums.MethodType;
+import makko.dev.domain.enums.SnippetStatus;
+import makko.dev.domain.repository.CodeSnippetRepository;
+import makko.dev.domain.repository.SimilarityResultRepository;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
+import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
+
+import java.math.BigDecimal;
+import java.time.LocalDateTime;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+import java.util.regex.Matcher;
+import java.util.regex.Pattern;
+
+/**
+ * Dung anh chup tien trinh xu ly snippet cua mot assignment.
+ *
+ * <p>Khac voi {@code CalculateSimilarityUseCase} (tinh lai toan bo cap, O(n^2)),
+ * lop nay chi DOC nhung gi da tinh va luu san trong bang {@code similarity_results}.
+ * Nho vay co the goi lai sau moi snippet ma khong ton CPU.</p>
+ */
+@Service
+public class SnippetProgressService {
+
+    private static final Logger log = LoggerFactory.getLogger(SnippetProgressService.class);
+
+    private static final Pattern SEVERITY_PATTERN =
+            Pattern.compile("\"severity\"\\s*:\\s*\"([^\"]+)\"");
+    private static final Pattern MATCHES_PATTERN =
+            Pattern.compile("\"matches\"\\s*:\\s*(-?\\d+)");
+    private static final String METRIC_PATTERN_TEMPLATE =
+            "\"%s\"\\s*:\\s*(-?\\d+(?:\\.\\d+)?)";
+
+    private static final Pattern WINNOWING_PATTERN = metricPattern("winnowing");
+    private static final Pattern TFIDF_PATTERN = metricPattern("tfidf");
+    private static final Pattern STRUCTURAL_PATTERN = metricPattern("structural");
+
+    private static final Map<String, Integer> SEVERITY_RANK = Map.of(
+            "NONE", 0,
+            "LOW", 1,
+            "MEDIUM", 2,
+            "HIGH", 3,
+            "CRITICAL", 4
+    );
+
+    private final CodeSnippetRepository snippetRepository;
+    private final SimilarityResultRepository similarityResultRepository;
+
+    public SnippetProgressService(CodeSnippetRepository snippetRepository,
+                                  SimilarityResultRepository similarityResultRepository) {
+        this.snippetRepository = snippetRepository;
+        this.similarityResultRepository = similarityResultRepository;
+    }
+
+    /**
+     * Anh chup tien trinh cua assignment.
+     *
+     * @param assignmentId ma assignment
+     * @param allowDone    chi tra {@code done = true} khi caller da xu ly xong ca lo
+     *                     (tranh dong SSE ngay sau snippet cuoi truoc khi hoan tat
+     *                     cac buoc phu tro)
+     */
+    @Transactional(readOnly = true)
+    public SnippetProgressResponse snapshot(String assignmentId, boolean allowDone) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return empty(null, allowDone);
+        }
+
+        List<CodeSnippet> snippets = snippetRepository.findByAssignmentId(assignmentId);
+        if (snippets.isEmpty()) {
+            return empty(assignmentId, allowDone);
+        }
+
+        Map<Integer, CodeSnippet> snippetById = new LinkedHashMap<>();
+        for (CodeSnippet snippet : snippets) {
+            if (snippet != null && snippet.getCodeId() != null) {
+                snippetById.put(snippet.getCodeId(), snippet);
+            }
+        }
+
+        Map<Integer, Double> maxSimilarity = new LinkedHashMap<>();
+        Map<Integer, String> maxSeverity = new LinkedHashMap<>();
+
+        List<SimilarityCalculationResponse.SimilarityPair> pairs = new ArrayList<>();
+        Map<String, SimilarityResult> bestByPair = new LinkedHashMap<>();
+
+        List<SimilarityResult> results = similarityResultRepository.findByAssignmentId(assignmentId);
+        for (SimilarityResult result : results) {
+            if (result == null || result.getFirstSnippet() == null || result.getSecondSnippet() == null) {
+                continue;
+            }
+            Integer firstId = result.getFirstSnippet().getCodeId();
+            Integer secondId = result.getSecondSnippet().getCodeId();
+            if (firstId == null || secondId == null || firstId.equals(secondId)) {
+                continue;
+            }
+            if (!snippetById.containsKey(firstId) || !snippetById.containsKey(secondId)) {
+                continue;
+            }
+            // Chi lay ket qua tong hop; cac ban ghi theo tung phuong phap (neu co)
+            // khong dung de hien thi cap tuong dong.
+            if (result.getMethodType() != null && result.getMethodType() != MethodType.COMPOSITE) {
+                continue;
+            }
+
+            String key = Math.min(firstId, secondId) + "-" + Math.max(firstId, secondId);
+            SimilarityResult current = bestByPair.get(key);
+            if (current == null || compareScore(result, current) > 0) {
+                bestByPair.put(key, result);
+            }
+        }
+
+        for (SimilarityResult result : bestByPair.values()) {
+            Integer firstId = result.getFirstSnippet().getCodeId();
+            Integer secondId = result.getSecondSnippet().getCodeId();
+            String detailJson = result.getDetailJson();
+
+            String severity = readText(SEVERITY_PATTERN, detailJson, "NONE");
+            int matchingSegments = (int) readNumber(MATCHES_PATTERN, detailJson, 0);
+
+            BigDecimal overall = result.getSimScore() == null ? BigDecimal.ZERO : result.getSimScore();
+            pairs.add(new SimilarityCalculationResponse.SimilarityPair(
+                    firstId,
+                    secondId,
+                    snippetById.get(firstId).getStudentName(),
+                    snippetById.get(secondId).getStudentName(),
+                    overall,
+                    BigDecimal.valueOf(readNumber(WINNOWING_PATTERN, detailJson, 0)),
+                    BigDecimal.valueOf(readNumber(TFIDF_PATTERN, detailJson, 0)),
+                    BigDecimal.valueOf(readNumber(STRUCTURAL_PATTERN, detailJson, 0)),
+                    severity,
+                    matchingSegments
+            ));
+
+            double score = overall.doubleValue();
+            bumpSnippet(firstId, score, severity, maxSimilarity, maxSeverity);
+            bumpSnippet(secondId, score, severity, maxSimilarity, maxSeverity);
+        }
+
+        int processed = 0;
+        int failed = 0;
+        int pending = 0;
+        List<SnippetProgressItem> items = new ArrayList<>(snippetById.size());
+
+        for (CodeSnippet snippet : snippetById.values()) {
+            SnippetStatus status = snippet.getStatus();
+            if (status == SnippetStatus.processed) {
+                processed++;
+            } else if (status == SnippetStatus.failed) {
+                failed++;
+            } else if (status == SnippetStatus.pending) {
+                pending++;
+            }
+
+            Integer codeId = snippet.getCodeId();
+            items.add(new SnippetProgressItem(
+                    codeId,
+                    snippet.getFileName(),
+                    snippet.getStudentName(),
+                    status == null ? SnippetStatus.pending.name() : status.name(),
+                    snippet.getAlgorithmName(),
+                    BigDecimal.valueOf(maxSimilarity.getOrDefault(codeId, 0.0)),
+                    maxSeverity.getOrDefault(codeId, "NONE")
+            ));
+        }
+
+        boolean done = allowDone && pending == 0;
+        log.debug("Progress snapshot {}: {}/{} snippets processed ({} failed, {} pending)",
+                assignmentId, processed, snippetById.size(), failed, pending);
+
+        return new SnippetProgressResponse(
+                assignmentId,
+                snippetById.size(),
+                processed,
+                failed,
+                pending,
+                done,
+                items,
+                pairs,
+                LocalDateTime.now()
+        );
+    }
+
+    private static SnippetProgressResponse empty(String assignmentId, boolean allowDone) {
+        return new SnippetProgressResponse(
+                assignmentId, 0, 0, 0, 0, allowDone, List.of(), List.of(), LocalDateTime.now());
+    }
+
+    /**
+     * Chuyen anh chup tien trinh thanh response cua endpoint
+     * {@code GET /api/v1/similarity/results/{assignmentId}}.
+     *
+     * <p>Dung lai chinh cac cap da tinh va luu trong DB, khong tinh lai O(n^2).
+     * Nho vay endpoint doc ket qua tra ve trong vai mili giay.</p>
+     */
+    public SimilarityCalculationResponse toComparisonResponse(SnippetProgressResponse progress) {
+        if (progress == null || progress.total() == 0) {
+            String assignmentId = progress == null ? null : progress.assignmentId();
+            return new SimilarityCalculationResponse(
+                    false,
+                    "No snippets found for this assignment",
+                    assignmentId,
+                    0,
+                    0,
+                    List.of(),
+                    LocalDateTime.now()
+            );
+        }
+
+        List<SimilarityCalculationResponse.SimilarityPair> pairs =
+                progress.pairs() == null ? List.of() : progress.pairs();
+
+        int plagiarismDetected = 0;
+        for (SimilarityCalculationResponse.SimilarityPair pair : pairs) {
+            if (pair.overallSimilarity() != null
+                    && pair.overallSimilarity().doubleValue() >= 0.60) {
+                plagiarismDetected++;
+            }
+        }
+
+        return new SimilarityCalculationResponse(
+                true,
+                String.format("Calculated %d comparisons, detected %d potential plagiarism cases",
+                        pairs.size(), plagiarismDetected),
+                progress.assignmentId(),
+                pairs.size(),
+                plagiarismDetected,
+                pairs,
+                LocalDateTime.now()
+        );
+    }
+
+    private static void bumpSnippet(Integer codeId,
+                                    double score,
+                                    String severity,
+                                    Map<Integer, Double> maxSimilarity,
+                                    Map<Integer, String> maxSeverity) {
+        maxSimilarity.merge(codeId, score, Math::max);
+        String current = maxSeverity.get(codeId);
+        if (current == null || rank(severity) > rank(current)) {
+            maxSeverity.put(codeId, severity);
+        }
+    }
+
+    private static int rank(String severity) {
+        return severity == null ? 0 : SEVERITY_RANK.getOrDefault(severity.toUpperCase(), 0);
+    }
+
+    private static int compareScore(SimilarityResult left, SimilarityResult right) {
+        BigDecimal a = left.getSimScore() == null ? BigDecimal.ZERO : left.getSimScore();
+        BigDecimal b = right.getSimScore() == null ? BigDecimal.ZERO : right.getSimScore();
+        return a.compareTo(b);
+    }
+
+    private static Pattern metricPattern(String name) {
+        return Pattern.compile(String.format(METRIC_PATTERN_TEMPLATE, name));
+    }
+
+    private static String readText(Pattern pattern, String json, String fallback) {
+        if (json == null || json.isBlank()) {
+            return fallback;
+        }
+        Matcher matcher = pattern.matcher(json);
+        return matcher.find() ? matcher.group(1) : fallback;
+    }
+
+    private static double readNumber(Pattern pattern, String json, double fallback) {
+        if (json == null || json.isBlank()) {
+            return fallback;
+        }
+        Matcher matcher = pattern.matcher(json);
+        if (!matcher.find()) {
+            return fallback;
+        }
+        try {
+            return Double.parseDouble(matcher.group(1));
+        } catch (NumberFormatException e) {
+            return fallback;
+        }
+    }
+}

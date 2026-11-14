@@ -22,6 +22,12 @@ public interface SimilarityResultJpaRepository extends JpaRepository<makko.dev.i
     @Query("SELECT r FROM makko.dev.infrastructure.persistence.model.SimilarityResult r WHERE r.firstSnippet.codeId = :f AND r.secondSnippet.codeId = :s AND r.methodType = :m")
     Optional<makko.dev.infrastructure.persistence.model.SimilarityResult> findBySnippetPairAndMethod(@Param("f") Integer f, @Param("s") Integer s, @Param("m") MethodType m);
 
+    @Query("SELECT DISTINCT r FROM makko.dev.infrastructure.persistence.model.SimilarityResult r "
+            + "JOIN FETCH r.firstSnippet f JOIN FETCH r.secondSnippet s "
+            + "WHERE f.assignmentId = :assignmentId OR s.assignmentId = :assignmentId")
+    List<makko.dev.infrastructure.persistence.model.SimilarityResult> findByAssignmentId(
+            @Param("assignmentId") String assignmentId);
+
     List<makko.dev.infrastructure.persistence.model.SimilarityResult> findByMethodType(MethodType method);
     List<makko.dev.infrastructure.persistence.model.SimilarityResult> findBySimScoreGreaterThan(BigDecimal min);
     List<makko.dev.infrastructure.persistence.model.SimilarityResult> findByThresholdPassed(Boolean p);

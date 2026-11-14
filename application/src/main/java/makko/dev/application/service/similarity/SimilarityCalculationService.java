@@ -54,6 +54,19 @@ public class SimilarityCalculationService {
      */
     public SimilarityResult calculateSimilarity(CodeSnippet snippet1, CodeFeatureMetrics metrics1,
                                                 CodeSnippet snippet2, CodeFeatureMetrics metrics2) {
+        return calculateSimilarity(snippet1, metrics1, snippet2, metrics2, true);
+    }
+
+    /**
+     * Nhu {@link #calculateSimilarity(CodeSnippet, CodeFeatureMetrics, CodeSnippet, CodeFeatureMetrics)}
+     * nhung cho phep tat log INFO.
+     *
+     * <p>Dung khi so mot snippet voi ca thu vien tham chieu (vai chuc cap):
+     * log INFO tung cap se lam ngap log, trong khi day chi la thao tac doc.</p>
+     */
+    public SimilarityResult calculateSimilarity(CodeSnippet snippet1, CodeFeatureMetrics metrics1,
+                                                CodeSnippet snippet2, CodeFeatureMetrics metrics2,
+                                                boolean verboseLog) {
 
         log.debug("Calculating similarity between snippet {} and {}",
                 snippet1.getCodeId(), snippet2.getCodeId());
@@ -94,9 +107,15 @@ public class SimilarityCalculationService {
 
         long endTime = System.currentTimeMillis();
 
-        log.info("Similarity: {} vs {} = {} ({}) in {} ms",
-                snippet1.getCodeId(), snippet2.getCodeId(),
-                overallSimilarity, severity, (endTime - startTime));
+        if (verboseLog) {
+            log.info("Similarity: {} vs {} = {} ({}) in {} ms",
+                    snippet1.getCodeId(), snippet2.getCodeId(),
+                    overallSimilarity, severity, (endTime - startTime));
+        } else {
+            log.debug("Similarity: {} vs {} = {} ({}) in {} ms",
+                    snippet1.getCodeId(), snippet2.getCodeId(),
+                    overallSimilarity, severity, (endTime - startTime));
+        }
 
         return new SimilarityResult(
                 snippet1.getCodeId(),

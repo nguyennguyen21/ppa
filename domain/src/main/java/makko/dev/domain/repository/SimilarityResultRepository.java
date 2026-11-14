@@ -16,6 +16,13 @@ public interface SimilarityResultRepository {
     List<SimilarityResult> findBySimScoreGreaterThan(BigDecimal minScore);
     List<SimilarityResult> findByThresholdPassed(Boolean passed);
     List<SimilarityResult> findTopBySimScore(int limit);
+
+    /**
+     * Tat ca ket qua tuong dong cua mot assignment (snippet nam o bat ky phia nao
+     * cua cap so sanh). Dung cho tien trinh thoi gian thuc: chi DOC du lieu da
+     * tinh san, khong tinh lai O(n^2).
+     */
+    List<SimilarityResult> findByAssignmentId(String assignmentId);
     SimilarityResult save(SimilarityResult result);
     SimilarityResult update(SimilarityResult result);
     void deleteById(Integer resultId);
