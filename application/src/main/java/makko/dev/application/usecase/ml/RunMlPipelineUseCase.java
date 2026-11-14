@@ -2,12 +2,14 @@ package makko.dev.application.usecase.ml;
 
 import com.fasterxml.jackson.core.type.TypeReference;
 import com.fasterxml.jackson.databind.ObjectMapper;
+import com.fasterxml.jackson.databind.SerializationFeature;
+import makko.dev.application.service.ai.LineFeatureExtractor;
+import makko.dev.application.service.ai.LineLevelClassifierService;
 import makko.dev.application.service.ml.MlExportService;
 import makko.dev.application.service.ml.MlFeatureImportanceService;
 import makko.dev.application.service.ml.MlFeatureVectorBuilder;
 import makko.dev.application.service.ml.WekaClassificationService;
 import makko.dev.application.service.ml.WekaClusteringService;
-import makko.dev.application.service.snippet.analysis.FeatureEngineeringService;
 import makko.dev.domain.entity.CodeOriginClassification;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.entity.Cluster;
@@ -23,36 +25,64 @@ import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-import java.util.concurrent.CompletableFuture;
 
 import java.io.File;
 import java.math.BigDecimal;
 import java.time.LocalDateTime;
 import java.util.*;
-import weka.classifiers.Evaluation;
-import weka.core.Instances;
+import java.util.concurrent.CompletableFuture;
 
+/**
+ * Pipeline huan luyen model human/AI.
+ *
+ * <p>Cac nguyen tac duoc thuc thi:</p>
+ * <ul>
+ *   <li>Chi dung nhan human/ai (unknown da bi loai o buoc export).</li>
+ *   <li>Chia train/test theo nhom assignment+actor (xem {@link MlExportService}).</li>
+ *   <li><b>Feature selection chi tren train</b>: train duoc tach tiep thanh
+ *       fit/validation; khong dung test cho bat ky buoc chon feature hay
+ *       calibration nao.</li>
+ *   <li>Chi xem xet {@link MlFeatureVectorBuilder#MODEL_CANDIDATE_NAMES}
+ *       (loai cac feature chi la proxy kich thuoc file).</li>
+ *   <li>Threshold AI duoc chon tren validation, sau do moi train final tren
+ *       toan bo train.</li>
+ *   <li>Bao cao per-class precision/recall/F1, confusion matrix, AUC tren test
+ *       set chua tung dung.</li>
+ *   <li>Train them line-level model ({@link LineLevelClassifierService}).</li>
+ *   <li>Luu model_version, dataset hash, ngay train, metrics vao
+ *       {@code ml/model_metadata.json} va log.</li>
+ *   <li>Upsert {@code code_origin_classification}: xoa ban ghi cu cua snippet
+ *       truoc khi ghi, luu P(AI) vao {@code confidence_score}.</li>
+ * </ul>
+ */
 @Service
 public class RunMlPipelineUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(RunMlPipelineUseCase.class);
 
+    private static final String CLASSIFICATION_MODEL_PATH = "ml/model_bundle.weka";
+    private static final String LINE_MODEL_PATH = "ml/line_model.weka";
+    private static final String MODEL_METADATA_PATH = "ml/model_metadata.json";
+
+    private static final int MAX_LINES_PER_FILE = 60;
+    private static final int MAX_LINE_SAMPLES_PER_CLASS = 6_000;
+
     private final MlExportService exportService;
     private final WekaClassificationService clsService;
     private final WekaClusteringService clusterService;
     private final MlFeatureImportanceService importanceService;
+    private final LineLevelClassifierService lineModelService;
     private final CodeSnippetRepository snippetRepo;
     private final CodeOriginClassificationRepository originRepo;
     private final ClusterRepository clusterRepo;
     private final ClusterMemberRepository clusterMemberRepo;
-    private final ObjectMapper mapper = new ObjectMapper();
-    private int[] selectedIndices = null;
-    private String[] selectedFeatures = null;
+    private final ObjectMapper mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
 
     public RunMlPipelineUseCase(MlExportService exportService,
                                 WekaClassificationService clsService,
                                 WekaClusteringService clusterService,
                                 MlFeatureImportanceService importanceService,
+                                LineLevelClassifierService lineModelService,
                                 CodeSnippetRepository snippetRepo,
                                 CodeOriginClassificationRepository originRepo,
                                 ClusterRepository clusterRepo,
@@ -61,6 +91,7 @@ public class RunMlPipelineUseCase {
         this.clsService = clsService;
         this.clusterService = clusterService;
         this.importanceService = importanceService;
+        this.lineModelService = lineModelService;
         this.snippetRepo = snippetRepo;
         this.originRepo = originRepo;
         this.clusterRepo = clusterRepo;
@@ -84,11 +115,13 @@ public class RunMlPipelineUseCase {
     private Result runInternal(double testRatio) throws Exception {
         Result result = new Result();
 
-        // 1. Export 3 JSON files
+        // 1. Export dataset (unknown excluded, dedupe, group split).
         String dataDir = exportService.exportAll(testRatio);
         result.dataDir = dataDir;
 
-        // 2. Load train/test/full
+        Map<String, Object> datasetMeta = readMeta(MlExportService.datasetMetaFile(dataDir));
+        result.datasetHash = asString(datasetMeta.get("datasetHash"));
+
         List<Map<String, Object>> train = readJsonList(dataDir + "/train.json");
         List<Map<String, Object>> test = readJsonList(dataDir + "/test.json");
         List<Map<String, Object>> full = readJsonList(dataDir + "/data.json");
@@ -96,253 +129,488 @@ public class RunMlPipelineUseCase {
         result.testSize = test.size();
         result.fullSize = full.size();
 
-        // 3. Build training samples (full features)
-        List<WekaClassificationService.TrainingSample> samples = new ArrayList<>();
-        for (Map<String, Object> rec : train) {
-            Integer label = asInt(rec.get("label"));
-            if (label == null) continue;
-            double[] vec = recordToVector(rec);
-            samples.add(new WekaClassificationService.TrainingSample(label, vec));
-        }
-        result.trainedSamples = samples.size();
+        log.info("Dataset: hash={} train={} (ai={}, human={}) test={} (ai={}, human={})",
+                abbreviateHash(result.datasetHash),
+                train.size(), countLabel(train, 1), countLabel(train, 0),
+                test.size(), countLabel(test, 1), countLabel(test, 0));
 
-        // 4. Train classifier (full features)
-        String[] fullFeatures = MlFeatureVectorBuilder.FEATURE_NAMES;
-        clsService.train(samples, fullFeatures);
-
-        // 5. Feature selection: permutation importance on test set -> top 20
-        List<double[]> testVecsFull = new ArrayList<>();
-        List<Integer> testLabelsFull = new ArrayList<>();
-        for (Map<String, Object> rec : test) {
-            Integer label = asInt(rec.get("label"));
-            if (label == null) continue;
-            testVecsFull.add(recordToVector(rec));
-            testLabelsFull.add(label);
+        if (train.isEmpty()) {
+            throw new IllegalStateException("Khong co mau training co nhan human/ai. "
+                    + "Hay relabel actor/snippet truoc khi chay pipeline.");
         }
-        int[] topIndices = new int[0];
-        String[] selectedFeatures = fullFeatures;
-        if (!testVecsFull.isEmpty()) {
+
+        // 2. Tach train -> fit/validation (stratified, deterministic).
+        TrainSplit split = stratifiedSplit(train, 0.2);
+        List<Map<String, Object>> fitRecords = split.fit();
+        List<Map<String, Object>> validationRecords = split.validation();
+        log.info("Feature selection/calibration set: fit={}, validation={}",
+                fitRecords.size(), validationRecords.size());
+
+        // 3. Chon feature chi tren fit/validation, tu danh sach candidate
+        //    (da loai size proxies).
+        FeatureSelection selection = selectFeatures(fitRecords, validationRecords);
+        result.selectedFeatures = selection.names();
+        log.info("Selected {} features: {}", selection.names().length, Arrays.toString(selection.names()));
+
+        // 4. Train tam tren fit voi feature da chon de calibrate threshold tren validation.
+        double calibratedThreshold = 0.5;
+        if (!validationRecords.isEmpty() && selection.names().length > 0) {
             try {
-                double[][] XtestFull = testVecsFull.toArray(new double[0][]);
-                int[] ytestFull = testLabelsFull.stream().mapToInt(Integer::intValue).toArray();
-                MlFeatureImportanceService.PredictFn fn = (X) -> {
-                    double[] out = new double[X.length];
-                    for (int i = 0; i < X.length; i++) {
-                        try {
-                            WekaClassificationService.Prediction p = clsService.predict(X[i]);
-                            out[i] = p.label.equals("ai") ? 1 : 0;
-                        } catch (Exception e) { out[i] = 0; }
-                    }
-                    return out;
-                };
-                List<MlFeatureImportanceService.Importance> imps =
-                        importanceService.permutationImportance(fullFeatures, XtestFull, ytestFull, fn, 3);
-                result.topFeatures = imps.subList(0, Math.min(10, imps.size()));
-
-                int k = Math.min(20, imps.size());
-                Map<String, Integer> nameToIdx = new HashMap<>();
-                for (int i = 0; i < fullFeatures.length; i++) nameToIdx.put(fullFeatures[i], i);
-                topIndices = new int[k];
-                selectedFeatures = new String[k];
-                for (int i = 0; i < k; i++) {
-                    String featName = imps.get(i).feature;
-                    selectedFeatures[i] = featName;
-                    Integer idx = nameToIdx.get(featName);
-                    topIndices[i] = (idx != null) ? idx : 0;
-                }
-                log.info("Feature selection: selected {} features", k);
+                List<WekaClassificationService.TrainingSample> fitSamples =
+                        toSamples(fitRecords, selection.names());
+                clsService.train(fitSamples, selection.names());
+                List<WekaClassificationService.TrainingSample> validationSamples =
+                        toSamples(validationRecords, selection.names());
+                calibratedThreshold = clsService.calibrateThreshold(validationSamples);
+                log.info("Threshold calibrated on validation: {}", calibratedThreshold);
             } catch (Exception e) {
-                log.warn("Feature selection failed, using full features: {}", e.getMessage());
-                topIndices = new int[0];
-                selectedFeatures = fullFeatures;
+                log.warn("Threshold calibration skipped: {}", e.getMessage());
+                calibratedThreshold = 0.5;
             }
         }
 
-        // 6. Retrain on selected features
-        if (topIndices.length > 0 && topIndices.length < fullFeatures.length) {
-            List<WekaClassificationService.TrainingSample> reducedSamples = new ArrayList<>();
-            for (Map<String, Object> rec : train) {
-                Integer label = asInt(rec.get("label"));
-                if (label == null) continue;
+        // 5. Train final tren toan bo train voi feature da chon.
+        List<WekaClassificationService.TrainingSample> trainSamples =
+                toSamples(train, selection.names());
+        clsService.train(trainSamples, selection.names());
+        result.trainedSamples = trainSamples.size();
+        clsService.setThresholds(
+                calibratedThreshold,
+                Math.max(0.05, calibratedThreshold - 0.1),
+                Math.min(0.95, calibratedThreshold + 0.1));
+        result.aiThreshold = clsService.getAiThreshold();
+        result.modelVersion = clsService.getModelVersion();
+        result.selectedFeatures = clsService.getFeatureNames();
+
+        // 6. Cross-validation tren train (chi de tham khao, khong dung test).
+        try {
+            result.cvMetrics = clsService.crossValidate(
+                    toSamples(train, selection.names()), selection.names(), 5);
+            log.info("Stratified CV: {}", result.cvMetrics);
+        } catch (Exception e) {
+            log.warn("CV skipped: {}", e.getMessage());
+        }
+
+        // 7. Danh gia tren test set chua tung dung.
+        List<WekaClassificationService.TrainingSample> testSamples =
+                toSamples(test, selection.names());
+        WekaClassificationService.EvaluationReport report = clsService.evaluate(testSamples);
+        result.testMetrics = report.toString();
+        result.testAccuracy = report.accuracy;
+        result.testAuc = report.auc;
+        result.testPrecisionMacro = report.precisionMacro;
+        result.testRecallMacro = report.recallMacro;
+        result.testF1Macro = report.f1Macro;
+        result.testConfusionMatrix = report.confusionMatrix();
+        result.testSupportAi = report.supportAi;
+        result.testSupportHuman = report.supportHuman;
+        log.info("Test metrics: {} | {}", report, report.confusionMatrix());
+
+        // 8. Permutation importance tren test (chi de bao cao, khong chon feature).
+        if (!testSamples.isEmpty()) {
+            try {
+                double[][] Xtest = testSamples.stream().map(s -> s.features).toArray(double[][]::new);
+                int[] ytest = testSamples.stream().mapToInt(s -> s.label).toArray();
+                List<MlFeatureImportanceService.Importance> imps =
+                        importanceService.permutationImportance(
+                                selection.names(), Xtest, ytest,
+                                X -> predictLabels(X), 3);
+                result.topFeatures = imps.subList(0, Math.min(10, imps.size()));
+            } catch (Exception e) {
+                log.warn("Permutation importance skipped: {}", e.getMessage());
+            }
+        }
+
+        // 9. Train line-level model tren nhan file (AI=1, human=0).
+        result.lineMetrics = trainLineModel(train, test);
+        result.lineModelVersion = lineModelService.getModelVersion();
+
+        // 10. Luu model file + metadata.
+        File modelFile = new File(CLASSIFICATION_MODEL_PATH);
+        modelFile.getParentFile().mkdirs();
+        clsService.save(modelFile);
+        result.modelPath = modelFile.getAbsolutePath();
+        saveModelMetadata(result, datasetMeta);
+
+        // 11. Upsert classification cho tung snippet co nhan.
+        int upserted = upsertClassifications(full, report);
+        result.classificationRowsUpserted = upserted;
+
+        // 12. Clustering tren toan bo du lieu da co nhan.
+        runClustering(full, result);
+
+        log.info("ML pipeline completed. modelVersion={}, datasetHash={}, train={}, test={}, "
+                        + "upserted={}, lineModel={}, threshold={}",
+                result.modelVersion, abbreviateHash(result.datasetHash),
+                train.size(), test.size(), upserted,
+                lineModelService.describe(), result.aiThreshold);
+        return result;
+    }
+
+    // =====================================================================
+    // FEATURE SELECTION (TRAIN-ONLY)
+    // =====================================================================
+
+    private record TrainSplit(List<Map<String, Object>> fit,
+                              List<Map<String, Object>> validation) {}
+
+    private record FeatureSelection(String[] names) {}
+
+    /**
+     * Tach train thanh fit/validation theo lop. Khong bao gio cham vao test.
+     */
+    private TrainSplit stratifiedSplit(List<Map<String, Object>> records, double validationRatio) {
+        List<Map<String, Object>> ai = new ArrayList<>();
+        List<Map<String, Object>> human = new ArrayList<>();
+        for (Map<String, Object> rec : records) {
+            int label = asInt(rec.get("label"), -1);
+            if (label == 1) ai.add(rec);
+            else if (label == 0) human.add(rec);
+        }
+        Collections.shuffle(ai, new Random(11));
+        Collections.shuffle(human, new Random(11));
+
+        int aiVal = Math.max(0, (int) Math.round(ai.size() * validationRatio));
+        int humanVal = Math.max(0, (int) Math.round(human.size() * validationRatio));
+
+        // Can it nhat 2 mau moi lop trong validation va du fit de train.
+        if (ai.size() < 6 || human.size() < 6) {
+            return new TrainSplit(records, List.of());
+        }
+        aiVal = Math.min(aiVal, ai.size() - 4);
+        humanVal = Math.min(humanVal, human.size() - 4);
+        if (aiVal < 2) aiVal = 2;
+        if (humanVal < 2) humanVal = 2;
+
+        List<Map<String, Object>> fit = new ArrayList<>(records.size());
+        List<Map<String, Object>> validation = new ArrayList<>();
+
+        splitClass(ai, aiVal, fit, validation);
+        splitClass(human, humanVal, fit, validation);
+        Collections.shuffle(fit, new Random(23));
+        Collections.shuffle(validation, new Random(29));
+        return new TrainSplit(fit, validation);
+    }
+
+    private void splitClass(List<Map<String, Object>> records, int validationSize,
+                            List<Map<String, Object>> fit,
+                            List<Map<String, Object>> validation) {
+        for (int i = 0; i < records.size(); i++) {
+            if (i < validationSize) validation.add(records.get(i));
+            else fit.add(records.get(i));
+        }
+    }
+
+    private FeatureSelection selectFeatures(List<Map<String, Object>> fitRecords,
+                                            List<Map<String, Object>> validationRecords) {
+        String[] candidates = MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES;
+        if (fitRecords.size() < 12 || validationRecords.size() < 6) {
+            log.info("Not enough samples for feature selection (fit={}, validation={}); "
+                            + "using all {} candidates.",
+                    fitRecords.size(), validationRecords.size(), candidates.length);
+            return new FeatureSelection(candidates);
+        }
+        try {
+            List<WekaClassificationService.TrainingSample> fitSamples = toSamples(fitRecords, candidates);
+            List<WekaClassificationService.TrainingSample> valSamples = toSamples(validationRecords, candidates);
+
+            // Train tam tren fit (khong phai test).
+            clsService.train(fitSamples, candidates);
+
+            double[][] Xval = valSamples.stream().map(s -> s.features).toArray(double[][]::new);
+            int[] yval = valSamples.stream().mapToInt(s -> s.label).toArray();
+
+            List<MlFeatureImportanceService.Importance> importances =
+                    importanceService.permutationImportance(
+                            candidates, Xval, yval, X -> predictLabels(X), 3);
+
+            int k = Math.min(20, candidates.length);
+            k = Math.max(4, k);
+            List<String> selected = new ArrayList<>(k);
+            for (int i = 0; i < k && i < importances.size(); i++) {
+                selected.add(importances.get(i).feature);
+            }
+            // Bao dam thu tu on dinh theo FEATURE_NAMES de de doc/log.
+            selected.sort(Comparator.comparingInt(MlFeatureVectorBuilder::indexOf));
+            return new FeatureSelection(selected.toArray(new String[0]));
+        } catch (Exception e) {
+            log.warn("Feature selection failed, using all candidates: {}", e.getMessage());
+            return new FeatureSelection(candidates);
+        }
+    }
+
+    /** Predict label (0/1) cho X dang theo featureNames hien tai cua model. */
+    private double[] predictLabels(double[][] X) {
+        double[] out = new double[X.length];
+        for (int i = 0; i < X.length; i++) {
+            WekaClassificationService.Prediction p = clsService.predict(X[i]);
+            out[i] = "ai".equals(p.label) ? 1.0 : 0.0;
+        }
+        return out;
+    }
+
+    // =====================================================================
+    // LINE MODEL
+    // =====================================================================
+
+    private String trainLineModel(List<Map<String, Object>> trainRecords,
+                                  List<Map<String, Object>> testRecords) {
+        try {
+            List<LineLevelClassifierService.LineSample> aiLines = new ArrayList<>();
+            List<LineLevelClassifierService.LineSample> humanLines = new ArrayList<>();
+            Map<Integer, CodeSnippet> snippetCache = new HashMap<>();
+
+            for (Map<String, Object> rec : trainRecords) {
+                Integer codeId = asInt(rec.get("codeId"));
+                int label = asInt(rec.get("label"), -1);
+                if (codeId == null || (label != 0 && label != 1)) continue;
+
+                CodeSnippet snippet = snippetCache.computeIfAbsent(codeId,
+                        id -> snippetRepo.findById(id).orElse(null));
+                if (snippet == null) continue;
+                String code = snippet.getNormalizedContent() != null
+                        ? snippet.getNormalizedContent() : snippet.getRawContent();
+                if (code == null || code.isBlank()) continue;
+
+                List<LineFeatureExtractor.LabelledLine> lines =
+                        LineFeatureExtractor.extractFileWithNumbers(code);
+                int used = 0;
+                for (LineFeatureExtractor.LabelledLine line : lines) {
+                    if (line.blank()) continue;
+                    if (used >= MAX_LINES_PER_FILE) break;
+                    LineLevelClassifierService.LineSample sample =
+                            new LineLevelClassifierService.LineSample(label, line.features());
+                    if (label == 1) aiLines.add(sample); else humanLines.add(sample);
+                    used++;
+                }
+            }
+
+            if (aiLines.size() < 10 || humanLines.size() < 10) {
+                log.warn("Line-level model skipped: not enough lines (ai={}, human={})",
+                        aiLines.size(), humanLines.size());
+                return "line model skipped: ai=" + aiLines.size() + ", human=" + humanLines.size();
+            }
+
+            Collections.shuffle(aiLines, new Random(31));
+            Collections.shuffle(humanLines, new Random(37));
+            int perClass = Math.min(MAX_LINE_SAMPLES_PER_CLASS,
+                    Math.min(aiLines.size(), humanLines.size()));
+
+            List<LineLevelClassifierService.LineSample> samples =
+                    new ArrayList<>(perClass * 2);
+            samples.addAll(aiLines.subList(0, perClass));
+            samples.addAll(humanLines.subList(0, perClass));
+            Collections.shuffle(samples, new Random(41));
+
+            lineModelService.train(samples, LineFeatureExtractor.FEATURE_NAMES);
+            String evaluation = evaluateLineModel(testRecords);
+            File lineModelFile = new File(LINE_MODEL_PATH);
+            lineModelFile.getParentFile().mkdirs();
+            lineModelService.save(lineModelFile);
+            log.info("Line-level model: samples={} (ai={}, human={}), eval={}",
+                    samples.size(), perClass, perClass, evaluation);
+            return "samples=" + samples.size() + ", perClass=" + perClass + ", " + evaluation;
+        } catch (Exception e) {
+            log.warn("Line-level model training failed: {}", e.getMessage());
+            return "line model failed: " + e.getMessage();
+        }
+    }
+
+    private String evaluateLineModel(List<Map<String, Object>> testRecords) {
+        try {
+            List<LineLevelClassifierService.LineSample> eval = new ArrayList<>();
+            for (Map<String, Object> rec : testRecords) {
+                Integer codeId = asInt(rec.get("codeId"));
+                int label = asInt(rec.get("label"), -1);
+                if (codeId == null || (label != 0 && label != 1)) continue;
+                CodeSnippet snippet = snippetRepo.findById(codeId).orElse(null);
+                if (snippet == null) continue;
+                String code = snippet.getNormalizedContent() != null
+                        ? snippet.getNormalizedContent() : snippet.getRawContent();
+                if (code == null || code.isBlank()) continue;
+                int used = 0;
+                for (LineFeatureExtractor.LabelledLine line
+                        : LineFeatureExtractor.extractFileWithNumbers(code)) {
+                    if (line.blank()) continue;
+                    if (used++ >= 40) break;
+                    eval.add(new LineLevelClassifierService.LineSample(label, line.features()));
+                }
+                if (eval.size() >= 3_000) break;
+            }
+            return eval.isEmpty() ? "no test lines" : lineModelService.evaluate(eval);
+        } catch (Exception e) {
+            return "line eval failed: " + e.getMessage();
+        }
+    }
+
+    // =====================================================================
+    // UPSERT CLASSIFICATION
+    // =====================================================================
+
+    private int upsertClassifications(List<Map<String, Object>> full,
+                                      WekaClassificationService.EvaluationReport report) {
+        int upserted = 0;
+        for (Map<String, Object> rec : full) {
+            Integer codeId = asInt(rec.get("codeId"));
+            if (codeId == null) continue;
+            CodeSnippet snippet = snippetRepo.findById(codeId).orElse(null);
+            if (snippet == null) continue;
+
+            long start = System.nanoTime();
+            try {
                 double[] fullVec = recordToVector(rec);
-                double[] red = new double[topIndices.length];
-                for (int i = 0; i < topIndices.length; i++) red[i] = fullVec[topIndices[i]];
-                reducedSamples.add(new WekaClassificationService.TrainingSample(label, red));
-            }
-            clsService.train(reducedSamples, selectedFeatures);
-            // store selected indices in a field for prediction (use closure via featureNames mapping)
-            this.selectedIndices = topIndices;
-            this.selectedFeatures = selectedFeatures;
-        } else {
-            this.selectedIndices = null;
-            this.selectedFeatures = fullFeatures;
-        }
+                WekaClassificationService.Prediction prediction = clsService.predictFull(fullVec);
+                long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
 
-        // Stratified cross-validation on (reduced) training data
-        try {
-            List<WekaClassificationService.TrainingSample> cvSamples = new ArrayList<>();
-            for (Map<String, Object> rec : train) {
-                Integer label = asInt(rec.get("label"));
-                if (label == null) continue;
-                cvSamples.add(new WekaClassificationService.TrainingSample(label, toModelVector(recordToVector(rec))));
+                // Upsert: cap nhat ban ghi moi nhat neu da co (tranh delete+insert
+                // sinh ban ghi trung khi Hibernate doi thu tu flush).
+                CodeOriginClassification entity = originRepo
+                        .findLatestByCodeSnippetId(codeId)
+                        .orElseGet(CodeOriginClassification::new);
+                entity.setCodeSnippet(snippet);
+                entity.setPredictedOrigin(prediction.label);
+                // P(AI) - khong phai max(prob).
+                entity.setConfidenceScore(scale(prediction.probAi, 4));
+                entity.setModelUsed("Weka-RandomForest");
+                entity.setModelVersion(truncate(clsService.getModelVersion(), 20));
+                entity.setInferenceTimeMs(scale(elapsedMs, 2));
+                entity.setAccuracy(scale(report.accuracy, 4));
+                entity.setPrecisionMacro(scale(report.precisionMacro, 4));
+                entity.setPrecisionMicro(scale(report.precisionMicro, 4));
+                entity.setRecall(scale(report.recallMacro, 4));
+                entity.setF1Score(scale(report.f1Macro, 4));
+                entity.setCreatedAt(LocalDateTime.now());
+                originRepo.save(entity);
+                upserted++;
+            } catch (Exception e) {
+                log.warn("Could not upsert classification for snippet {}: {}", codeId, e.getMessage());
             }
-            String cvResult = clsService.crossValidate(cvSamples, (selectedFeatures != null ? selectedFeatures : fullFeatures), 5);
-            log.info("Stratified 5-fold CV: {}", cvResult);
-            result.testAccuracy = result.testAccuracy; // keep test accuracy
-        } catch (Exception e) {
-            log.warn("CV evaluation skipped: {}", e.getMessage());
         }
+        log.info("Upserted classification rows for {} / {} snippets.", upserted, full.size());
+        return upserted;
+    }
 
-        // 5. Predict on test + metrics
-        int correct = 0;
-        List<double[]> testVecs = new ArrayList<>();
-        List<Integer> testLabels = new ArrayList<>();
-        for (Map<String, Object> rec : test) {
-            Integer label = asInt(rec.get("label"));
-            if (label == null) continue;
-            double[] fullVec = recordToVector(rec);
-            double[] vec = toModelVector(fullVec);
-            testVecs.add(vec);
-            testLabels.add(label);
-            WekaClassificationService.Prediction p = clsService.predict(vec);
-            int predIdx = p.label.equals("ai") ? 1 : (p.label.equals("human") ? 0 : -1);
-            if (predIdx == label) correct++;
-        }
-        result.testAccuracy = testLabels.isEmpty() ? 0.0 : (double) correct / testLabels.size();
-        log.info("Test accuracy (human/ai, excluding intermediate): {}", result.testAccuracy);
+    // =====================================================================
+    // CLUSTERING
+    // =====================================================================
 
-        // Danh gia test set (accuracy, F1, AUC-ROC)
-        try {
-            List<WekaClassificationService.TrainingSample> testSamples = new ArrayList<>();
-            for (Map<String, Object> rec : test) {
-                Integer label = asInt(rec.get("label"));
-                if (label == null) continue;
-                testSamples.add(new WekaClassificationService.TrainingSample(label, toModelVector(recordToVector(rec))));
-            }
-            String[] feats = (selectedFeatures != null ? selectedFeatures : MlFeatureVectorBuilder.FEATURE_NAMES);
-            String metrics = clsService.evaluateTest(testSamples, feats);
-            result.testMetrics = metrics;
-            // parse AUC
-            if (metrics.contains("AUC=")) {
-                try {
-                    result.testAuc = Double.parseDouble(metrics.substring(metrics.indexOf("AUC=") + 4));
-                } catch (Exception ignored) {}
-            }
-            log.info("Test metrics: {}", metrics);
-        } catch (Exception e) {
-            log.warn("Test evaluation skipped: {}", e.getMessage());
-        }
-
-        // 6. Clustering on full data
+    private void runClustering(List<Map<String, Object>> full, Result result) {
+        if (full.isEmpty()) return;
         double[][] allVecs = new double[full.size()][];
         List<Integer> allCodeIds = new ArrayList<>();
         for (int i = 0; i < full.size(); i++) {
             allVecs[i] = recordToVector(full.get(i));
             allCodeIds.add(asInt(full.get(i).get("codeId")));
         }
-        WekaClusteringService.ClusterResult km = clusterService.kmeans(allVecs, 8);
-        WekaClusteringService.ClusterResult db = clusterService.dbscan(allVecs, 0.5, 5);
-        result.kmeansClusters = km.numClusters;
-        result.dbscanClusters = db.numClusters;
-        result.dbscanNoise = db.numNoise;
+        try {
+            WekaClusteringService.ClusterResult km = clusterService.kmeans(allVecs, 8);
+            WekaClusteringService.ClusterResult db = clusterService.dbscan(allVecs, 0.5, 5);
+            result.kmeansClusters = km.numClusters;
+            result.dbscanClusters = db.numClusters;
+            result.dbscanNoise = db.numNoise;
 
-        // 7. Permutation importance (on test set)
-        if (!testVecs.isEmpty()) {
-            double[][] Xtest = testVecs.toArray(new double[0][]);
-            int[] ytest = testLabels.stream().mapToInt(Integer::intValue).toArray();
-            MlFeatureImportanceService.PredictFn fn = (X) -> {
-                double[] out = new double[X.length];
-                for (int i = 0; i < X.length; i++) {
-                    try {
-                        WekaClassificationService.Prediction p = clsService.predict(X[i]);
-                        out[i] = p.label.equals("ai") ? 1 : 0;
-                    } catch (Exception e) {
-                        out[i] = 0;
-                    }
+            Map<Integer, List<Integer>> groups = new HashMap<>();
+            for (int i = 0; i < km.labels.length; i++) {
+                groups.computeIfAbsent(km.labels[i], k -> new ArrayList<>()).add(i);
+            }
+            for (Map.Entry<Integer, List<Integer>> e : groups.entrySet()) {
+                Cluster c = new Cluster();
+                c.setClusterName("KMeans-" + e.getKey());
+                c.setClusterAlgorithm(ClusterAlgorithm.kmeans);
+                c.setMemberCount(e.getValue().size());
+                c.setIsSuspicious(false);
+                c.setCreatedAt(LocalDateTime.now());
+                Cluster saved = clusterRepo.save(c);
+                for (int idx : e.getValue()) {
+                    Integer codeId = allCodeIds.get(idx);
+                    if (codeId == null) continue;
+                    CodeSnippet sn = snippetRepo.findById(codeId).orElse(null);
+                    if (sn == null) continue;
+                    ClusterMember cm = new ClusterMember();
+                    cm.setCluster(saved);
+                    cm.setSnippet(sn);
+                    cm.setRoleInCluster(ClusterRole.member);
+                    cm.setJoinedAt(LocalDateTime.now());
+                    clusterMemberRepo.save(cm);
                 }
-                return out;
-            };
-            List<MlFeatureImportanceService.Importance> imps =
-                    importanceService.permutationImportance(
-                            selectedFeatures, Xtest, ytest, fn, 3);
-            result.topFeatures = imps.subList(0, Math.min(10, imps.size()));
-            for (MlFeatureImportanceService.Importance imp : result.topFeatures) {
-                log.info("Importance: {} = {}", imp.feature, imp.score);
             }
+        } catch (Exception e) {
+            log.warn("Clustering skipped: {}", e.getMessage());
         }
-
-        // 8. Save model file
-        File modelFile = new File("ml/model_bundle.weka");
-        modelFile.getParentFile().mkdirs();
-        clsService.save(modelFile);
-        result.modelPath = modelFile.getAbsolutePath();
-
-        // 9. Save CodeOriginClassification for each snippet
-        for (Map<String, Object> rec : full) {
-            Integer codeId = asInt(rec.get("codeId"));
-            if (codeId == null) continue;
-            CodeSnippet sn = snippetRepo.findById(codeId).orElse(null);
-            if (sn == null) continue;
-            double[] vec = toModelVector(recordToVector(rec));
-            WekaClassificationService.Prediction p = clsService.predict(vec);
-            CodeOriginClassification coc = new CodeOriginClassification();
-            coc.setCodeSnippet(sn);
-            coc.setPredictedOrigin(p.label);
-            coc.setConfidenceScore(BigDecimal.valueOf(Math.max(p.probHuman, p.probAi)));
-            coc.setModelUsed("Weka-RandomForest");
-            coc.setModelVersion("1.0");
-            coc.setCreatedAt(LocalDateTime.now());
-            originRepo.save(coc);
-        }
-
-        // 10. Save clusters (KMeans) -> Cluster + ClusterMember
-        Cluster kmeansClusterGroup = null;
-        // group indices by cluster label
-        Map<Integer, List<Integer>> groups = new HashMap<>();
-        for (int i = 0; i < km.labels.length; i++) {
-            groups.computeIfAbsent(km.labels[i], k -> new ArrayList<>()).add(i);
-        }
-        for (Map.Entry<Integer, List<Integer>> e : groups.entrySet()) {
-            Cluster c = new Cluster();
-            c.setClusterName("KMeans-" + e.getKey());
-            c.setClusterAlgorithm(ClusterAlgorithm.kmeans);
-            c.setMemberCount(e.getValue().size());
-            c.setIsSuspicious(false);
-            c.setCreatedAt(LocalDateTime.now());
-            Cluster saved = clusterRepo.save(c);
-            for (int idx : e.getValue()) {
-                Integer codeId = allCodeIds.get(idx);
-                CodeSnippet sn = snippetRepo.findById(codeId).orElse(null);
-                if (sn == null) continue;
-                ClusterMember cm = new ClusterMember();
-                cm.setCluster(saved);
-                cm.setSnippet(sn);
-                cm.setRoleInCluster(ClusterRole.member);
-                cm.setJoinedAt(LocalDateTime.now());
-                clusterMemberRepo.save(cm);
-            }
-        }
-
-        log.info("ML pipeline completed. dataDir={}, train={}, test={}", dataDir, train.size(), test.size());
-        return result;
     }
+
+    // =====================================================================
+    // METADATA
+    // =====================================================================
+
+    private void saveModelMetadata(Result result, Map<String, Object> datasetMeta) {
+        try {
+            Map<String, Object> meta = new LinkedHashMap<>();
+            meta.put("modelVersion", result.modelVersion);
+            meta.put("datasetHash", result.datasetHash);
+            meta.put("trainedAt", LocalDateTime.now().toString());
+            meta.put("trainSize", result.trainSize);
+            meta.put("testSize", result.testSize);
+            meta.put("trainedSamples", result.trainedSamples);
+            meta.put("selectedFeatures", result.selectedFeatures);
+            meta.put("featureCount", result.selectedFeatures == null ? 0 : result.selectedFeatures.length);
+            meta.put("aiThreshold", result.aiThreshold);
+            meta.put("uncertainLow", clsService.getUncertainLow());
+            meta.put("uncertainHigh", clsService.getUncertainHigh());
+            meta.put("testAccuracy", result.testAccuracy);
+            meta.put("testAuc", result.testAuc);
+            meta.put("testPrecisionMacro", result.testPrecisionMacro);
+            meta.put("testRecallMacro", result.testRecallMacro);
+            meta.put("testF1Macro", result.testF1Macro);
+            meta.put("testConfusionMatrix", result.testConfusionMatrix);
+            meta.put("testSupportAi", result.testSupportAi);
+            meta.put("testSupportHuman", result.testSupportHuman);
+            meta.put("testMetrics", result.testMetrics);
+            meta.put("cvMetrics", result.cvMetrics);
+            meta.put("lineModelVersion", result.lineModelVersion);
+            meta.put("lineMetrics", result.lineMetrics);
+            meta.put("dataset", datasetMeta);
+
+            File metaFile = new File(MODEL_METADATA_PATH);
+            metaFile.getParentFile().mkdirs();
+            mapper.writeValue(metaFile, meta);
+            log.info("Saved model metadata: {}", metaFile.getAbsolutePath());
+        } catch (Exception e) {
+            log.warn("Could not save model metadata: {}", e.getMessage());
+        }
+    }
+
+    // =====================================================================
+    // VECTOR / JSON HELPERS
+    // =====================================================================
 
     @SuppressWarnings("unchecked")
     private List<Map<String, Object>> readJsonList(String path) throws Exception {
         return mapper.readValue(new File(path), new TypeReference<List<Map<String, Object>>>() {});
     }
 
-    private double[] toModelVector(double[] fullVec) {
-        if (selectedIndices == null || selectedIndices.length == 0
-                || selectedIndices.length == fullVec.length) {
-            return fullVec;
+    @SuppressWarnings("unchecked")
+    private Map<String, Object> readMeta(File file) {
+        if (file == null || !file.isFile()) return Map.of();
+        try {
+            return mapper.readValue(file, new TypeReference<Map<String, Object>>() {});
+        } catch (Exception e) {
+            log.warn("Could not read dataset metadata {}: {}", file, e.getMessage());
+            return Map.of();
         }
-        double[] red = new double[selectedIndices.length];
-        for (int i = 0; i < selectedIndices.length; i++) {
-            int idx = selectedIndices[i];
-            red[i] = (idx >= 0 && idx < fullVec.length) ? fullVec[idx] : 0.0;
+    }
+
+    private List<WekaClassificationService.TrainingSample> toSamples(
+            List<Map<String, Object>> records, String[] featureNames) {
+        List<WekaClassificationService.TrainingSample> samples = new ArrayList<>(records.size());
+        for (Map<String, Object> rec : records) {
+            Integer label = asInt(rec.get("label"));
+            if (label == null) continue;
+            double[] vector = MlFeatureVectorBuilder.toModelVector(
+                    recordToVector(rec), featureNames);
+            samples.add(new WekaClassificationService.TrainingSample(label, vector));
         }
-        return red;
+        return samples;
     }
 
     private double[] recordToVector(Map<String, Object> rec) {
@@ -370,14 +638,59 @@ public class RunMlPipelineUseCase {
         return null;
     }
 
+    private int asInt(Object o, int fallback) {
+        Integer value = asInt(o);
+        return value == null ? fallback : value;
+    }
+
+    private long countLabel(List<Map<String, Object>> records, int label) {
+        return records.stream().filter(r -> asInt(r.get("label"), -1) == label).count();
+    }
+
+    private String asString(Object o) {
+        return o == null ? null : String.valueOf(o);
+    }
+
+    private BigDecimal scale(double value, int scale) {
+        if (!Double.isFinite(value)) return BigDecimal.ZERO;
+        return BigDecimal.valueOf(value).setScale(scale, java.math.RoundingMode.HALF_UP);
+    }
+
+    private String truncate(String value, int max) {
+        if (value == null) return null;
+        return value.length() <= max ? value : value.substring(0, max);
+    }
+
+    private String abbreviateHash(String hash) {
+        if (hash == null) return "null";
+        return hash.length() <= 12 ? hash : hash.substring(0, 12);
+    }
+
+    // =====================================================================
+    // RESULT
+    // =====================================================================
+
     public static class Result {
         public String dataDir;
         public int trainSize, testSize, fullSize, trainedSamples;
         public double testAccuracy;
         public double testAuc;
+        public double testPrecisionMacro;
+        public double testRecallMacro;
+        public double testF1Macro;
+        public String testConfusionMatrix;
+        public int testSupportAi, testSupportHuman;
         public String testMetrics;
+        public String cvMetrics;
+        public String datasetHash;
+        public String modelVersion;
+        public double aiThreshold;
+        public String[] selectedFeatures;
         public int kmeansClusters, dbscanClusters, dbscanNoise;
         public String modelPath;
+        public String lineModelVersion;
+        public String lineMetrics;
+        public int classificationRowsUpserted;
         public List<MlFeatureImportanceService.Importance> topFeatures;
     }
 }

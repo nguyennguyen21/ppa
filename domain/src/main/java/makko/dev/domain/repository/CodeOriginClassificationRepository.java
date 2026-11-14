@@ -15,4 +15,8 @@ public interface CodeOriginClassificationRepository {
     CodeOriginClassification save(CodeOriginClassification classification);
     void deleteById(Integer classificationId);
     void deleteByCodeSnippetId(Integer codeSnippetId);
+    void deleteByCodeSnippetIdAndModelVersion(Integer codeSnippetId, String modelVersion);
+
+    /** Thong ke nhanh so luong theo nhan du doan (human/ai/trung gian). */
+    List<Object[]> countGroupedByPredictedOrigin();
 }

@@ -4,14 +4,25 @@ import makko.dev.application.dto.response.AiHighlightResponse;
 import makko.dev.application.service.ai.AiHighlightService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.ArrayList;
+import java.util.List;
+import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/ai")
 public class AiHighlightController {
 
     private static final Logger log = LoggerFactory.getLogger(AiHighlightController.class);
+
+    /** Gioi han so id trong mot lan goi batch de tranh request qua lon. */
+    private static final int MAX_BATCH_SIZE = 200;
+
+    /** Ket qua highlight la du lieu doc, co the cache ngan o trinh duyet. */
+    private static final CacheControl READ_CACHE = CacheControl.maxAge(15, TimeUnit.SECONDS).cachePublic();
 
     private final AiHighlightService aiHighlightService;
 
@@ -34,7 +45,33 @@ public class AiHighlightController {
         if (resp == null) {
             return ResponseEntity.notFound().build();
         }
-        return ResponseEntity.ok(resp);
+        return ResponseEntity.ok().cacheControl(READ_CACHE).body(resp);
+    }
+
+    /**
+     * Batch highlight cho nhieu snippet trong MOT request.
+     * GET /api/v1/ai/highlights?codeIds=1,2,3&threshold=0.5
+     *
+     * <p>Thay vi frontend goi N lan endpoint tung snippet, chi can 1 lan goi.
+     * Giu nguyen ket qua cua tung snippet; id khong ton tai bi bo qua.</p>
+     */
+    @GetMapping("/highlights")
+    public ResponseEntity<List<AiHighlightResponse>> highlightSnippets(
+            @RequestParam("codeIds") String codeIds,
+            @RequestParam(value = "threshold", required = false, defaultValue = "0.5") double threshold) {
+
+        List<Integer> ids = parseCodeIds(codeIds);
+        if (ids.isEmpty()) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (ids.size() > MAX_BATCH_SIZE) {
+            log.warn("Batch highlight rejected: {} ids > limit {}", ids.size(), MAX_BATCH_SIZE);
+            return ResponseEntity.badRequest().build();
+        }
+
+        log.info("Batch AI highlight request for {} snippets", ids.size());
+        List<AiHighlightResponse> responses = aiHighlightService.highlightSnippets(ids, threshold);
+        return ResponseEntity.ok().cacheControl(READ_CACHE).body(responses);
     }
 
     /**
@@ -55,6 +92,28 @@ public class AiHighlightController {
             return ResponseEntity.badRequest().build();
         }
         return ResponseEntity.ok(resp);
+    }
+
+    /**
+     * Parse chuoi id dang "1,2,3" (chap nhan ca khoang trang) thanh danh sach id.
+     */
+    private List<Integer> parseCodeIds(String raw) {
+        List<Integer> ids = new ArrayList<>();
+        if (raw == null || raw.isBlank()) {
+            return ids;
+        }
+        for (String part : raw.split(",")) {
+            String trimmed = part.trim();
+            if (trimmed.isEmpty()) {
+                continue;
+            }
+            try {
+                ids.add(Integer.valueOf(trimmed));
+            } catch (NumberFormatException e) {
+                log.warn("Ignoring invalid codeId in batch request: '{}'", trimmed);
+            }
+        }
+        return ids;
     }
 
     public record HighlightRequest(String code, String language, Double threshold) {}

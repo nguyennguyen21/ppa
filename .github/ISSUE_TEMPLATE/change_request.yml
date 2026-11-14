@@ -1,0 +1,74 @@
+name: Change Request
+description: Propose a change to the existing system
+title: "[CR] "
+labels:
+  - change-request
+body:
+  - type: markdown
+    attributes:
+      value: |
+        ## Change Request
+        Use this template to propose a formal change to the system.
+        The request will be reviewed and approved before implementation.
+
+  - type: textarea
+    id: description
+    attributes:
+      label: Change Description
+      description: Describe the requested change.
+      placeholder: What should be changed?
+    validations:
+      required: true
+
+  - type: textarea
+    id: reason
+    attributes:
+      label: Reason / Motivation
+      description: Explain why this change is necessary.
+      placeholder: What problem does this change solve?
+    validations:
+      required: true
+
+  - type: textarea
+    id: impact
+    attributes:
+      label: Impact Analysis
+      description: Describe which modules, services or users are affected.
+      placeholder: |
+        - Affected modules:
+        - Affected services:
+        - Breaking changes:
+    validations:
+      required: true
+
+  - type: dropdown
+    id: risk
+    attributes:
+      label: Risk Level
+      options:
+        - Low
+        - Medium
+        - High
+    validations:
+      required: true
+
+  - type: textarea
+    id: rollback
+    attributes:
+      label: Rollback Plan
+      description: Describe how to revert this change if it fails.
+      placeholder: How do we roll back?
+    validations:
+      required: true
+
+  - type: dropdown
+    id: priority
+    attributes:
+      label: Priority
+      options:
+        - Low
+        - Medium
+        - High
+        - Critical
+    validations:
+      required: true

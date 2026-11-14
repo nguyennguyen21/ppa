@@ -22,7 +22,12 @@ public class CodeFeatureMetricsRepositoryImpl implements CodeFeatureMetricsRepos
     }
 
     @Override public Optional<CodeFeatureMetrics> findById(Integer id) { return jpa.findById(id).map(mapper::toDomain); }
-    @Override public Optional<CodeFeatureMetrics> findByCodeSnippetId(Integer id) { return jpa.findByCodeSnippet_CodeId(id).map(mapper::toDomain); }
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<CodeFeatureMetrics> findByCodeSnippetId(Integer id) {
+        // mapping trong transaction de proxy CodeSnippet cua metrics duoc khoi tao
+        return jpa.findByCodeSnippet_CodeId(id).map(mapper::toDomain);
+    }
     @Override public List<CodeFeatureMetrics> findAllByCodeSnippetIdIn(List<Integer> ids) {
         if (ids == null || ids.isEmpty()) return List.of();
         return mapper.toDomainList(jpa.findAllByCodeSnippet_CodeIdIn(ids));

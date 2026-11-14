@@ -115,8 +115,15 @@ Quy trình cơ bản:
 
 Không commit trực tiếp lên `main` đối với các thay đổi sau baseline theo yêu cầu của bài thực hành TH1.
 
-## 10. Cấu hình CR-01 (tìm kiếm bằng câu tự nhiên)
+## 10. Vận hành
 
-- `SEARCH_AI_ENABLED=false` để tắt tính năng mới; hệ thống chạy như v1.0.0.
-- `GEMINI_API_KEY` đọc từ biến môi trường; xem `.env.example`.
-- `SEARCH_AI_TIMEOUT_MS=5000` thời gian chờ tối đa.
+- Log ứng dụng: `logs/application.log` (rolling theo `application.yaml`).
+- Backup/Restore: xem `docs/runbooks/backup-restore.md` (chỉ thao tác trên DB test).
+- Tài liệu kiểm tra và minh chứng TH4: `docs/TH4/`.
+- Tối ưu chịu tải (bổ sung, không thay endpoint cũ):
+  - Virtual threads (`spring.threads.virtual.enabled=true`), Hikari pool 20, nén gzip cho JSON > 1 KB.
+  - Cache TTL in-memory: `ppa.cache.actors-ttl-seconds`, `ppa.cache.similarity-ttl-seconds` (mặc định 15 s); cache tự invalidate sau upload và sau khi tính lại.
+  - Phân trang: `GET /api/v1/actors/page?page=0&size=20` (endpoint `GET /api/v1/actors` vẫn trả full list).
+  - Batch highlight: `GET /api/v1/ai/highlights?codeIds=1,2,3&threshold=0.5` (tối đa 200 id/lần).
+  - Job queue: `POST /api/v1/jobs/analysis` → 202 + `jobId`; xem trạng thái `GET /api/v1/jobs/analysis/{jobId}`; nghe SSE `GET /api/v1/jobs/analysis/{jobId}/events`. Cấu hình `ppa.jobs.poll-interval-ms`, `ppa.jobs.max-concurrent`, `ppa.jobs.max-attempts`.
+  - Bảng `analysis_jobs` được tạo tự động (`ddl-auto=update`); bảng `processing_queue` giữ nguyên.

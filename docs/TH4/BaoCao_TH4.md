@@ -9,7 +9,7 @@
 | Dự án | PPA — Hệ thống phân tích mã nguồn |
 | Repository | `nguyennguyen21/ppa` |
 | Nhánh làm bài | `docs/31-th4-report` |
-| HEAD | `8d0db7d` — `cap nhat lai v1.1.0` |
+| HEAD | `eb1d506` — `cap nhat doc` |
 | Mốc nền | `course-baseline` |
 | Tag | `v1.0.0`, `v1.1.0` |
 
@@ -22,7 +22,7 @@
 
 ### 3. Repository và Git workflow
 
-- Kết quả `git describe --tags`: `v1.0.0-19-g8d0db7d`.
+- Kết quả `git describe --tags`: `v1.0.0-21-geb1d506`.
 - Tag `v1.1.0` (`d5b454a`) nằm trên nhánh `main` và **không phải** tổ tiên của HEAD hiện tại.
 - Lịch sử commit, diff stat và trạng thái working tree được lưu tại:
   - `docs/TH4/evidence/git-describe.txt`
@@ -101,13 +101,13 @@ Chi tiết: `docs/TH4/evidence/test-count.txt`.
 
 | Endpoint | Kết quả thật |
 |---|---|
-| `GET /api/v1/actors` | HTTP 200, 474 actor |
+| `GET /api/v1/actors` | HTTP 200, 624 actor (thời điểm chạy) |
 | `GET /api/v1/actors/{id}` | HTTP 200; actor 1 → `codeId=133`, 332 → `387`, actor không có snippet → `null` |
 | `GET /api/v1/similarity/results/ASSIGNMENT_RETEST_002` | `success=true`, 1 cặp |
 | Cặp 387 vs 388 | overall `0.4448`, winnowing `0.1402`, tfidf `0.9742`, structural `0.7806`, `LOW`, 15 đoạn |
 | `POST /api/v1/similarity/calculate/ASSIGNMENT_RETEST_002` | `success=true` |
 | `GET /api/v1/ai/snippets/385/highlight` | HTTP 200, 8/129 dòng nghi vấn |
-| `POST /api/v1/ai/highlight` | HTTP 200, 6 dòng, 1 dòng nghi vấn |
+| `POST /api/v1/ai/highlight` | HTTP 200, trả `totalLines` và `suspiciousLineCount` |
 | `POST /api/v1/plagiarism/ast/detect` | 2 snippet, 0 comparison |
 | `POST /api/v1/plagiarism/assignments/.../detect-token-clones` | HTTP 200 cả lần đầu và lần lặp; score `0.6377`; idempotent (giữ 1 dòng STSC) |
 | `POST /api/v1/snippets/upload` | HTTP 200, `successCount=1`, `codeId=539` |
@@ -124,10 +124,10 @@ Chi tiết: `docs/TH4/evidence/regression-results.md`.
 
 ```powershell
 git log --first-parent --oneline course-baseline..HEAD
-git diff --stat v1.0.0 HEAD
+git diff --stat v1.0.0
 ```
 
-Kết quả diff thật: **227 tệp thay đổi, +26.596 / −5.576**.
+Kết quả diff thật (v1.0.0..working tree, gồm thay đổi chưa commit): **228 tệp thay đổi, +27.509 / −5.585**.
 
 ### 8. Vấn đề và xử lý
 

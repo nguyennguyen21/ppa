@@ -29,7 +29,8 @@ public class UploadCodeFileController {
             @RequestParam(value = "submissionBatch", required = false) String submissionBatch,
             @RequestParam(value = "language", required = false) String language,
             @RequestParam(value = "algorithmName", required = false) String algorithmName,
-            @RequestParam(value = "actorType", required = false) String actorType
+            @RequestParam(value = "actorType", required = false) String actorType,
+            @RequestParam(value = "labelByFileName", defaultValue = "false") boolean labelByFileName
     ) {
         UploadCodeFileRequest request = new UploadCodeFileRequest(
                 files,
@@ -38,7 +39,8 @@ public class UploadCodeFileController {
                 submissionBatch,
                 language,
                 algorithmName,
-                actorType
+                actorType,
+                labelByFileName
         );
 
 

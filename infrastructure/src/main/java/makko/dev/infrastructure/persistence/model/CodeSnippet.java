@@ -57,6 +57,12 @@ public class CodeSnippet {
     @Column(name = "algorithm_name", length = 200)
     private String algorithmName;
 
+    @Column(name = "algorithm_type", length = 100)
+    private String algorithmType;
+
+    @Column(name = "problem_name", length = 200)
+    private String problemName;
+
     @Column(name = "digest", length = 128)
     private String digest;
 

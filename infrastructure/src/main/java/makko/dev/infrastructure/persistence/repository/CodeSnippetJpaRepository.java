@@ -35,4 +35,23 @@ public interface CodeSnippetJpaRepository extends JpaRepository<makko.dev.infras
     boolean existsByDigest(String digest);
 
     List<CodeSnippet> findByAssignmentIdAndStatus(String assignmentId, SnippetStatus snippetStatus);
+
+    /**
+     * Id cac snippet da xu ly nhung chua co ket qua phan loai human/AI.
+     * Dung cho backfill sau khi model duoc load lai hoac vua retrain.
+     */
+    @Query("SELECT s.codeId FROM makko.dev.infrastructure.persistence.model.CodeSnippet s "
+            + "WHERE s.status = :status AND NOT EXISTS ("
+            + "  SELECT 1 FROM makko.dev.infrastructure.persistence.model.CodeOriginClassification c "
+            + "  WHERE c.codeSnippet = s)")
+    List<Integer> findIdsWithoutOriginClassification(@Param("status") SnippetStatus status);
+
+    /** So snippet co nhan human/ai (khong tinh unknown/null). */
+    @Query("SELECT COUNT(s) FROM makko.dev.infrastructure.persistence.model.CodeSnippet s "
+            + "WHERE s.actor IS NOT NULL AND s.actor.actorType <> :unknown")
+    long countLabeled(@Param("unknown") makko.dev.domain.enums.ActorType unknown);
+
+    /** Fetch join actor de mapper doc duoc actorType trong session. */
+    @Query("SELECT s FROM makko.dev.infrastructure.persistence.model.CodeSnippet s LEFT JOIN FETCH s.actor")
+    List<CodeSnippet> findAllWithActor();
 }

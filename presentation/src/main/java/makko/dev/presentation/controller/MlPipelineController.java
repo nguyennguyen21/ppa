@@ -1,11 +1,20 @@
 package makko.dev.presentation.controller;
 
+import makko.dev.application.service.ai.LineLevelClassifierService;
+import makko.dev.application.service.ml.AiOriginClassificationService;
+import makko.dev.application.service.ml.MlFeatureImportanceService;
+import makko.dev.application.service.ml.MlRetrainScheduler;
+import makko.dev.application.service.ml.WekaClassificationService;
 import makko.dev.application.usecase.ml.RunMlPipelineUseCase;
+import makko.dev.application.usecase.snippet.ProcessCodeSnippetUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
 import java.util.Map;
 import java.util.concurrent.CompletableFuture;
 
@@ -14,34 +23,167 @@ import java.util.concurrent.CompletableFuture;
 public class MlPipelineController {
 
     private static final Logger log = LoggerFactory.getLogger(MlPipelineController.class);
-    private final RunMlPipelineUseCase runMlPipelineUseCase;
 
-    public MlPipelineController(RunMlPipelineUseCase runMlPipelineUseCase) {
+    private final RunMlPipelineUseCase runMlPipelineUseCase;
+    private final WekaClassificationService classificationService;
+    private final LineLevelClassifierService lineLevelClassifierService;
+    private final MlRetrainScheduler retrainScheduler;
+    private final ProcessCodeSnippetUseCase processCodeSnippetUseCase;
+    private final AiOriginClassificationService aiOriginClassificationService;
+
+    public MlPipelineController(RunMlPipelineUseCase runMlPipelineUseCase,
+                                WekaClassificationService classificationService,
+                                LineLevelClassifierService lineLevelClassifierService,
+                                MlRetrainScheduler retrainScheduler,
+                                ProcessCodeSnippetUseCase processCodeSnippetUseCase,
+                                AiOriginClassificationService aiOriginClassificationService) {
         this.runMlPipelineUseCase = runMlPipelineUseCase;
+        this.classificationService = classificationService;
+        this.lineLevelClassifierService = lineLevelClassifierService;
+        this.retrainScheduler = retrainScheduler;
+        this.processCodeSnippetUseCase = processCodeSnippetUseCase;
+        this.aiOriginClassificationService = aiOriginClassificationService;
     }
 
     @PostMapping("/run")
-    public CompletableFuture<ResponseEntity<Map<String, Object>>> run(@RequestParam(defaultValue = "0.2") double testRatio) {
+    public CompletableFuture<ResponseEntity<Map<String, Object>>> run(
+            @RequestParam(defaultValue = "0.2") double testRatio) {
         log.info("Received request to run ML pipeline (testRatio={})", testRatio);
         return runMlPipelineUseCase.run(testRatio).thenApply(r -> {
-            Map<String, Object> body = new java.util.HashMap<>();
+            Map<String, Object> body = new LinkedHashMap<>();
             body.put("dataDir", r.dataDir);
+            body.put("datasetHash", r.datasetHash);
+            body.put("modelVersion", r.modelVersion);
+            body.put("aiThreshold", r.aiThreshold);
+            body.put("selectedFeatures", r.selectedFeatures);
             body.put("trainSize", r.trainSize);
             body.put("testSize", r.testSize);
             body.put("fullSize", r.fullSize);
             body.put("trainedSamples", r.trainedSamples);
             body.put("testAccuracy", r.testAccuracy);
             body.put("testAuc", r.testAuc);
+            body.put("testPrecisionMacro", r.testPrecisionMacro);
+            body.put("testRecallMacro", r.testRecallMacro);
+            body.put("testF1Macro", r.testF1Macro);
+            body.put("testConfusionMatrix", r.testConfusionMatrix);
+            body.put("testSupportAi", r.testSupportAi);
+            body.put("testSupportHuman", r.testSupportHuman);
             body.put("testMetrics", r.testMetrics);
+            body.put("cvMetrics", r.cvMetrics);
+            body.put("lineModelVersion", r.lineModelVersion);
+            body.put("lineMetrics", r.lineMetrics);
+            body.put("classificationRowsUpserted", r.classificationRowsUpserted);
+            body.put("topFeatures", describeImportances(r));
             body.put("kmeansClusters", r.kmeansClusters);
             body.put("dbscanClusters", r.dbscanClusters);
             body.put("dbscanNoise", r.dbscanNoise);
             body.put("modelPath", r.modelPath);
             return ResponseEntity.ok(body);
         }).exceptionally(e -> {
-            Map<String, Object> err = new java.util.HashMap<>();
-            err.put("error", e.getMessage());
+            Map<String, Object> err = new LinkedHashMap<>();
+            Throwable cause = e.getCause() == null ? e : e.getCause();
+            err.put("error", cause.getMessage());
             return ResponseEntity.internalServerError().body(err);
         });
+    }
+
+    /** Trang thai model hien tai (khong chay pipeline). */
+    @GetMapping("/status")
+    public ResponseEntity<Map<String, Object>> status() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("classificationModel", classificationService.describe());
+        body.put("classificationModelVersion", classificationService.getModelVersion());
+        body.put("classificationReady", classificationService.isTrained());
+        body.put("aiThreshold", classificationService.getAiThreshold());
+        body.put("uncertainLow", classificationService.getUncertainLow());
+        body.put("uncertainHigh", classificationService.getUncertainHigh());
+
+        body.put("lineModel", lineLevelClassifierService.describe());
+        body.put("lineModelVersion", lineLevelClassifierService.getModelVersion());
+        body.put("lineModelReady", lineLevelClassifierService.isTrained());
+
+        body.put("retrainEnabled", retrainScheduler.isEnabled());
+        body.put("retrainRunning", retrainScheduler.isRunning());
+        body.put("retrainMinLabeled", retrainScheduler.getMinLabeled());
+        return ResponseEntity.ok(body);
+    }
+
+    /** Trigger retrain thu cong, co cung guard voi scheduler. */
+    @PostMapping("/retrain")
+    public ResponseEntity<Map<String, Object>> retrain() {
+        boolean started = retrainScheduler.triggerNow();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("started", started);
+        body.put("running", retrainScheduler.isRunning());
+        body.put("minLabeled", retrainScheduler.getMinLabeled());
+        if (!started) {
+            body.put("message", "Retrain not started: already running or not enough labeled data.");
+            return ResponseEntity.status(409).body(body);
+        }
+        return ResponseEntity.accepted().body(body);
+    }
+
+    /**
+     * Tinh lai feature metrics theo cong thuc moi nhat. Can goi mot lan sau khi
+     * nang cap bo feature (P2) de cac cot moi khong con NULL/0.
+     *
+     * @param assignmentId neu bo trong se tinh lai tat ca snippet da xu ly
+     */
+    @PostMapping("/rebuild-features")
+    public ResponseEntity<Map<String, Object>> rebuildFeatures(
+            @RequestParam(value = "assignmentId", required = false) String assignmentId) {
+        long start = System.currentTimeMillis();
+        int updated = processCodeSnippetUseCase.recomputeFeatureMetrics(assignmentId);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("assignmentId", assignmentId == null || assignmentId.isBlank() ? "*" : assignmentId);
+        body.put("updatedSnippets", updated);
+        body.put("elapsedMs", System.currentTimeMillis() - start);
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Chay backfill phan loai AI-origin ngay lap tuc (khong doi scheduler).
+     * Dung sau khi retrain hoac rebuild-features.
+     */
+    @PostMapping("/backfill")
+    public ResponseEntity<Map<String, Object>> backfill() {
+        long start = System.currentTimeMillis();
+        int classified = aiOriginClassificationService.runBackfillOnce();
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("classified", classified);
+        body.put("modelVersion", classificationService.getModelVersion());
+        body.put("elapsedMs", System.currentTimeMillis() - start);
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Phan loai lai toan bo snippet cua mot assignment bang model hien tai,
+     * ke ca snippet da co ket qua cu. Dung sau khi doi nhan actor.
+     */
+    @PostMapping("/reclassify")
+    public ResponseEntity<Map<String, Object>> reclassify(
+            @RequestParam("assignmentId") String assignmentId) {
+        long start = System.currentTimeMillis();
+        int updated = aiOriginClassificationService.reclassifyAssignment(assignmentId);
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("assignmentId", assignmentId);
+        body.put("reclassified", updated);
+        body.put("modelVersion", classificationService.getModelVersion());
+        body.put("elapsedMs", System.currentTimeMillis() - start);
+        return ResponseEntity.ok(body);
+    }
+
+    private List<Map<String, Object>> describeImportances(RunMlPipelineUseCase.Result r) {
+        List<Map<String, Object>> out = new ArrayList<>();
+        if (r.topFeatures == null) {
+            return out;
+        }
+        for (MlFeatureImportanceService.Importance imp : r.topFeatures) {
+            Map<String, Object> item = new LinkedHashMap<>();
+            item.put("feature", imp.feature);
+            item.put("score", imp.score);
+            out.add(item);
+        }
+        return out;
     }
 }

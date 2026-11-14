@@ -3,7 +3,10 @@ package makko.dev.application.usecase.snippet;
 import makko.dev.application.dto.request.UploadCodeFileRequest;
 import makko.dev.application.dto.response.BatchUploadResponse;
 import makko.dev.application.dto.response.BatchUploadResponse.UploadResult;
+import makko.dev.application.service.actor.ActorService;
+import makko.dev.application.service.cache.TtlCache;
 import makko.dev.application.service.language.LanguageDetectionService;
+import makko.dev.application.service.similarity.SimilarityResultsQueryService;
 import makko.dev.domain.entity.Actor;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.enums.ActorType;
@@ -36,6 +39,7 @@ public class UploadCodeFileUseCase {
     private final CodeSnippetRepository codeSnippetRepository;
     private final ActorRepository actorRepository;
     private final LanguageDetectionService languageDetectionService;
+    private final TtlCache cache;
 
     private static final List<String> ALLOWED_EXTENSIONS = List.of(
             ".java", ".py", ".cpp", ".c", ".cs", ".js", ".ts", ".rb", ".go", ".rs",
@@ -51,10 +55,12 @@ public class UploadCodeFileUseCase {
 
     public UploadCodeFileUseCase(CodeSnippetRepository codeSnippetRepository,
                                  ActorRepository actorRepository,
-                                 LanguageDetectionService languageDetectionService) {
+                                 LanguageDetectionService languageDetectionService,
+                                 TtlCache cache) {
         this.codeSnippetRepository = codeSnippetRepository;
         this.actorRepository = actorRepository;
         this.languageDetectionService = languageDetectionService;
+        this.cache = cache;
         log.info("UploadCodeFileUseCase initialized (Async mode - no AI call)");
     }
 
@@ -123,6 +129,12 @@ public class UploadCodeFileUseCase {
 
         log.info("Batch upload completed. Success: {}, Failed: {}, AssignmentID: {}",
                 totalSuccess, totalFailed, effectiveAssignmentId);
+
+        // Du lieu actor/snippet vua thay doi -> bo cache doc de request ke tiep
+        // thay du lieu moi (cache chi la lop toi uu, khong phai nguon su that).
+        cache.invalidatePrefix(ActorService.CACHE_PREFIX);
+        cache.invalidate(SimilarityResultsQueryService.CACHE_PREFIX + effectiveAssignmentId);
+
         return new BatchUploadResponse(totalSuccess + totalFailed, totalSuccess, totalFailed, allResults);
     }
 
@@ -157,7 +169,7 @@ public class UploadCodeFileUseCase {
                             effectiveAssignmentId, effectiveSubmissionBatch);
                     Actor actor = new Actor();
                     actor.setActorCode("ACTOR_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12));
-                    actor.setActorType(resolveActorType(request.actorType()));
+                    actor.setActorType(resolveActorTypeForFile(request, entryName));
                     actor.setDescription(extractedStudentName + " - Author of " + entryName);
                     actor.setIsActive(true);
                     Actor savedActor = actorRepository.save(actor);
@@ -210,7 +222,7 @@ public class UploadCodeFileUseCase {
                 effectiveAssignmentId, effectiveSubmissionBatch);
         Actor actor = new Actor();
         actor.setActorCode("ACTOR_" + java.util.UUID.randomUUID().toString().replace("-", "").substring(0, 12));
-        actor.setActorType(resolveActorType(request.actorType()));
+        actor.setActorType(resolveActorTypeForFile(request, file.getOriginalFilename()));
         actor.setDescription(extractedStudentName + " - Author of " + file.getOriginalFilename());
         actor.setIsActive(true);
         Actor savedActor = actorRepository.save(actor);
@@ -330,13 +342,65 @@ public class UploadCodeFileUseCase {
     }
 
     private ActorType resolveActorType(String actorType) {
-        if (actorType == null || actorType.isBlank()) return ActorType.human;
+        if (actorType == null || actorType.isBlank()) return ActorType.unknown;
         try {
             return ActorType.valueOf(actorType.trim().toLowerCase());
         } catch (IllegalArgumentException e) {
-            log.warn("Unknown actorType '{}', defaulting to human", actorType);
+            log.warn("Unknown actorType '{}', defaulting to unknown (excluded from training)", actorType);
+            return ActorType.unknown;
+        }
+    }
+
+    /**
+     * Xac dinh nhan cho tung file.
+     *
+     * <p>Khi {@code labelByFileName=true}, ten file duoc dung lam tin hieu:
+     * {@code AI_*} / {@code gpt*} / {@code claude*} / {@code gemini*} ... la AI;
+     * {@code SV_*} / {@code human_*} / {@code student_*} la human. Khong khop
+     * pattern nao thi fallback ve {@code actorType} cua request (mac dinh
+     * unknown). Tinh nang phai duoc bat tuong minh de tranh gan nhan sai.</p>
+     */
+    private ActorType resolveActorTypeForFile(UploadCodeFileRequest request, String fileName) {
+        if (request == null || !request.labelByFileName()) {
+            return resolveActorType(request == null ? null : request.actorType());
+        }
+        ActorType inferred = inferActorTypeFromFileName(fileName);
+        if (inferred != null) {
+            log.info("Label by file name: {} -> {}", fileName, inferred);
+            return inferred;
+        }
+        return resolveActorType(request.actorType());
+    }
+
+    private ActorType inferActorTypeFromFileName(String fileName) {
+        if (fileName == null || fileName.isBlank()) {
+            return null;
+        }
+        String name = fileName.replace('\\', '/');
+        int slash = name.lastIndexOf('/');
+        String base = (slash >= 0 ? name.substring(slash + 1) : name).toLowerCase();
+        String withoutExt = base.contains(".")
+                ? base.substring(0, base.lastIndexOf('.')) : base;
+
+        if (withoutExt.startsWith("ai_") || withoutExt.startsWith("ai-")
+                || withoutExt.startsWith("ai.")
+                || withoutExt.startsWith("gpt")
+                || withoutExt.startsWith("chatgpt")
+                || withoutExt.startsWith("claude")
+                || withoutExt.startsWith("gemini")
+                || withoutExt.startsWith("deepseek")
+                || withoutExt.startsWith("copilot")
+                || withoutExt.startsWith("llm_")
+                || withoutExt.endsWith("_ai")
+                || withoutExt.endsWith("-ai")) {
+            return ActorType.ai;
+        }
+        if (withoutExt.startsWith("sv_") || withoutExt.startsWith("sv-")
+                || withoutExt.startsWith("human_") || withoutExt.startsWith("human-")
+                || withoutExt.startsWith("student_") || withoutExt.startsWith("student-")) {
             return ActorType.human;
         }
+        return null;
     }
 
     private String normalizeContent(String content) {

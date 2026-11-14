@@ -5,16 +5,25 @@ import makko.dev.domain.entity.CodeFeatureMetrics;
 
 import java.math.BigDecimal;
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.LinkedHashMap;
+import java.util.LinkedHashSet;
 import java.util.List;
+import java.util.Map;
+import java.util.Set;
 
 /**
  * Chuyen CodeFeatureMetrics (+ derived features) thanh vector double cho ML.
  * Thu tu feature duoc co dinh trong FEATURE_NAMES de train/test nhat quan.
+ *
+ * <p><b>Tuong thich nguoc:</b> cac feature cu giu nguyen ten va vi tri. Feature
+ * moi duoc noi vao cuoi mang, nen model Weka cu (luu theo ten) van duoc map
+ * dung qua {@link #toModelVector(double[], String[])}.</p>
  */
 public final class MlFeatureVectorBuilder {
 
     public static final String[] FEATURE_NAMES = new String[] {
-        // base metrics
+        // base metrics (giu nguyen thu tu cu)
         "lineCount", "totalLines", "nonWhitespaceLines", "functionCountFeat", "variableCountFeat",
         "parameterCount", "loopCountFeat", "conditionalCount", "averageLineLength", "blankLineRatio",
         "namespaceCount", "expressionStatementCount", "functionLengthAvg", "functionLengthMax",
@@ -31,10 +40,55 @@ public final class MlFeatureVectorBuilder {
         "complexityPerFunction", "controlPerFunction", "returnPerFunction", "loopVsConditional",
         "controlRatio", "namingLengthDiff", "namingLengthRatio", "perfectNaming",
         "perfectVarNaming", "shortVarNames", "shortFuncNames", "noBlankLines", "highComplexity",
-        "deepNesting", "hasAnyComment", "namingQualityScore", "aiStyleScore"
+        "deepNesting", "hasAnyComment", "namingQualityScore", "aiStyleScore",
+        // P2: lexical / stylometric (khong dung tree-sitter)
+        "identifierEntropy", "commentWordDensity", "inlineCommentRatio", "docCommentRatio",
+        "tokenCount", "uniqueTokenRatio", "averageTokenLength", "lineLengthStdDev",
+        "maxLineLength", "indentationVariance", "magicNumberRatio", "modernCppFeatureCount",
+        "rangeForCount", "ioStatementCount", "functionLengthStdDev"
     };
 
+    /**
+     * Cac feature chi phan anh KICH THUOC file. Chung khong duoc dua vao danh
+     * sach ung vien khi chon feature, de model khong "hoc thuoc" file dai la AI.
+     *
+     * <p>Van duoc giu trong {@link #FEATURE_NAMES} va trong file export de tuong
+     * thich du lieu cu; chi bi loai khoi candidate set cua qua trinh train.</p>
+     */
+    public static final Set<String> SIZE_PROXY_FEATURES = Collections.unmodifiableSet(new LinkedHashSet<>(List.of(
+            "lineCount", "totalLines", "nonWhitespaceLines", "functionCountFeat", "variableCountFeat",
+            "parameterCount", "loopCountFeat", "conditionalCount", "namespaceCount",
+            "expressionStatementCount", "functionLengthAvg", "functionLengthMax",
+            "returnStatementCount", "classCountFeat", "controlStructureCount", "commentCountFeat",
+            "cyclomaticComplexityFeat", "avgCyclomaticComplexity", "uniqueIdentifierCount",
+            "statementCount"
+    )));
+
+    /** Danh sach feature duoc phep chon lam ung vien khi train. */
+    public static final String[] MODEL_CANDIDATE_NAMES;
+
+    private static final Map<String, Integer> FEATURE_INDEX;
+
+    static {
+        FEATURE_INDEX = new LinkedHashMap<>();
+        for (int i = 0; i < FEATURE_NAMES.length; i++) {
+            FEATURE_INDEX.put(FEATURE_NAMES[i], i);
+        }
+        List<String> candidates = new ArrayList<>();
+        for (String name : FEATURE_NAMES) {
+            if (!SIZE_PROXY_FEATURES.contains(name)) {
+                candidates.add(name);
+            }
+        }
+        MODEL_CANDIDATE_NAMES = candidates.toArray(new String[0]);
+    }
+
     private MlFeatureVectorBuilder() {}
+
+    public static int indexOf(String featureName) {
+        Integer idx = FEATURE_INDEX.get(featureName);
+        return idx == null ? -1 : idx;
+    }
 
     public static double[] toVector(CodeFeatureMetrics m, FeatureEngineeringService fe) {
         if (m == null) return new double[FEATURE_NAMES.length];
@@ -110,9 +164,50 @@ public final class MlFeatureVectorBuilder {
             for (int i = 0; i < 29; i++) v.add(0.0);
         }
 
+        // P2: lexical / stylometric
+        v.add(bd(m.getIdentifierEntropy()));
+        v.add(bd(m.getCommentWordDensity()));
+        v.add(bd(m.getInlineCommentRatio()));
+        v.add(bd(m.getDocCommentRatio()));
+        v.add(dbl(m.getTokenCount()));
+        v.add(bd(m.getUniqueTokenRatio()));
+        v.add(bd(m.getAverageTokenLength()));
+        v.add(bd(m.getLineLengthStdDev()));
+        v.add(dbl(m.getMaxLineLength()));
+        v.add(bd(m.getIndentationVariance()));
+        v.add(bd(m.getMagicNumberRatio()));
+        v.add(dbl(m.getModernCppFeatureCount()));
+        v.add(dbl(m.getRangeForCount()));
+        v.add(dbl(m.getIoStatementCount()));
+        v.add(bd(m.getFunctionLengthStdDev()));
+
         double[] arr = new double[v.size()];
         for (int i = 0; i < v.size(); i++) arr[i] = v.get(i);
         return arr;
+    }
+
+    /**
+     * Chon cac chieu tu vector day du theo danh sach ten feature cua model.
+     *
+     * <p>Day la cau noi giua vector 78 chieu hien tai va model cu chi dung 20
+     * feature: tim theo TEN thay vi vi tri, nho do khong lam hong model da luu.</p>
+     */
+    public static double[] toModelVector(double[] fullVector, String[] modelFeatureNames) {
+        if (modelFeatureNames == null || modelFeatureNames.length == 0
+                || fullVector == null) {
+            return fullVector == null ? new double[0] : fullVector;
+        }
+        double[] out = new double[modelFeatureNames.length];
+        for (int i = 0; i < modelFeatureNames.length; i++) {
+            int idx = indexOf(modelFeatureNames[i]);
+            out[i] = (idx >= 0 && idx < fullVector.length) ? fullVector[idx] : 0.0;
+        }
+        return out;
+    }
+
+    /** Vector chi gom cac candidate feature (dung cho feature selection). */
+    public static double[] toCandidateVector(double[] fullVector) {
+        return toModelVector(fullVector, MODEL_CANDIDATE_NAMES);
     }
 
     private static double dbl(Integer x) { return x == null ? 0.0 : x.doubleValue(); }

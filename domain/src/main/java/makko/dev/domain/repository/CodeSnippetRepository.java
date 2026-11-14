@@ -30,5 +30,18 @@ public interface CodeSnippetRepository {
     long countByStatus(SnippetStatus status);
     boolean existsByDigest(String digest);
 
+    /** So snippet co nhan human/ai (khong tinh unknown/null). */
+    long countLabeled();
+
+    /**
+     * Tat ca snippet kem actor duoc fetch join. Dung cho export dataset: mapper
+     * can doc actorType trong session (findAll() thuong map ngoai transaction
+     * nen actor la proxy detached).
+     */
+    List<CodeSnippet> findAllWithActor();
+
+    /** Id cac snippet da xu ly nhung chua co ket qua phan loai human/AI. */
+    java.util.List<Integer> findIdsWithoutOriginClassification(SnippetStatus status);
+
     List<CodeSnippet> findByAssignmentIdAndStatus(String assignmentId, SnippetStatus snippetStatus);
 }

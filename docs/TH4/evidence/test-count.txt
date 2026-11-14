@@ -1,1 +1,19 @@
-﻿Automated tests (application module): 58
+Automated tests (application module): 55
+Ket qua: 55 passed / 0 failed / 0 error / 0 skipped
+So test class: 5
+
+Chi tiet theo test class (application/build/test-results/test/*.xml):
+- makko.dev.application.service.detection.TokenCloneDetectionServiceTest: 8 tests
+- makko.dev.application.service.similarity.JaccardSimilarityServiceTest: 19 tests
+- makko.dev.application.service.similarity.SimilarityCalculationServiceTest: 9 tests
+- makko.dev.application.service.similarity.WinnowingServiceTest: 12 tests
+- makko.dev.application.usecase.plagiarism.CalculateSimilarityUseCaseTest: 7 tests
+
+Tong: 8 + 19 + 9 + 12 + 7 = 55
+
+Lenh kiem chung:
+  .\gradlew.bat build --console=plain
+  Get-ChildItem 'application\build\test-results\test' -Filter '*.xml' |
+    ForEach-Object { [xml]$x = Get-Content $_.FullName; $x.testsuite }
+
+Ghi chu: chay ngay 2026-11-11, sau khi revert CR-01 va sua 2 loi backend.

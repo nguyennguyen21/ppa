@@ -7,6 +7,7 @@ import makko.dev.infrastructure.persistence.mapper.CodeSnippetMapper;
 import makko.dev.infrastructure.persistence.repository.CodeSnippetJpaRepository;
 import org.springframework.data.domain.PageRequest;
 import org.springframework.stereotype.Repository;
+import org.springframework.transaction.annotation.Transactional;
 
 import java.time.LocalDateTime;
 import java.util.List;
@@ -22,8 +23,16 @@ public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
         this.mapper = mapper;
     }
 
-    @Override public Optional<CodeSnippet> findById(Integer id) { return jpa.findById(id).map(mapper::toDomain); }
+    @Override
+    @Transactional(readOnly = true)
+    public Optional<CodeSnippet> findById(Integer id) {
+        // mapping trong transaction de actor/language proxy duoc khoi tao dung
+        return jpa.findById(id).map(mapper::toDomain);
+    }
     @Override public List<CodeSnippet> findAll() { return mapper.toDomainList(jpa.findAll()); }
+    @Override
+    @Transactional(readOnly = true)
+    public List<CodeSnippet> findAllWithActor() { return mapper.toDomainList(jpa.findAllWithActor()); }
     @Override public List<CodeSnippet> findAll(int limit, int offset) {
         int page = limit > 0 ? offset / limit : 0;
         return mapper.toDomainList(jpa.findAll(PageRequest.of(page, Math.max(limit, 1))).getContent());
@@ -48,6 +57,14 @@ public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
     @Override public long count() { return jpa.count(); }
     @Override public long countByStatus(SnippetStatus s) { return jpa.countByStatus(s); }
     @Override public boolean existsByDigest(String d) { return jpa.existsByDigest(d); }
+
+    @Override public long countLabeled() {
+        return jpa.countLabeled(makko.dev.domain.enums.ActorType.unknown);
+    }
+
+    @Override public List<Integer> findIdsWithoutOriginClassification(SnippetStatus status) {
+        return jpa.findIdsWithoutOriginClassification(status);
+    }
 
     public List<CodeSnippet> findByAssignmentIdAndStatus(
             String assignmentId,

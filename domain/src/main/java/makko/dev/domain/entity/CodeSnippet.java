@@ -18,7 +18,19 @@ public class CodeSnippet {
     private DetectionMethod detectionMethod;
     private String languageFamily;
     private String studentName;
+
+    /**
+     * Ten thuat toan da duoc chuan hoa (vi du {@code BinarySearch}).
+     * Khong con luu chuoi gop {@code ALGORITHM=..._TYPE=..._PROBLEM=...}.
+     */
     private String algorithmName;
+
+    /** Nhom bai toan (vi du {@code Searching}, {@code Sorting}). */
+    private String algorithmType;
+
+    /** Ten bai toan cu the do LLM sinh ra (PascalCase, ASCII). */
+    private String problemName;
+
     private String digest;
     private LocalDateTime insertedAt;
     private Actor actor;
@@ -81,6 +93,12 @@ public class CodeSnippet {
 
     public String getAlgorithmName() { return algorithmName; }
     public void setAlgorithmName(String algorithmName) { this.algorithmName = algorithmName; }
+
+    public String getAlgorithmType() { return algorithmType; }
+    public void setAlgorithmType(String algorithmType) { this.algorithmType = algorithmType; }
+
+    public String getProblemName() { return problemName; }
+    public void setProblemName(String problemName) { this.problemName = problemName; }
 
     public String getDigest() { return digest; }
     public void setDigest(String digest) { this.digest = digest; }
