@@ -2,11 +2,15 @@ package makko.dev.presentation.controller;
 
 import jakarta.validation.constraints.NotBlank;
 import makko.dev.application.dto.response.SimilarityCalculationResponse;
+import makko.dev.application.service.similarity.SimilarityResultsQueryService;
 import makko.dev.application.usecase.plagiarism.CalculateSimilarityUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
+import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
+
+import java.util.concurrent.TimeUnit;
 
 /**
  * REST Controller for similarity calculation endpoints
@@ -17,10 +21,16 @@ public class SimilarityCalculationController {
 
     private static final Logger log = LoggerFactory.getLogger(SimilarityCalculationController.class);
 
-    private final CalculateSimilarityUseCase calculateSimilarityUseCase;
+    /** Cache-Control cho GET ket qua (du lieu da tinh san, TTL cache 15s). */
+    private static final CacheControl READ_CACHE = CacheControl.maxAge(15, TimeUnit.SECONDS).cachePublic();
 
-    public SimilarityCalculationController(CalculateSimilarityUseCase calculateSimilarityUseCase) {
+    private final CalculateSimilarityUseCase calculateSimilarityUseCase;
+    private final SimilarityResultsQueryService similarityResultsQueryService;
+
+    public SimilarityCalculationController(CalculateSimilarityUseCase calculateSimilarityUseCase,
+                                           SimilarityResultsQueryService similarityResultsQueryService) {
         this.calculateSimilarityUseCase = calculateSimilarityUseCase;
+        this.similarityResultsQueryService = similarityResultsQueryService;
     }
 
     /**
@@ -41,15 +51,19 @@ public class SimilarityCalculationController {
             if (response.success()) {
                 log.info("Similarity calculation successful for assignment {}: {} comparisons, {} plagiarism cases",
                         assignmentId, response.totalComparisons(), response.plagiarismDetected());
+                // Cap nhat cache de GET ngay sau do khong phai tinh lai.
+                similarityResultsQueryService.put(assignmentId, response);
                 return ResponseEntity.ok(response);
             } else {
                 log.warn("Similarity calculation failed for assignment {}: {}",
                         assignmentId, response.message());
+                similarityResultsQueryService.invalidate(assignmentId);
                 return ResponseEntity.badRequest().body(response);
             }
 
         } catch (IllegalArgumentException e) {
             log.warn("Invalid request for assignment {}: {}", assignmentId, e.getMessage());
+            similarityResultsQueryService.invalidate(assignmentId);
             return ResponseEntity.badRequest().body(new SimilarityCalculationResponse(
                     false,
                     "Invalid request: " + e.getMessage(),
@@ -62,6 +76,7 @@ public class SimilarityCalculationController {
 
         } catch (Exception e) {
             log.error("Unexpected error calculating similarity for assignment {}", assignmentId, e);
+            similarityResultsQueryService.invalidate(assignmentId);
             return ResponseEntity.internalServerError().body(new SimilarityCalculationResponse(
                     false,
                     "System error: " + e.getMessage(),
@@ -76,7 +91,10 @@ public class SimilarityCalculationController {
 
     /**
      * Get similarity results for a specific assignment (if already calculated)
-     * This is a placeholder for future implementation with persistent storage
+     *
+     * <p>Ket qua duoc cache trong {@link SimilarityResultsQueryService} theo TTL
+     * cau hinh ({@code ppa.cache.similarity-ttl-seconds}); khi cache miss thi
+     * tinh toan lai nhu hanh vi cu.</p>
      *
      * @param assignmentId The assignment ID to query
      * @return Previously calculated similarity results
@@ -87,13 +105,14 @@ public class SimilarityCalculationController {
 
         log.info("Received request to get similarity results for assignment: {}", assignmentId);
 
-        // For now, just recalculate (future: load from persistent storage)
+        // Cache-first; miss thi tinh toan nhu cu (khong thay doi logic nghiep vu).
         try {
-            SimilarityCalculationResponse response = calculateSimilarityUseCase.execute(assignmentId);
-            return ResponseEntity.ok(response);
+            SimilarityCalculationResponse response = similarityResultsQueryService.getResults(assignmentId);
+            return ResponseEntity.ok().cacheControl(READ_CACHE).body(response);
 
         } catch (Exception e) {
             log.error("Error getting similarity results for assignment {}", assignmentId, e);
+            similarityResultsQueryService.invalidate(assignmentId);
             return ResponseEntity.internalServerError().body(new SimilarityCalculationResponse(
                     false,
                     "System error: " + e.getMessage(),

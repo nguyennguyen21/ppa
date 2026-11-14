@@ -41,6 +41,39 @@ public class CodeFeatureMetrics {
     private Integer cyclomaticComplexityFeat;
     private BigDecimal avgCyclomaticComplexity;
     private Integer uniqueIdentifierCount;
+
+    // ===== P2: lexical / stylometric features (khong dung tree-sitter) =====
+    /** Do bat thuong cua phan bo ten identifier (Shannon entropy, 0..1). */
+    private BigDecimal identifierEntropy;
+    /** So tu trung binh tren moi dong comment. */
+    private BigDecimal commentWordDensity;
+    /** Ty le dong vua co code vua co comment trailing. */
+    private BigDecimal inlineCommentRatio;
+    /** Ty le comment dang docstring/doc-comment tren tong comment. */
+    private BigDecimal docCommentRatio;
+    /** So token (identifier + so + toan tu) uoc luong. */
+    private Integer tokenCount;
+    /** Ty le token khac nhau tren tong token. */
+    private BigDecimal uniqueTokenRatio;
+    /** Do dai trung binh cua token. */
+    private BigDecimal averageTokenLength;
+    /** Do lech chuan do dai dong (style on dinh hay khong). */
+    private BigDecimal lineLengthStdDev;
+    /** Do dai dong lon nhat. */
+    private Integer maxLineLength;
+    /** Phuong sai do sau thut le (thut le deu hay lon xon). */
+    private BigDecimal indentationVariance;
+    /** Ty le magic number tren tong numeric literal. */
+    private BigDecimal magicNumberRatio;
+    /** So dau hieu C++ hien dai: auto, std::, nullptr, constexpr, smart pointer. */
+    private Integer modernCppFeatureCount;
+    /** So vong for dang range-based. */
+    private Integer rangeForCount;
+    /** So cau lenh I/O (cin/cout/scanf/printf/getline). */
+    private Integer ioStatementCount;
+    /** Do lech chuan do dai cac ham. */
+    private BigDecimal functionLengthStdDev;
+
     private String featureVersion;
     private BigDecimal calculationTimeMs;
     private LocalDateTime createdAt;
@@ -155,6 +188,51 @@ public class CodeFeatureMetrics {
 
     public Integer getUniqueIdentifierCount() { return uniqueIdentifierCount; }
     public void setUniqueIdentifierCount(Integer uniqueIdentifierCount) { this.uniqueIdentifierCount = uniqueIdentifierCount; }
+
+    public BigDecimal getIdentifierEntropy() { return identifierEntropy; }
+    public void setIdentifierEntropy(BigDecimal identifierEntropy) { this.identifierEntropy = identifierEntropy; }
+
+    public BigDecimal getCommentWordDensity() { return commentWordDensity; }
+    public void setCommentWordDensity(BigDecimal commentWordDensity) { this.commentWordDensity = commentWordDensity; }
+
+    public BigDecimal getInlineCommentRatio() { return inlineCommentRatio; }
+    public void setInlineCommentRatio(BigDecimal inlineCommentRatio) { this.inlineCommentRatio = inlineCommentRatio; }
+
+    public BigDecimal getDocCommentRatio() { return docCommentRatio; }
+    public void setDocCommentRatio(BigDecimal docCommentRatio) { this.docCommentRatio = docCommentRatio; }
+
+    public Integer getTokenCount() { return tokenCount; }
+    public void setTokenCount(Integer tokenCount) { this.tokenCount = tokenCount; }
+
+    public BigDecimal getUniqueTokenRatio() { return uniqueTokenRatio; }
+    public void setUniqueTokenRatio(BigDecimal uniqueTokenRatio) { this.uniqueTokenRatio = uniqueTokenRatio; }
+
+    public BigDecimal getAverageTokenLength() { return averageTokenLength; }
+    public void setAverageTokenLength(BigDecimal averageTokenLength) { this.averageTokenLength = averageTokenLength; }
+
+    public BigDecimal getLineLengthStdDev() { return lineLengthStdDev; }
+    public void setLineLengthStdDev(BigDecimal lineLengthStdDev) { this.lineLengthStdDev = lineLengthStdDev; }
+
+    public Integer getMaxLineLength() { return maxLineLength; }
+    public void setMaxLineLength(Integer maxLineLength) { this.maxLineLength = maxLineLength; }
+
+    public BigDecimal getIndentationVariance() { return indentationVariance; }
+    public void setIndentationVariance(BigDecimal indentationVariance) { this.indentationVariance = indentationVariance; }
+
+    public BigDecimal getMagicNumberRatio() { return magicNumberRatio; }
+    public void setMagicNumberRatio(BigDecimal magicNumberRatio) { this.magicNumberRatio = magicNumberRatio; }
+
+    public Integer getModernCppFeatureCount() { return modernCppFeatureCount; }
+    public void setModernCppFeatureCount(Integer modernCppFeatureCount) { this.modernCppFeatureCount = modernCppFeatureCount; }
+
+    public Integer getRangeForCount() { return rangeForCount; }
+    public void setRangeForCount(Integer rangeForCount) { this.rangeForCount = rangeForCount; }
+
+    public Integer getIoStatementCount() { return ioStatementCount; }
+    public void setIoStatementCount(Integer ioStatementCount) { this.ioStatementCount = ioStatementCount; }
+
+    public BigDecimal getFunctionLengthStdDev() { return functionLengthStdDev; }
+    public void setFunctionLengthStdDev(BigDecimal functionLengthStdDev) { this.functionLengthStdDev = functionLengthStdDev; }
 
     public String getFeatureVersion() { return featureVersion; }
     public void setFeatureVersion(String featureVersion) { this.featureVersion = featureVersion; }

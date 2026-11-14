@@ -28,7 +28,7 @@ public class Actor {
     private String actorCode;
 
     @Enumerated(EnumType.STRING)
-    @Column(name = "actor_type", nullable = false, columnDefinition = "ENUM('human','ai')")
+    @Column(name = "actor_type", nullable = false, columnDefinition = "ENUM('human','ai','unknown')")
     private ActorType actorType;
 
     @Column(name = "description", columnDefinition = "TEXT")

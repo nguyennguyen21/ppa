@@ -2,14 +2,33 @@ package makko.dev.application.dto.response;
 
 import java.util.List;
 
+/**
+ * Ket qua highlight AI cho mot snippet hoac mot doan code dan truc tiep.
+ *
+ * <p>Cac truong thong tin bo sung giup client phan biet:</p>
+ * <ul>
+ *   <li>{@code originSource}: {@code stored} (lay tu DB), {@code model}
+ *       (du doan on-the-fly), {@code unknown} (model chua san sang).</li>
+ *   <li>{@code aiProbability}: xac suat AI rieng, khong bi tron voi
+ *       {@code max(prob)}.</li>
+ *   <li>{@code uncertain}: P(AI) nam trong khoang khong chac chan.</li>
+ *   <li>{@code lineModelUsed}: dong suspicious duoc cham bang model hay
+ *       chi bang heuristic.</li>
+ * </ul>
+ */
 public record AiHighlightResponse(
         Integer codeId,
-        String overallPrediction,        // human / ai / trung gian
-        Double overallConfidence,       // 0.0 - 1.0
-        Double heuristicScore,          // line-heuristic snippet score
+        String overallPrediction,        // human / ai / trung gian / unknown
+        Double overallConfidence,        // do tin cay cua nhan du doan (max prob)
+        Double heuristicScore,           // diem heuristic/model cua snippet
         int totalLines,
         int suspiciousLineCount,
-        List<LineSuspicion> suspiciousLines
+        List<LineSuspicion> suspiciousLines,
+        String originSource,
+        Double aiProbability,
+        String modelVersion,
+        boolean uncertain,
+        boolean lineModelUsed
 ) {
     public record LineSuspicion(int lineNumber, double score, String reason, String lineText) {}
 }

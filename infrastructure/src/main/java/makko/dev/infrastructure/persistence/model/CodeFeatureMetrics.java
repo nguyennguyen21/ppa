@@ -134,6 +134,52 @@ public class CodeFeatureMetrics {
     @Column(name = "unique_identifier_count")
     private Integer uniqueIdentifierCount;
 
+    // ===== P2: lexical / stylometric features =====
+    @Column(name = "identifier_entropy", precision = 8, scale = 4)
+    private BigDecimal identifierEntropy;
+
+    @Column(name = "comment_word_density", precision = 8, scale = 4)
+    private BigDecimal commentWordDensity;
+
+    @Column(name = "inline_comment_ratio", precision = 5, scale = 4)
+    private BigDecimal inlineCommentRatio;
+
+    @Column(name = "doc_comment_ratio", precision = 5, scale = 4)
+    private BigDecimal docCommentRatio;
+
+    @Column(name = "token_count")
+    private Integer tokenCount;
+
+    @Column(name = "unique_token_ratio", precision = 5, scale = 4)
+    private BigDecimal uniqueTokenRatio;
+
+    @Column(name = "average_token_length", precision = 8, scale = 2)
+    private BigDecimal averageTokenLength;
+
+    @Column(name = "line_length_std_dev", precision = 10, scale = 2)
+    private BigDecimal lineLengthStdDev;
+
+    @Column(name = "max_line_length")
+    private Integer maxLineLength;
+
+    @Column(name = "indentation_variance", precision = 10, scale = 4)
+    private BigDecimal indentationVariance;
+
+    @Column(name = "magic_number_ratio", precision = 5, scale = 4)
+    private BigDecimal magicNumberRatio;
+
+    @Column(name = "modern_cpp_feature_count")
+    private Integer modernCppFeatureCount;
+
+    @Column(name = "range_for_count")
+    private Integer rangeForCount;
+
+    @Column(name = "io_statement_count")
+    private Integer ioStatementCount;
+
+    @Column(name = "function_length_std_dev", precision = 10, scale = 2)
+    private BigDecimal functionLengthStdDev;
+
     @Column(name = "feature_version", length = 20)
     private String featureVersion;
 

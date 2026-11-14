@@ -1,7 +1,9 @@
 package makko.dev.application.usecase.snippet;
 
 import makko.dev.application.service.ai.AlgorithmDetectionService;
+import makko.dev.application.service.ai.AlgorithmDetectionService.AlgorithmDetectionResult;
 import makko.dev.application.service.ast.AstProcessingService;
+import makko.dev.application.service.ml.AiOriginClassificationService;
 import makko.dev.application.service.detection.PlagiarismDetectionService;
 import makko.dev.application.service.detection.base.BaseFileDetectionService;
 import makko.dev.application.service.lexer.CodeLexerService;
@@ -82,7 +84,7 @@ public class ProcessCodeSnippetUseCase {
 
     private static final String PENDING_ALGORITHM = "pending_detection";
     private static final String UNKNOWN_ALGORITHM = "Unknown";
-    private static final String FEATURE_VERSION = "1.0.0-winnowing";
+    private static final String FEATURE_VERSION = "1.1.0-lexical";
 
     private static final BigDecimal SIMILARITY_THRESHOLD = new BigDecimal("0.70");
     private static final BigDecimal BASE_FILE_WEIGHT = new BigDecimal("1.5");
@@ -113,10 +115,34 @@ public class ProcessCodeSnippetUseCase {
     private static final Pattern CONDITIONAL_PATTERN = Pattern.compile("(?i)\\b(if|else|switch|case|elif)\\b");
     private static final Pattern RETURN_PATTERN = Pattern.compile("(?i)\\breturn\\b");
     private static final Pattern CLASS_PATTERN = Pattern.compile("(?i)\\b(class|interface|enum|struct|trait)\\b");
+    private static final Pattern CLASS_NAME_PATTERN = Pattern.compile(
+            "(?i)\\b(?:class|interface|enum|struct|trait)\\s+([A-Za-z_]\\w*)");
     private static final Pattern IDENTIFIER_PATTERN = Pattern.compile("\\b[a-zA-Z_]\\w*\\b");
     private static final Pattern CAMEL_CASE_PATTERN = Pattern.compile("^[a-z][a-zA-Z0-9]*$");
     private static final Pattern PASCAL_CASE_PATTERN = Pattern.compile("^[A-Z][a-zA-Z0-9]*$");
     private static final Pattern UPPER_SNAKE_CASE_PATTERN = Pattern.compile("^[A-Z_][A-Z0-9_]*$");
+
+    // --- Pattern bo sung cho P2 lexical / stylometric features ---
+    /** Token: identifier, so, toan tu, dau cau. */
+    private static final Pattern TOKEN_PATTERN = Pattern.compile(
+            "\\b[A-Za-z_]\\w*\\b|\\b\\d+(?:\\.\\d+)?\\b"
+                    + "|==|!=|<=|>=|&&|\\|\\||\\+\\+|--|->|::|<<|>>"
+                    + "|[+\\-*/%=<>!&|^~?:;,.(){}\\[\\]]");
+    /** Khai bao bien: type + ten (khong tinh function signature). */
+    private static final Pattern VARIABLE_DECLARATION_PATTERN = Pattern.compile(
+            "\\b(?:int|long|short|byte|char|float|double|boolean|bool|String|string|auto|var|let|"
+                    + "unsigned|signed|size_t|std::\\w+|[A-Z][A-Za-z0-9_]*)\\s+"
+                    + "(?:[*&]\\s*)?([a-zA-Z_]\\w*)\\s*(?=[=;,)\\[{])");
+    /** Vong for range-based (C++11) hoac for-each (Java/Python). */
+    private static final Pattern RANGE_FOR_PATTERN = Pattern.compile(
+            "\\bfor\\s*\\([^;:]*:[^;)]*\\)|\\bfor\\s+\\w+\\s+in\\s+[^:)]+:");
+    /** Cau lenh I/O. */
+    private static final Pattern IO_STATEMENT_PATTERN = Pattern.compile(
+            "\\b(?:cout|cin|cerr|clog|scanf|printf|getline|fgets|fputs|ifstream|ofstream|fstream|"
+                    + "input|readline)\\b");
+    /** Numeric literal (khong tinh phan cua identifier). */
+    private static final Pattern NUMERIC_LITERAL_PATTERN = Pattern.compile(
+            "(?<![\\w.])\\d+(?:\\.\\d+)?");
 
     // --- Pattern phá»¥c vá»¥ advanced metrics ---
     /** Bá» comment vÃ  literal Ä‘á»ƒ trÃ¡nh Ä‘áº¿m sai toÃ¡n háº¡ng/toÃ¡n tá»­ Halstead. */
@@ -218,6 +244,7 @@ public class ProcessCodeSnippetUseCase {
     private final CodeSnippetTokenRepository tokenRepository;
     private final SimilarityCalculationService similarityCalculationService;
     private final PlagiarismDetectionService plagiarismDetectionService;
+    private final AiOriginClassificationService aiOriginClassificationService;
 
     public ProcessCodeSnippetUseCase(CodeSnippetRepository snippetRepo,
                                      CodeFeatureMetricsRepository metricsRepo,
@@ -235,7 +262,8 @@ public class ProcessCodeSnippetUseCase {
                                      CodeLexerService codeLexerService,
                                      CodeSnippetTokenRepository tokenRepository,
                                      SimilarityCalculationService similarityCalculationService,
-                                     PlagiarismDetectionService plagiarismDetectionService) {
+                                     PlagiarismDetectionService plagiarismDetectionService,
+                                     AiOriginClassificationService aiOriginClassificationService) {
         this.snippetRepo = snippetRepo;
         this.metricsRepo = metricsRepo;
         this.advancedMetricsRepo = advancedMetricsRepo;
@@ -253,6 +281,7 @@ public class ProcessCodeSnippetUseCase {
         this.tokenRepository = tokenRepository;
         this.similarityCalculationService = similarityCalculationService;
         this.plagiarismDetectionService = plagiarismDetectionService;
+        this.aiOriginClassificationService = aiOriginClassificationService;
     }
 
     // =====================================================================
@@ -530,8 +559,118 @@ public class ProcessCodeSnippetUseCase {
 
         runPostProcessingAnalysis(snippet, metrics);
 
+        // Phan loai human/AI sau khi transaction hien tai commit. Dang ky callback
+        // thay vi ghi truc tiep de loi phan loai khong the rollback viec xu ly
+        // snippet, va de tranh deadlock FK khi outer transaction dang giu lock.
+        classifyAfterCommit(snippet, metrics);
+
         log.info("Done snippet ID: {} | Algo: {}", snippet.getCodeId(), snippet.getAlgorithmName());
         return true;
+    }
+
+    /**
+     * Chay phan loai human/AI sau khi transaction xu ly snippet commit xong.
+     * Moi loi chi duoc log, khong anh huong trang thai snippet.
+     */
+    private void classifyAfterCommit(CodeSnippet snippet, CodeFeatureMetrics metrics) {
+        try {
+            if (org.springframework.transaction.support.TransactionSynchronizationManager
+                    .isSynchronizationActive()) {
+                org.springframework.transaction.support.TransactionSynchronizationManager
+                        .registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+                            @Override
+                            public void afterCommit() {
+                                safeClassify(snippet, metrics);
+                            }
+                        });
+            } else {
+                safeClassify(snippet, metrics);
+            }
+        } catch (Exception e) {
+            log.warn("Khong the dang ky phan loai AI cho snippet {}: {}",
+                    snippet.getCodeId(), e.getMessage());
+        }
+    }
+
+    private void safeClassify(CodeSnippet snippet, CodeFeatureMetrics metrics) {
+        try {
+            aiOriginClassificationService.classifyAndSave(snippet, metrics);
+        } catch (Exception e) {
+            log.warn("Phan loai AI cho snippet {} that bai (bo qua): {}",
+                    snippet.getCodeId(), e.getMessage());
+        }
+    }
+
+    /**
+     * Tinh feature metrics cho mot doan code bat ky (dung cho du doan on-the-fly
+     * khi nguoi dung dan code truc tiep, khong qua upload).
+     */
+    public CodeFeatureMetrics extractFeatureMetrics(String code, String language) {
+        return calculateMetrics(code, language);
+    }
+
+    /**
+     * Tinh lai feature metrics cho toan bo snippet da xu ly (hoac mot assignment)
+     * theo cong thuc moi nhat.
+     *
+     * <p>Dung khi bo feature thay doi (vi du them dac trung lexical/stylometric
+     * o P2): cac cot moi trong DB se la NULL/0 voi du lieu cu, lam model hoc
+     * sai. Ham nay thay the ban ghi metrics cu bang ban tinh lai. Khong dung
+     * lai toan bo pipeline (AST, fingerprint, LLM) de tranh thay doi du lieu
+     * khong lien quan.</p>
+     *
+     * @param assignmentId neu null/rong thi xu ly tat ca snippet da xu ly
+     * @return so snippet da tinh lai thanh cong
+     */
+    public int recomputeFeatureMetrics(String assignmentId) {
+        List<CodeSnippet> snippets;
+        if (assignmentId == null || assignmentId.isBlank()) {
+            snippets = findByStatusInTransaction(SnippetStatus.processed);
+        } else {
+            snippets = snippetRepo.findByAssignmentId(assignmentId);
+        }
+        if (snippets == null || snippets.isEmpty()) {
+            return 0;
+        }
+
+        int updated = 0;
+        for (CodeSnippet snippet : snippets) {
+            if (snippet == null || snippet.getCodeId() == null) {
+                continue;
+            }
+            try {
+                Boolean ok = transactionTemplate.execute(status -> {
+                    String code = snippet.getNormalizedContent() != null
+                            ? snippet.getNormalizedContent() : snippet.getRawContent();
+                    if (code == null || code.isBlank()) {
+                        return Boolean.FALSE;
+                    }
+                    long start = System.currentTimeMillis();
+                    CodeFeatureMetrics fresh = calculateMetrics(code, snippet.getLanguage());
+                    fresh.setCodeSnippet(snippet);
+                    fresh.setFeatureVersion(FEATURE_VERSION);
+                    fresh.setCalculationTimeMs(BigDecimal.valueOf(System.currentTimeMillis() - start));
+
+                    // update in place: bang co unique key (codesnippets_id).
+                    // Neu xoa roi insert trong cung transaction, Hibernate co the
+                    // sap xep INSERT truoc DELETE -> vi pham uq_feature_snippet.
+                    metricsRepo.findByCodeSnippetId(snippet.getCodeId())
+                            .ifPresent(existing -> fresh.setFeatureId(existing.getFeatureId()));
+                    metricsRepo.save(fresh);
+                    return Boolean.TRUE;
+                });
+                if (Boolean.TRUE.equals(ok)) {
+                    updated++;
+                }
+            } catch (Exception e) {
+                log.warn("Recompute feature metrics failed for snippet {}: {}",
+                        snippet.getCodeId(), e.getMessage());
+            }
+        }
+        log.info("Recomputed feature metrics for {}/{} snippets{}.",
+                updated, snippets.size(),
+                assignmentId == null || assignmentId.isBlank() ? "" : " (assignment=" + assignmentId + ")");
+        return updated;
     }
 
     /**
@@ -539,18 +678,26 @@ public class ProcessCodeSnippetUseCase {
      */
     private void ensureAlgorithmName(CodeSnippet snippet) {
         String algorithmName = snippet.getAlgorithmName();
+        boolean legacyMangled = algorithmName != null
+                && algorithmName.toUpperCase(Locale.ROOT).contains("ALGORITHM");
         if (algorithmName != null
                 && !PENDING_ALGORITHM.equals(algorithmName)
-                && !UNKNOWN_ALGORITHM.equals(algorithmName)) {
+                && !UNKNOWN_ALGORITHM.equals(algorithmName)
+                && !legacyMangled) {
             return;
         }
 
-        String detected = algorithmDetectionService.detectAlgorithmName(
+        AlgorithmDetectionResult detected = algorithmDetectionService.detectAlgorithm(
                 snippet.getNormalizedContent(),
                 snippet.getLanguage()
         );
-        snippet.setAlgorithmName(detected);
-        log.info("AI detected algorithm for {}: {}", snippet.getFileName(), detected);
+        // Luu 3 truong rieng thay vi chuoi gop ALGORITHM=..._TYPE=..._PROBLEM=...
+        snippet.setAlgorithmName(detected.algorithmName());
+        snippet.setAlgorithmType(detected.algorithmType());
+        snippet.setProblemName(detected.problemName());
+        log.info("AI detected algorithm for {}: {} / {} / {} (valid={})",
+                snippet.getFileName(), detected.algorithmName(), detected.algorithmType(),
+                detected.problemName(), detected.valid());
     }
 
     /**
@@ -863,40 +1010,95 @@ public class ProcessCodeSnippetUseCase {
             return createEmptyFeatureMetrics();
         }
 
-        String[] lines = LINE_SEPARATOR.split(code);
+        String normalized = code.replace("\r\n", "\n").replace("\r", "\n");
+        String[] lines = normalized.split("\n", -1);
         int totalLines = lines.length;
         int nonWhitespaceLines = 0;
         int blankLines = 0;
-        int commentLines = 0;
-        int totalChars = code.length();
+        int totalChars = normalized.length();
         int whitespaceChars = 0;
+
+        boolean pythonLike = isPythonLike(language);
+        List<Integer> indentations = new ArrayList<>();
+        List<Integer> lineLengths = new ArrayList<>();
+        int commentLines = 0;
+        int inlineCommentLines = 0;
+        int docCommentLines = 0;
+        int commentWords = 0;
+        boolean inBlockComment = false;
 
         for (String line : lines) {
             if (line.isBlank()) {
                 blankLines++;
+                whitespaceChars += countWhitespace(line);
+                continue;
+            }
+
+            nonWhitespaceLines++;
+            whitespaceChars += countWhitespace(line);
+            String trimmed = line.trim();
+            lineLengths.add(trimmed.length());
+            indentations.add(countLeadingIndent(line));
+
+            boolean docLine = trimmed.startsWith("/**") || trimmed.startsWith("///")
+                    || (pythonLike && trimmed.startsWith("\"\"\""));
+            boolean blockContinuation = inBlockComment && trimmed.startsWith("*");
+            boolean lineComment = trimmed.startsWith("//")
+                    || (pythonLike && trimmed.startsWith("#"));
+            boolean blockOpen = trimmed.startsWith("/*");
+            boolean hashComment = !pythonLike && trimmed.startsWith("#") && isHashComment(trimmed);
+
+            if (lineComment || blockOpen || blockContinuation || hashComment) {
+                commentLines++;
+                if (docLine) {
+                    docCommentLines++;
+                }
+                String text = extractCommentText(trimmed, pythonLike);
+                if (!text.isBlank()) {
+                    commentWords += countWords(text);
+                }
             } else {
-                nonWhitespaceLines++;
-                if (COMMENT_LINE_PATTERN.matcher(line).find()) {
-                    commentLines++;
+                int inlineIndex = indexOfInlineComment(line, pythonLike);
+                if (inlineIndex >= 0) {
+                    inlineCommentLines++;
+                    String text = line.substring(inlineIndex).trim();
+                    if (!text.isBlank()) {
+                        commentWords += countWords(text);
+                    }
                 }
             }
-            whitespaceChars += countWhitespace(line);
+
+            if (blockOpen && !trimmed.contains("*/")) {
+                inBlockComment = true;
+            } else if (inBlockComment && trimmed.contains("*/")) {
+                inBlockComment = false;
+            }
         }
 
         metrics.setLineCount(nonWhitespaceLines);
         metrics.setTotalLines(totalLines);
         metrics.setNonWhitespaceLines(nonWhitespaceLines);
         metrics.setBlankLineRatio(calculateRatio(blankLines, totalLines));
-        metrics.setCommentRatio(calculateRatio(commentLines, nonWhitespaceLines));
+        metrics.setCommentRatio(calculateRatio(commentLines, Math.max(1, nonWhitespaceLines)));
         metrics.setCommentCountFeat(commentLines);
         metrics.setWhitespaceRatio(calculateRatio(whitespaceChars, totalChars));
-        metrics.setAverageLineLength(calculateAverage(totalChars, nonWhitespaceLines));
+        metrics.setAverageLineLength(calculateAverage(totalChars, Math.max(1, nonWhitespaceLines)));
 
-        int functionCount = countMatches(FUNCTION_PATTERN.matcher(code));
-        int loopCount = countMatches(LOOP_PATTERN.matcher(code));
-        int conditionalCount = countMatches(CONDITIONAL_PATTERN.matcher(code));
-        int returnCount = countMatches(RETURN_PATTERN.matcher(code));
-        int classCount = countMatches(CLASS_PATTERN.matcher(code));
+        // ===== Code da loai comment/string: dung cho phan tich cu phap =====
+        String sanitized = STRING_OR_COMMENT_PATTERN.matcher(normalized).replaceAll(" ");
+
+        int functionCount = countMatches(FUNCTION_PATTERN.matcher(sanitized));
+        int loopCount = countMatches(LOOP_PATTERN.matcher(sanitized));
+        int conditionalCount = countMatches(CONDITIONAL_PATTERN.matcher(sanitized));
+        int returnCount = countMatches(RETURN_PATTERN.matcher(sanitized));
+        int classCount = countMatches(CLASS_PATTERN.matcher(sanitized));
+
+        List<String> functionNames = extractFunctionNames(sanitized);
+        List<String> classNames = extractClassNames(sanitized);
+        List<String> variableNames = extractVariableNames(sanitized);
+
+        int semicolonCount = countOccurrences(sanitized, ";");
+        int statementCount = semicolonCount + loopCount + conditionalCount + returnCount;
 
         metrics.setFunctionCountFeat(functionCount);
         metrics.setLoopCountFeat(loopCount);
@@ -904,72 +1106,424 @@ public class ProcessCodeSnippetUseCase {
         metrics.setReturnStatementCount(returnCount);
         metrics.setClassCountFeat(classCount);
         metrics.setControlStructureCount(loopCount + conditionalCount);
-        metrics.setStatementCount(functionCount + loopCount + conditionalCount + returnCount);
+        metrics.setStatementCount(statementCount);
+        metrics.setVariableCountFeat(variableNames.size());
+        metrics.setParameterCount(countParameters(sanitized));
 
-        Matcher idMatcher = IDENTIFIER_PATTERN.matcher(code);
-        int totalIdentifiers = 0;
-        int camelCaseCount = 0;
-        int pascalCaseCount = 0;
-        int upperSnakeCount = 0;
-        int totalIdLength = 0;
-        Set<String> uniqueIdentifiers = new HashSet<>();
+        // ===== Naming consistency: mau so dung theo tung loai ten =====
+        metrics.setFunctionNamingConsistency(calculateConsistentStyleRatio(functionNames));
+        metrics.setVariableNamingConsistency(calculateConsistentStyleRatio(variableNames));
+        metrics.setConstantNamingConsistency(calculateRatio(
+                countMatchingStyle(variableNames, NamingStyle.UPPER_SNAKE),
+                Math.max(1, variableNames.size())));
+        metrics.setClassNamingConsistency(calculateRatio(
+                countMatchingStyle(classNames, NamingStyle.PASCAL),
+                Math.max(1, classNames.size())));
+        metrics.setVariableNameLengthAvg(calculateAverage(
+                variableNames.stream().mapToInt(String::length).sum(),
+                variableNames.size()));
 
-        while (idMatcher.find()) {
-            String id = idMatcher.group();
-            if (isKeyword(id, language)) {
-                continue;
-            }
-
-            totalIdentifiers++;
-            uniqueIdentifiers.add(id);
-            totalIdLength += id.length();
-
-            if (CAMEL_CASE_PATTERN.matcher(id).matches()) {
-                camelCaseCount++;
-            } else if (PASCAL_CASE_PATTERN.matcher(id).matches()) {
-                pascalCaseCount++;
-            } else if (UPPER_SNAKE_CASE_PATTERN.matcher(id).matches()) {
-                upperSnakeCount++;
-            }
-        }
-
-        metrics.setUniqueIdentifierCount(uniqueIdentifiers.size());
-        metrics.setVariableCountFeat(totalIdentifiers);
-        metrics.setVariableNameLengthAvg(calculateAverage(totalIdLength, totalIdentifiers));
-
-        metrics.setFunctionNamingConsistency(calculateRatio(pascalCaseCount, Math.max(1, totalIdentifiers)));
-        metrics.setVariableNamingConsistency(calculateRatio(camelCaseCount, Math.max(1, totalIdentifiers)));
-        metrics.setConstantNamingConsistency(calculateRatio(upperSnakeCount, Math.max(1, totalIdentifiers)));
-        metrics.setClassNamingConsistency(classCount > 0
-                ? calculateRatio(pascalCaseCount, classCount)
-                : BigDecimal.ZERO);
-
+        // ===== Do phuc tap / nesting =====
         int complexity = 1 + conditionalCount + loopCount
-                + countOccurrences(code, "&&")
-                + countOccurrences(code, "||")
-                + countOccurrences(code, "?");
-        int maxNesting = estimateMaxNesting(code);
+                + countOccurrences(sanitized, "&&")
+                + countOccurrences(sanitized, "||")
+                + countOccurrences(sanitized, "?");
+        NestingStats nesting = calculateNestingStats(sanitized);
 
         metrics.setCyclomaticComplexityFeat(complexity);
         metrics.setAvgCyclomaticComplexity(functionCount > 0
                 ? BigDecimal.valueOf((double) complexity / functionCount).setScale(2, RoundingMode.HALF_UP)
                 : BigDecimal.ZERO);
-        metrics.setNestingDepthMax(maxNesting);
-        metrics.setNestingDepthAvg(BigDecimal.valueOf(maxNesting / 2.0).setScale(2, RoundingMode.HALF_UP));
+        metrics.setNestingDepthMax(nesting.max());
+        metrics.setNestingDepthAvg(BigDecimal.valueOf(nesting.average())
+                .setScale(2, RoundingMode.HALF_UP));
 
-        metrics.setInterpolatedStringCount(countOccurrences(code, "${") + countOccurrences(code, "f\""));
-        metrics.setParameterCount(functionCount * PARAMETERS_PER_FUNCTION);
-        metrics.setNamespaceCount(countOccurrences(code, "package ") + countOccurrences(code, "namespace "));
-        metrics.setExpressionStatementCount(Math.max(0, nonWhitespaceLines - functionCount - classCount));
-        metrics.setFunctionLengthAvg(functionCount > 0
-                ? BigDecimal.valueOf((double) nonWhitespaceLines / functionCount).setScale(2, RoundingMode.HALF_UP)
-                : BigDecimal.ZERO);
-        metrics.setFunctionLengthMax(nonWhitespaceLines);
-        metrics.setFunctionNameLengthAvg(calculateFunctionNameLengthAvg(code));
-        metrics.setIndentationConsistency(INDENTATION_CONSISTENCY);
+        // ===== Ham: do dai thuc te tu dau ham den ngoac dong =====
+        List<Integer> functionLengths = estimateFunctionLengths(sanitized);
+        if (functionLengths.isEmpty()) {
+            metrics.setFunctionLengthAvg(functionCount > 0
+                    ? BigDecimal.valueOf((double) nonWhitespaceLines / functionCount)
+                    .setScale(2, RoundingMode.HALF_UP)
+                    : BigDecimal.ZERO);
+            metrics.setFunctionLengthMax(functionCount > 0 ? nonWhitespaceLines : 0);
+            metrics.setFunctionLengthStdDev(BigDecimal.ZERO);
+        } else {
+            double sum = functionLengths.stream().mapToInt(Integer::intValue).sum();
+            double mean = sum / functionLengths.size();
+            metrics.setFunctionLengthAvg(BigDecimal.valueOf(mean).setScale(2, RoundingMode.HALF_UP));
+            metrics.setFunctionLengthMax(functionLengths.stream().mapToInt(Integer::intValue).max().orElse(0));
+            metrics.setFunctionLengthStdDev(calculateStdDev(functionLengths, mean));
+        }
+
+        metrics.setInterpolatedStringCount(countOccurrences(normalized, "${") + countOccurrences(normalized, "f\""));
+        metrics.setNamespaceCount(countOccurrences(sanitized, "package ") + countOccurrences(sanitized, "namespace "));
+        metrics.setExpressionStatementCount(Math.max(0, semicolonCount - functionCount - classCount));
+        metrics.setFunctionNameLengthAvg(calculateFunctionNameLengthAvg(sanitized));
+
+        // ===== P2: indentation / line length thuc te =====
+        IndentStats indentStats = calculateIndentStats(indentations);
+        metrics.setIndentationVariance(BigDecimal.valueOf(indentStats.variance())
+                .setScale(4, RoundingMode.HALF_UP));
+        double consistency = (indentStats.mean() + indentStats.stdDev() <= 0.0)
+                ? 1.0
+                : 1.0 - (indentStats.stdDev() / (indentStats.mean() + indentStats.stdDev()));
+        metrics.setIndentationConsistency(BigDecimal.valueOf(Math.max(0.0, Math.min(1.0, consistency)))
+                .setScale(4, RoundingMode.HALF_UP));
+
+        double lineLengthMean = lineLengths.stream().mapToInt(Integer::intValue).average().orElse(0.0);
+        metrics.setLineLengthStdDev(calculateStdDev(lineLengths, lineLengthMean));
+        metrics.setMaxLineLength(lineLengths.stream().mapToInt(Integer::intValue).max().orElse(0));
+
+        // ===== P2: token / lexical =====
+        TokenStats tokenStats = calculateTokenStats(sanitized);
+        metrics.setUniqueIdentifierCount(tokenStats.identifierFrequency().size());
+        metrics.setTokenCount(tokenStats.total());
+        metrics.setUniqueTokenRatio(calculateRatio(tokenStats.unique(), Math.max(1, tokenStats.total())));
+        metrics.setAverageTokenLength(BigDecimal.valueOf(tokenStats.averageLength())
+                .setScale(2, RoundingMode.HALF_UP));
+        metrics.setIdentifierEntropy(normalizedEntropy(tokenStats.identifierFrequency()));
+
+        // ===== P2: comment style =====
+        metrics.setCommentWordDensity(calculateAverage(commentWords, Math.max(1, commentLines)));
+        metrics.setInlineCommentRatio(calculateRatio(inlineCommentLines, Math.max(1, nonWhitespaceLines)));
+        metrics.setDocCommentRatio(calculateRatio(docCommentLines, Math.max(1, commentLines)));
+
+        // ===== P2: magic number / C++ hien dai / I/O =====
+        int numericLiterals = 0;
+        int magicNumbers = 0;
+        Matcher numericMatcher = NUMERIC_LITERAL_PATTERN.matcher(sanitized);
+        while (numericMatcher.find()) {
+            numericLiterals++;
+            String value = numericMatcher.group();
+            if (!value.equals("0") && !value.equals("1") && !value.equals("2")) {
+                magicNumbers++;
+            }
+        }
+        metrics.setMagicNumberRatio(calculateRatio(magicNumbers, Math.max(1, numericLiterals)));
+        metrics.setModernCppFeatureCount(countModernCppFeatures(sanitized));
+        metrics.setRangeForCount(countMatches(RANGE_FOR_PATTERN.matcher(sanitized)));
+        metrics.setIoStatementCount(countMatches(IO_STATEMENT_PATTERN.matcher(sanitized)));
 
         return metrics;
     }
+
+    // =====================================================================
+    // HELPER CHO FEATURE METRICS (P2)
+    // =====================================================================
+
+    private enum NamingStyle { CAMEL, SNAKE, PASCAL, UPPER_SNAKE, OTHER }
+
+    private record IndentStats(double mean, double variance, double stdDev) {}
+
+    private record NestingStats(double average, int max) {}
+
+    private record TokenStats(int total, int unique, double averageLength,
+                              Map<String, Integer> identifierFrequency) {}
+
+    private boolean isPythonLike(String language) {
+        if (language == null) return false;
+        String lang = language.toLowerCase(Locale.ROOT);
+        return lang.contains("python") || lang.equals("py");
+    }
+
+    private boolean isHashComment(String trimmed) {
+        return !trimmed.startsWith("#include") && !trimmed.startsWith("#define")
+                && !trimmed.startsWith("#pragma") && !trimmed.startsWith("#if")
+                && !trimmed.startsWith("#endif") && !trimmed.startsWith("#else")
+                && !trimmed.startsWith("#elif") && !trimmed.startsWith("#undef")
+                && !trimmed.startsWith("#error") && !trimmed.startsWith("#warning")
+                && !trimmed.startsWith("#using");
+    }
+
+    private String extractCommentText(String trimmed, boolean pythonLike) {
+        if (trimmed.startsWith("/**")) return trimmed.substring(3).replace("*/", "").trim();
+        if (trimmed.startsWith("/*")) return trimmed.substring(2).replace("*/", "").trim();
+        if (trimmed.startsWith("///")) return trimmed.substring(3).trim();
+        if (trimmed.startsWith("//")) return trimmed.substring(2).trim();
+        if (trimmed.startsWith("*")) return trimmed.replaceFirst("^\\*+", "").replace("*/", "").trim();
+        if (pythonLike && trimmed.startsWith("#")) return trimmed.substring(1).trim();
+        if (trimmed.startsWith("\"\"\"")) return trimmed.replace("\"\"\"", "").trim();
+        if (trimmed.startsWith("#")) return trimmed.substring(1).trim();
+        return trimmed;
+    }
+
+    private int indexOfInlineComment(String line, boolean pythonLike) {
+        int slash = line.indexOf("//");
+        int block = line.indexOf("/*");
+        int hash = pythonLike ? line.indexOf('#') : -1;
+        int best = Integer.MAX_VALUE;
+        if (slash > 0) best = Math.min(best, slash);
+        if (block > 0) best = Math.min(best, block);
+        if (hash > 0) best = Math.min(best, hash);
+        return best == Integer.MAX_VALUE ? -1 : best;
+    }
+
+    private int countWords(String text) {
+        if (text == null || text.isBlank()) return 0;
+        return text.trim().split("\\s+").length;
+    }
+
+    private int countLeadingIndent(String line) {
+        int spaces = 0;
+        for (int i = 0; i < line.length(); i++) {
+            char c = line.charAt(i);
+            if (c == ' ') spaces++;
+            else if (c == '\t') spaces += 4;
+            else break;
+        }
+        return spaces;
+    }
+
+    private IndentStats calculateIndentStats(List<Integer> indentations) {
+        if (indentations == null || indentations.isEmpty()) {
+            return new IndentStats(0.0, 0.0, 0.0);
+        }
+        double mean = indentations.stream().mapToInt(Integer::intValue).average().orElse(0.0);
+        double variance = indentations.stream()
+                .mapToDouble(v -> (v - mean) * (v - mean))
+                .average().orElse(0.0);
+        return new IndentStats(mean, variance, Math.sqrt(variance));
+    }
+
+    private BigDecimal calculateStdDev(List<Integer> values, double mean) {
+        if (values == null || values.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        double variance = values.stream()
+                .mapToDouble(v -> (v - mean) * (v - mean))
+                .average().orElse(0.0);
+        return BigDecimal.valueOf(Math.sqrt(variance)).setScale(2, RoundingMode.HALF_UP);
+    }
+
+    private int countMatchingStyle(List<String> names, NamingStyle style) {
+        int count = 0;
+        for (String name : names) {
+            if (styleOf(name) == style) count++;
+        }
+        return count;
+    }
+
+    private NamingStyle styleOf(String name) {
+        if (name == null || name.isBlank()) return NamingStyle.OTHER;
+        if (UPPER_SNAKE_CASE_PATTERN.matcher(name).matches()) return NamingStyle.UPPER_SNAKE;
+        if (name.indexOf('_') > 0 && SNAKE_CASE_PATTERN.matcher(name).matches()) return NamingStyle.SNAKE;
+        if (CAMEL_CASE_PATTERN.matcher(name).matches()) return NamingStyle.CAMEL;
+        if (PASCAL_CASE_PATTERN.matcher(name).matches()) return NamingStyle.PASCAL;
+        return NamingStyle.OTHER;
+    }
+
+    private static final Pattern SNAKE_CASE_PATTERN = Pattern.compile("^[a-z][a-z0-9_]*$");
+
+    private BigDecimal calculateConsistentStyleRatio(List<String> names) {
+        if (names == null || names.isEmpty()) {
+            return BigDecimal.ZERO;
+        }
+        int camel = countMatchingStyle(names, NamingStyle.CAMEL);
+        int snake = countMatchingStyle(names, NamingStyle.SNAKE);
+        int pascal = countMatchingStyle(names, NamingStyle.PASCAL);
+        int best = Math.max(camel, Math.max(snake, pascal));
+        return calculateRatio(best, names.size());
+    }
+
+    private List<String> extractFunctionNames(String sanitized) {
+        List<String> names = new ArrayList<>();
+        Matcher matcher = FUNCTION_PATTERN.matcher(sanitized);
+        while (matcher.find()) {
+            String signature = matcher.group();
+            int paren = signature.indexOf('(');
+            if (paren <= 0) continue;
+            Matcher idMatcher = IDENTIFIER_PATTERN.matcher(signature.substring(0, paren));
+            String last = null;
+            while (idMatcher.find()) last = idMatcher.group();
+            if (last != null && !isKeyword(last, null)) names.add(last);
+        }
+        return names;
+    }
+
+    private List<String> extractClassNames(String sanitized) {
+        List<String> names = new ArrayList<>();
+        Matcher matcher = CLASS_NAME_PATTERN.matcher(sanitized);
+        while (matcher.find()) {
+            names.add(matcher.group(1));
+        }
+        return names;
+    }
+
+    private List<String> extractVariableNames(String sanitized) {
+        List<String> names = new ArrayList<>();
+        Set<String> seen = new HashSet<>();
+        Matcher matcher = VARIABLE_DECLARATION_PATTERN.matcher(sanitized);
+        while (matcher.find()) {
+            String name = matcher.group(1);
+            if (name == null || isKeyword(name, null)) continue;
+            // Loai bo truong hop day la ten ham: type name(...)
+            int after = matcher.end();
+            if (after < sanitized.length() && sanitized.charAt(after) == '(') continue;
+            if (seen.add(name)) names.add(name);
+        }
+        return names;
+    }
+
+    private int countParameters(String sanitized) {
+        int total = 0;
+        Matcher matcher = FUNCTION_PATTERN.matcher(sanitized);
+        while (matcher.find()) {
+            String signature = matcher.group();
+            int open = signature.indexOf('(');
+            int close = signature.lastIndexOf(')');
+            if (open < 0 || close <= open) continue;
+            String params = signature.substring(open + 1, close).trim();
+            if (params.isEmpty() || params.equalsIgnoreCase("void")) continue;
+            total += countTopLevelCommas(params) + 1;
+        }
+        return total;
+    }
+
+    private int countTopLevelCommas(String value) {
+        int commas = 0;
+        int depth = 0;
+        for (int i = 0; i < value.length(); i++) {
+            char c = value.charAt(i);
+            if (c == '<' || c == '(' || c == '[') depth++;
+            else if (c == '>' || c == ')' || c == ']') depth = Math.max(0, depth - 1);
+            else if (c == ',' && depth == 0) commas++;
+        }
+        return commas;
+    }
+
+    private NestingStats calculateNestingStats(String sanitized) {
+        String[] lines = LINE_SEPARATOR.split(sanitized);
+        int depth = 0;
+        long depthSum = 0;
+        int countedLines = 0;
+        int maxDepth = 0;
+        for (String line : lines) {
+            if (!line.isBlank()) {
+                depthSum += depth;
+                countedLines++;
+            }
+            for (int i = 0; i < line.length(); i++) {
+                char c = line.charAt(i);
+                if (c == '{') {
+                    depth++;
+                    maxDepth = Math.max(maxDepth, depth);
+                } else if (c == '}') {
+                    depth = Math.max(0, depth - 1);
+                }
+            }
+        }
+        double average = countedLines == 0 ? 0.0 : (double) depthSum / countedLines;
+        return new NestingStats(average, maxDepth);
+    }
+
+    /**
+     * Do dai tung ham = so dong tu signature den ngoac dong tuong ung.
+     * Bo qua prototype/khai bao khong co than ham.
+     */
+    private List<Integer> estimateFunctionLengths(String sanitized) {
+        List<Integer> lengths = new ArrayList<>();
+        Matcher matcher = FUNCTION_PATTERN.matcher(sanitized);
+        int searchFrom = 0;
+        while (matcher.find() && lengths.size() < 200) {
+            int openBrace = -1;
+            for (int i = matcher.end(); i < sanitized.length(); i++) {
+                char c = sanitized.charAt(i);
+                if (c == '{') {
+                    openBrace = i;
+                    break;
+                }
+                if (c == ';') {
+                    break;
+                }
+                if (c == '\n' && i - matcher.end() > 400) {
+                    break;
+                }
+            }
+            if (openBrace < 0) {
+                searchFrom = matcher.end();
+                continue;
+            }
+            int depth = 0;
+            int closeBrace = -1;
+            for (int i = openBrace; i < sanitized.length(); i++) {
+                char c = sanitized.charAt(i);
+                if (c == '{') depth++;
+                else if (c == '}') {
+                    depth--;
+                    if (depth == 0) {
+                        closeBrace = i;
+                        break;
+                    }
+                }
+            }
+            if (closeBrace < 0) {
+                searchFrom = matcher.end();
+                continue;
+            }
+            int lineCount = 1;
+            for (int i = matcher.start(); i <= closeBrace; i++) {
+                if (sanitized.charAt(i) == '\n') lineCount++;
+            }
+            lengths.add(lineCount);
+            searchFrom = closeBrace + 1;
+            if (searchFrom > sanitized.length()) break;
+        }
+        return lengths;
+    }
+
+    private TokenStats calculateTokenStats(String sanitized) {
+        Map<String, Integer> frequencies = new LinkedHashMap<>();
+        Map<String, Integer> identifierFrequency = new LinkedHashMap<>();
+        int total = 0;
+        int totalLength = 0;
+        Matcher matcher = TOKEN_PATTERN.matcher(sanitized);
+        while (matcher.find()) {
+            String token = matcher.group();
+            total++;
+            totalLength += token.length();
+            frequencies.merge(token, 1, Integer::sum);
+            if (Character.isLetter(token.charAt(0)) && !isKeyword(token, null)) {
+                identifierFrequency.merge(token, 1, Integer::sum);
+            }
+        }
+        double averageLength = total == 0 ? 0.0 : (double) totalLength / total;
+        return new TokenStats(total, frequencies.size(), averageLength, identifierFrequency);
+    }
+
+    private BigDecimal normalizedEntropy(Map<String, Integer> frequencies) {
+        if (frequencies == null || frequencies.size() <= 1) {
+            return BigDecimal.ZERO;
+        }
+        int total = frequencies.values().stream().mapToInt(Integer::intValue).sum();
+        if (total <= 0) {
+            return BigDecimal.ZERO;
+        }
+        double entropy = 0.0;
+        for (Integer count : frequencies.values()) {
+            double p = (double) count / total;
+            entropy -= p * (Math.log(p) / Math.log(2));
+        }
+        double maxEntropy = Math.log(frequencies.size()) / Math.log(2);
+        if (maxEntropy <= 0) {
+            return BigDecimal.ZERO;
+        }
+        double normalized = Math.max(0.0, Math.min(1.0, entropy / maxEntropy));
+        return BigDecimal.valueOf(normalized).setScale(4, RoundingMode.HALF_UP);
+    }
+
+    private int countModernCppFeatures(String sanitized) {
+        return countOccurrences(sanitized, "std::")
+                + countOccurrences(sanitized, "nullptr")
+                + countOccurrences(sanitized, "constexpr")
+                + countOccurrences(sanitized, "unique_ptr")
+                + countOccurrences(sanitized, "shared_ptr")
+                + countOccurrences(sanitized, "make_unique")
+                + countOccurrences(sanitized, "make_shared")
+                + countOccurrences(sanitized, "string_view")
+                + countOccurrences(sanitized, "auto ")
+                + countOccurrences(sanitized, "using ");
+    }
+
 
     /**
      * Tráº£ vá» má»™t {@link CodeFeatureMetrics} Ä‘Ã£ Ä‘Æ°á»£c khá»Ÿi táº¡o Ä‘áº§y Ä‘á»§ giÃ¡ trá»‹ 0
@@ -1011,6 +1565,22 @@ public class ProcessCodeSnippetUseCase {
         metrics.setCyclomaticComplexityFeat(0);
         metrics.setAvgCyclomaticComplexity(BigDecimal.ZERO);
         metrics.setUniqueIdentifierCount(0);
+        // P2 lexical / stylometric
+        metrics.setIdentifierEntropy(BigDecimal.ZERO);
+        metrics.setCommentWordDensity(BigDecimal.ZERO);
+        metrics.setInlineCommentRatio(BigDecimal.ZERO);
+        metrics.setDocCommentRatio(BigDecimal.ZERO);
+        metrics.setTokenCount(0);
+        metrics.setUniqueTokenRatio(BigDecimal.ZERO);
+        metrics.setAverageTokenLength(BigDecimal.ZERO);
+        metrics.setLineLengthStdDev(BigDecimal.ZERO);
+        metrics.setMaxLineLength(0);
+        metrics.setIndentationVariance(BigDecimal.ZERO);
+        metrics.setMagicNumberRatio(BigDecimal.ZERO);
+        metrics.setModernCppFeatureCount(0);
+        metrics.setRangeForCount(0);
+        metrics.setIoStatementCount(0);
+        metrics.setFunctionLengthStdDev(BigDecimal.ZERO);
         return metrics;
     }
 

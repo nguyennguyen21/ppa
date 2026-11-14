@@ -1,4 +1,6 @@
-﻿$ git log --first-parent --oneline course-baseline..HEAD
+$ git log --first-parent --oneline course-baseline..HEAD
+eb1d506 cap nhat doc
+c817914 cap nhß║¡t lß║íi
 8d0db7d cap nhat lai v1.1.0
 46f6c6b update
 4c535a1 docs(th4): align lab 4 with actual system features
@@ -19,7 +21,7 @@ d49357f Merge pull request #15 from nguyennguyen21/test/13-place-order
 84cdea0 Merge pull request #14 from nguyennguyen21/refactor/11-externalize-config
 918e95f Merge pull request #13 from nguyennguyen21/ci/9-build-test-workflow
 22a56ff Merge pull request #11 from nguyennguyen21/chore/7-issue-pr-templates
-ba8f7c6 cập nhật
+ba8f7c6 cß║¡p nhß║¡t
 8e4e905 Merge pull request #9 from nguyennguyen21/docs/th1-report-pr
 5660ef8 Update README.md
 0d82f42 Update README.md

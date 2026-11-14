@@ -14,6 +14,7 @@ dependencies {
     // 1. Các module nội bộ
     implementation project(':application')
     implementation project(':common')
+    implementation project(':domain')
     implementation project(':infrastructure')
 
     // 2. SỬA LỖI: Đổi webmvc thành web

@@ -2,6 +2,7 @@ package makko.dev.infrastructure.persistence.mapper;
 
 import org.springframework.context.annotation.Lazy;
 import org.springframework.stereotype.Component;
+
 import java.util.Collections;
 import java.util.List;
 import java.util.stream.Collectors;
@@ -25,18 +26,34 @@ public class CodeSnippetMapper {
         d.setDetectedLanguage(jpa.getDetectedLanguage());
         d.setLanguageConfidence(jpa.getLanguageConfidence());
         d.setDetectionMethod(jpa.getDetectionMethod());
-        // language_family is resolved through the normalized `language` reference
-        d.setLanguageFamily(jpa.getLanguageRef() != null ? jpa.getLanguageRef().getLanguageFamily() : null);
+        // language_family is resolved through the normalized `language` reference.
+        // Mapper co the chay ngoai session (scheduler, async backfill) -> thu doc
+        // va bo qua neu proxy chua khoi tao duoc. Trong session (vi du export
+        // dataset) proxy se duoc khoi tao binh thuong.
+        if (jpa.getLanguageRef() != null) {
+            try {
+                d.setLanguageFamily(jpa.getLanguageRef().getLanguageFamily());
+            } catch (org.hibernate.LazyInitializationException ignored) {
+                // detached: khong co session de load language family
+            }
+        }
         d.setStudentName(jpa.getStudentName());
         d.setAlgorithmName(jpa.getAlgorithmName());
+        d.setAlgorithmType(jpa.getAlgorithmType());
+        d.setProblemName(jpa.getProblemName());
         d.setDigest(jpa.getDigest());
         d.setInsertedAt(jpa.getInsertedAt());
-        // Tranh vong lap vo han: chi gan actorId (va actorType), khong map toan bo Actor
+        // Tranh vong lap vo han: chi gan actorId (va actorType), khong map toan bo Actor.
+        // Thu doc actorCode/actorType trong session; bo qua neu mapper chay detached.
         if (jpa.getActor() != null) {
             makko.dev.domain.entity.Actor stub = new makko.dev.domain.entity.Actor();
             stub.setActorId(jpa.getActor().getActorId());
-            stub.setActorCode(jpa.getActor().getActorCode());
-            stub.setActorType(jpa.getActor().getActorType());
+            try {
+                stub.setActorCode(jpa.getActor().getActorCode());
+                stub.setActorType(jpa.getActor().getActorType());
+            } catch (org.hibernate.LazyInitializationException ignored) {
+                // detached: chi giu actorId
+            }
             d.setActor(stub);
         }
         d.setFilePath(jpa.getFilePath());
@@ -64,6 +81,8 @@ public class CodeSnippetMapper {
         jpa.setDetectionMethod(d.getDetectionMethod());
         jpa.setStudentName(d.getStudentName());
         jpa.setAlgorithmName(d.getAlgorithmName());
+        jpa.setAlgorithmType(d.getAlgorithmType());
+        jpa.setProblemName(d.getProblemName());
         jpa.setDigest(d.getDigest());
         jpa.setInsertedAt(d.getInsertedAt());
         if (d.getActor() != null) jpa.setActor(actorMapper.toEntity(d.getActor()));

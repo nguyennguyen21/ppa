@@ -1,39 +1,43 @@
-# Impact Analysis - CR-01
+# Impact Analysis - TH4 (Bảo trì v1.1.0)
 
-## 1. Thong tin chung
+## 1. Thông tin chung
 
-- Change Request: CR-01
-- Branch: `cr/CR-01-<TenCR>`
-- Pull Request: #30 (Closes #19)
-- Pham vi: Them tim kiem san pham bang cau tu nhien co ho tro AI, co thanh phan gia lap, cau hinh bat/tat, log va kiem thu 3 muc.
+- Bài thực hành: TH4 - Bảo trì phần mềm
+- Nhánh làm bài: `docs/31-th4-report`
+- Phạm vi: Hoàn thiện tài liệu và minh chứng TH4, kiểm thử hồi quy, ghi nhận logging/backup-restore, phát hành `v1.1.0`; sửa 2 lỗi backend phát hiện khi kiểm thử.
+- CR-01 (tìm kiếm sản phẩm bằng câu tự nhiên) **không thuộc phạm vi** và đã được revert khỏi hệ thống.
 
-## 2. Chuc nang bi tac dong
+## 2. Chức năng bị tác động
 
-| Use case | Tac dong | Bo test hoi quy |
+| Chức năng | Tác động | Bộ test hồi quy |
 |---|---|---|
-| UC02 - Tim kiem san pham | Truc tiep | Test tim kiem hien co |
-| UC03 - Loc san pham | Truc tiep | Test loc theo gia/danh muc |
-| UC01 - Xem danh sach | Gia tiep | Smoke test trang danh sach |
+| Actor API (`GET /api/v1/actors/{id}`) | Trực tiếp - sửa lỗi 500 | Automated test + smoke test actor |
+| Phát hiện token clone (`POST /api/v1/plagiarism/assignments/{id}/detect-token-clones`) | Trực tiếp - sửa lỗi gọi lặp | Smoke test gọi 2 lần + kiểm tra DB |
+| Tương đồng (`/api/v1/similarity/...`) | Gián tiếp | 47 test similarity + smoke test |
+| AI highlight, AST, ML, AI chat | Gián tiếp | Smoke test |
+| Logging, Backup/Restore | Tài liệu vận hành | Kiểm tra log file + runbook |
 
-## 3. Tieu chi chap nhan
+## 3. Tiêu chí chấp nhận
 
-1. Cau "giay chay bo duoi 2 trieu" chi tra san pham phu hop.
-2. AI loi hoac qua 5 giay thi tim theo tu khoa.
-3. AI tra gia tri khong hop le thi bo qua dieu kien do.
-4. `Search:AiEnabled=false` thi chi tim theo tu khoa.
+1. Ứng dụng ghi log ra file theo cấu hình trong `presentation/src/main/resources/application.yaml`.
+2. Rolling policy: `10MB`/file, giữ `7` ngày, tổng tối đa `1GB`.
+3. Runbook backup/restore sử dụng DB test `code_plagiarism_db_test`, không thao tác trên DB chính.
+4. Không commit secret và file backup (`.gitignore`).
+5. Toàn bộ test hiện có vẫn đạt: **55/55**.
+6. `GET /api/v1/actors/{id}` trả HTTP 200 (id không tồn tại trả 404).
+7. Gọi lặp `detect-token-clones` trả HTTP 200 và không nhân bản dữ liệu.
 
-## 4. Bo test hoi quy
+## 4. Bộ test hồi quy
 
-- Toan bo automated test chay tren CI.
-- Test case thu cong tu TH2 (UC02, UC03).
-- Checklist smoke test `docs/testing/smoke-test.md`.
+- Automated test: 5 test class, 55 test (TokenClone 8, Jaccard 19, SimilarityCalculation 9, Winnowing 12, CalculateSimilarityUseCase 7).
+- API smoke test: actor, similarity results/calculate, AI highlight, AST detect, token clone, upload, ML, AI chat.
+- Checklist smoke test: `docs/testing/smoke-test.md`.
+- Kết quả chi tiết: `docs/TH4/evidence/regression-results.md`.
 
-## 5. Golden set (CR tich hop AI)
+## 5. Phát hiện khi thực hiện
 
-- File prompt: `prompts/search.v1.md`
-- So cau kiem tra: 20
-- Tieu chi: ty le dat >= 75% (15/20) cho v1; v2 dat 18/20.
-
-## 6. Phat hien khi hien thuc
-
-- (Cap nhat trong PR #30 neu phat hien them tac dong.)
+- Không phát sinh thay đổi chức năng ngoài phạm vi tài liệu/kiểm thử; chỉ sửa 2 lỗi backend dưới đây.
+- Đã sửa lỗi 1: `GET /api/v1/actors/{id}` trả HTTP 500 do `@EntityGraph(attributePaths = "codeSnippet")` không khớp entity `Actor`. Đổi sang `authoredSnippets` và bổ sung `ActorMapper.toDomainWithCodeSnippet`; endpoint trả HTTP 200.
+- Đã sửa lỗi 2: gọi lặp `detect-token-clones` cho cùng cặp snippet trả HTTP 500 do ràng buộc unique `stsc_ilcs_results.uq_stsc_pair_algo`. Use case tra cứu và cập nhật bản ghi STSC hiện có (giữ `stsc_ilcs_id`), chỉ insert khi chưa có; `MatchedSegment` được tái sử dụng.
+- Hai lỗi được sửa mà không xóa/bớt code hay logic; các chức năng khác giữ nguyên.
+- CR-01 đã được revert: không còn `application/search`, prompt `search.v1.md`, `.env.example` hay cấu hình `GEMINI_API_KEY`.

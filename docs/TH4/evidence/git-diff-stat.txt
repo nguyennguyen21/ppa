@@ -1,9 +1,9 @@
-$ git diff --stat v1.0.0 HEAD
+$ git diff --stat v1.0.0   # v1.0.0..working tree (gom thay doi chua commit)
  .gitignore                                         |    9 +
  Data/data.json                                     | 8331 ++++++++++++++++++++
  Data/test.json                                     | 1681 ++++
  Data/train.json                                    | 6651 ++++++++++++++++
- README.md                                          |   11 +
+ README.md                                          |    6 +
  application/build.gradle                           |    2 +
  .../makko/dev/application/config/AsyncConfig.java  |   24 +
  .../dto/request/UploadCodeFileRequest.java         |    3 +-
@@ -49,7 +49,7 @@ $ git diff --stat v1.0.0 HEAD
  .../usecase/ml/RunMlPipelineUseCase.java           |  383 +
  .../plagiarism/CalculateSimilarityUseCase.java     |    4 +-
  .../plagiarism/DetectAstPlagiarismUseCase.java     |    6 +-
- .../plagiarism/DetectTokenClonesUseCase.java       |    4 +-
+ .../plagiarism/DetectTokenClonesUseCase.java       |   71 +-
  .../usecase/snippet/ProcessCodeSnippetUseCase.java | 1669 +++-
  .../usecase/snippet/UploadCodeFileUseCase.java     |   36 +-
  .../TokenCloneDetectionServiceTest.java            |    3 +-
@@ -57,22 +57,23 @@ $ git diff --stat v1.0.0 HEAD
  .../SimilarityCalculationServiceTest.java          |    2 +-
  .../{ => similarity}/WinnowingServiceTest.java     |    2 +-
  .../plagiarism/CalculateSimilarityUseCaseTest.java |    4 +-
- docs/CHANGELOG.md                                  |   90 +-
+ docs/CHANGELOG.md                                  |   84 +-
  docs/TH2/Baocao_TH2.docx                           |  Bin 0 -> 1357940 bytes
  docs/TH3/Baocao_TH3.docx                           |  Bin 0 -> 2891116 bytes
  docs/TH3/evidence/INC-01-timeline.txt              |    1 +
- docs/TH4/BaoCao_TH4.docx                           |  Bin 0 -> 13344 bytes
- docs/TH4/commands.md                               |   26 +
- docs/TH4/evidence/git-describe.txt                 |    1 +
- docs/TH4/evidence/git-diff-stat.txt                |    6 +
- docs/TH4/evidence/git-log-first-parent.txt         |    4 +
- docs/TH4/evidence/git-log-no-merges.txt            |    4 +
- docs/TH4/evidence/regression-results.md            |    7 +
- docs/TH4/evidence/test-count.txt                   |    2 +
- docs/TH4/evidence/traceability-matrix.md           |   10 +
- docs/impact-analysis.md                            |   35 +
+ docs/TH4/BaoCao_TH4.md                             |  145 +
+ docs/TH4/Baocao_TH4.docx                           |  Bin 0 -> 1271255 bytes
+ docs/TH4/commands.md                               |  239 +
+ docs/TH4/evidence/git-describe.txt                 |   18 +
+ docs/TH4/evidence/git-diff-stat.txt                |  230 +
+ docs/TH4/evidence/git-log-first-parent.txt         |   27 +
+ docs/TH4/evidence/git-log-no-merges.txt            |   18 +
+ docs/TH4/evidence/regression-results.md            |   84 +
+ docs/TH4/evidence/test-count.txt                   |   19 +
+ docs/TH4/evidence/traceability-matrix.md           |   88 +
+ docs/impact-analysis.md                            |   43 +
  docs/runbooks/backup-restore.md                    |   94 +
- docs/testing/smoke-test.md                         |   38 +
+ docs/testing/smoke-test.md                         |   54 +
  .../main/java/makko/dev/domain/entity/Actor.java   |   17 +-
  .../main/java/makko/dev/domain/entity/AstNode.java |   17 +
  .../main/java/makko/dev/domain/entity/Cluster.java |    4 -
@@ -117,7 +118,7 @@ $ git diff --stat v1.0.0 HEAD
  .../repository/ThresholdConfigRepository.java      |   17 -
  fix_labels.sql                                     |   16 +
  .../dev/infrastructure/parser/CLexerParse.java     |   32 +-
- .../persistence/mapper/ActorMapper.java            |   10 +-
+ .../persistence/mapper/ActorMapper.java            |   36 +-
  .../persistence/mapper/AstNodeMapper.java          |    2 +
  .../persistence/mapper/ClusterMapper.java          |    6 +-
  .../persistence/mapper/CodeSnippetMapper.java      |   15 +-
@@ -166,7 +167,7 @@ $ git diff --stat v1.0.0 HEAD
  .../model/view/FeatureSimilaritySummaryView.java   |   55 -
  .../model/view/ProcessingStatsView.java            |   43 -
  .../model/view/SnippetOverviewFastView.java        |   73 -
- .../persistence/repository/ActorJpaRepository.java |    4 +
+ .../persistence/repository/ActorJpaRepository.java |    7 +
  .../repository/ClusterJpaRepository.java           |    7 -
  .../repository/ClusterMemberJpaRepository.java     |    8 +-
  .../CodeFeatureMetricsJpaRepository.java           |    1 +
@@ -226,4 +227,4 @@ $ git diff --stat v1.0.0 HEAD
  schema_upgrade_v3.3.sql                            |  745 ++
  schema_upgrade_v4.1.sql                            |  253 +
  schema_upgrade_v5.0.sql                            |  261 +
- 227 files changed, 26596 insertions(+), 5576 deletions(-)
+ 228 files changed, 27509 insertions(+), 5585 deletions(-)
