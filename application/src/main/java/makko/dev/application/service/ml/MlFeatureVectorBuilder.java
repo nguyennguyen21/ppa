@@ -32,7 +32,7 @@ public final class MlFeatureVectorBuilder {
         "variableNamingConsistency", "classNamingConsistency", "constantNamingConsistency",
         "commentRatio", "commentCountFeat", "functionNameLengthAvg", "variableNameLengthAvg",
         "whitespaceRatio", "cyclomaticComplexityFeat", "avgCyclomaticComplexity",
-        "uniqueIdentifierCount", "statementCount",
+        "uniqueIdentifierCount", "statementCount", "interpolatedStringCount",
         // derived
         "commentDensity", "commentPerFunction", "commentPerStatement", "commentNamingSynergy",
         "commentComplexityRatio", "complexityDensity", "identifierDensity", "functionDensity",
@@ -129,6 +129,7 @@ public final class MlFeatureVectorBuilder {
         v.add(bd(m.getAvgCyclomaticComplexity()));
         v.add(dbl(m.getUniqueIdentifierCount()));
         v.add(dbl(m.getStatementCount()));
+        v.add(dbl(m.getInterpolatedStringCount()));
         // derived
         if (d != null) {
             v.add(bd(d.commentDensity()));

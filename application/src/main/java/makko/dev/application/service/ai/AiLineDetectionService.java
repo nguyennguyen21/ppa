@@ -63,10 +63,16 @@ public class AiLineDetectionService {
     }
 
     public List<LineSuspicion> detectSuspiciousLines(String code, String language, double threshold) {
+        return detectSuspiciousLines(code, language, threshold, 0.0);
+    }
+
+    /** Phien ban co them xac suat AI cua ca file (file-level prior). */
+    public List<LineSuspicion> detectSuspiciousLines(String code, String language, double threshold,
+                                                     double fileAiProbability) {
         List<LineSuspicion> result = new ArrayList<>();
         if (code == null || code.isBlank()) return result;
 
-        for (ScoredLine line : scoreAllLines(code)) {
+        for (ScoredLine line : scoreAllLines(code, fileAiProbability)) {
             if (line.blank()) continue;
             if (line.score() >= threshold) {
                 result.add(new LineSuspicion(line.lineNumber(), round(line.score()),
@@ -82,8 +88,13 @@ public class AiLineDetectionService {
      * Cham diem toan bo dong, ke ca dong duoi nguong, de tinh diem snippet.
      */
     private List<ScoredLine> scoreAllLines(String code) {
+        return scoreAllLines(code, 0.0);
+    }
+
+    private List<ScoredLine> scoreAllLines(String code, double fileAiProbability) {
         List<ScoredLine> scored = new ArrayList<>();
-        List<LineFeatureExtractor.LabelledLine> lines = LineFeatureExtractor.extractFileWithNumbers(code);
+        List<LineFeatureExtractor.LabelledLine> lines =
+                LineFeatureExtractor.extractFileWithNumbers(code, fileAiProbability);
         boolean useModel = lineModel.isTrained();
 
         for (LineFeatureExtractor.LabelledLine line : lines) {
@@ -122,8 +133,12 @@ public class AiLineDetectionService {
      * giu cach tinh trung binh tren cac dong khong trong.</p>
      */
     public double scoreSnippet(String code) {
+        return scoreSnippet(code, 0.0);
+    }
+
+    public double scoreSnippet(String code, double fileAiProbability) {
         if (code == null || code.isBlank()) return 0.0;
-        List<ScoredLine> lines = scoreAllLines(code);
+        List<ScoredLine> lines = scoreAllLines(code, fileAiProbability);
         List<Double> values = new ArrayList<>();
         for (ScoredLine line : lines) {
             if (!line.blank()) {
@@ -146,6 +161,10 @@ public class AiLineDetectionService {
 
     public double scoreSnippet(String code, String language) {
         return scoreSnippet(code);
+    }
+
+    public double scoreSnippet(String code, String language, double fileAiProbability) {
+        return scoreSnippet(code, fileAiProbability);
     }
 
     /** True neu line detection dang dung model (khong chi heuristic). */

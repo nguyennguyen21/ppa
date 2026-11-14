@@ -42,7 +42,13 @@ public final class LineFeatureExtractor {
             "returnOrControlKeyword",
             "hasStringLiteral",
             "hasFunctionCallLike",
-            "identifierCountNorm"
+            "identifierCountNorm",
+            // context features (appended, backward compatible)
+            "prevLineLengthNorm",
+            "nextLineLengthNorm",
+            "prevIndentNorm",
+            "nextIndentNorm",
+            "fileAiProbability"
     };
 
     private static final Pattern TOKEN_PATTERN = Pattern.compile(
@@ -77,6 +83,18 @@ public final class LineFeatureExtractor {
 
     /** Trich xuat feature cho mot dong; {@code relativeIndex} nam trong [0,1]. */
     public static double[] extract(String line, double relativeIndex, int nestingDepth) {
+        return extract(line, relativeIndex, nestingDepth, null, null, 0.0);
+    }
+
+    /** Trich xuat feature cho mot dong kem context dong truoc/sau. */
+    public static double[] extract(String line, double relativeIndex, int nestingDepth,
+                                  String prevLine, String nextLine) {
+        return extract(line, relativeIndex, nestingDepth, prevLine, nextLine, 0.0);
+    }
+
+    /** Trich xuat feature day du, kem xac suat AI cua ca file (file-level prior). */
+    public static double[] extract(String line, double relativeIndex, int nestingDepth,
+                                  String prevLine, String nextLine, double fileAiProbability) {
         double[] f = new double[FEATURE_NAMES.length];
         if (line == null) {
             line = "";
@@ -93,6 +111,8 @@ public final class LineFeatureExtractor {
         if (trimmed.isEmpty()) {
             f[19] = relativeIndex;
             f[20] = Math.min(1.0, nestingDepth / 10.0);
+            applyContextFeatures(f, prevLine, nextLine);
+            f[29] = Math.max(0.0, Math.min(1.0, fileAiProbability));
             return f;
         }
 
@@ -149,11 +169,30 @@ public final class LineFeatureExtractor {
         f[23] = FUNCTION_CALL_PATTERN.matcher(trimmed).find() ? 1.0 : 0.0;
         f[24] = Math.log1p(identifiers.size());
 
+        applyContextFeatures(f, prevLine, nextLine);
+        f[29] = Math.max(0.0, Math.min(1.0, fileAiProbability));
         return f;
+    }
+
+    /** Bo sung feature context (chi them, khong xoa logic cu). */
+    private static void applyContextFeatures(double[] f, String prevLine, String nextLine) {
+        int idx = 25;
+        if (idx + 3 >= f.length) return;
+        String p = prevLine == null ? "" : prevLine.trim();
+        String n = nextLine == null ? "" : nextLine.trim();
+        f[idx] = Math.log1p(p.length());
+        f[idx + 1] = Math.log1p(n.length());
+        f[idx + 2] = prevLine == null ? 0.0 : Math.min(1.0, countIndent(prevLine) / 40.0);
+        f[idx + 3] = nextLine == null ? 0.0 : Math.min(1.0, countIndent(nextLine) / 40.0);
     }
 
     /** Tien xu ly ca file: tra ve feature cua tung dong (bo qua dong trong). */
     public static List<double[]> extractFile(String code) {
+        return extractFile(code, 0.0);
+    }
+
+    /** Tien xu ly ca file kem xac suat AI cua ca file (file-level prior). */
+    public static List<double[]> extractFile(String code, double fileAiProbability) {
         List<double[]> out = new ArrayList<>();
         if (code == null || code.isBlank()) {
             return out;
@@ -162,8 +201,10 @@ public final class LineFeatureExtractor {
         int depth = 0;
         for (int i = 0; i < lines.length; i++) {
             String line = lines[i];
+            String prev = i > 0 ? lines[i - 1] : null;
+            String next = i + 1 < lines.length ? lines[i + 1] : null;
             double relative = lines.length <= 1 ? 0.0 : (double) i / (lines.length - 1);
-            out.add(extract(line, relative, depth));
+            out.add(extract(line, relative, depth, prev, next, fileAiProbability));
             for (int c = 0; c < line.length(); c++) {
                 char ch = line.charAt(c);
                 if (ch == '{') depth++;
@@ -175,6 +216,11 @@ public final class LineFeatureExtractor {
 
     /** Tien xu ly kem so dong goc (1-based) de map ket qua du doan. */
     public static List<LabelledLine> extractFileWithNumbers(String code) {
+        return extractFileWithNumbers(code, 0.0);
+    }
+
+    /** Tien xu ly kem so dong goc va xac suat AI cua ca file. */
+    public static List<LabelledLine> extractFileWithNumbers(String code, double fileAiProbability) {
         List<LabelledLine> out = new ArrayList<>();
         if (code == null || code.isBlank()) {
             return out;
@@ -184,7 +230,9 @@ public final class LineFeatureExtractor {
         for (int i = 0; i < lines.length; i++) {
             double relative = lines.length <= 1 ? 0.0 : (double) i / (lines.length - 1);
             String line = lines[i];
-            double[] features = extract(line, relative, depth);
+            String prev = i > 0 ? lines[i - 1] : null;
+            String next = i + 1 < lines.length ? lines[i + 1] : null;
+            double[] features = extract(line, relative, depth, prev, next, fileAiProbability);
             out.add(new LabelledLine(i + 1, line, features, line.trim().isEmpty()));
             for (int c = 0; c < line.length(); c++) {
                 char ch = line.charAt(c);
