@@ -1,9 +1,11 @@
 package makko.dev.presentation.controller;
 
 import jakarta.validation.constraints.NotBlank;
+import makko.dev.application.dto.response.AiReferenceMatchResponse;
 import makko.dev.application.dto.response.SimilarityCalculationResponse;
 import makko.dev.application.service.similarity.SimilarityResultsQueryService;
 import makko.dev.application.usecase.plagiarism.CalculateSimilarityUseCase;
+import makko.dev.application.usecase.plagiarism.FindAiReferenceMatchUseCase;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;
@@ -26,11 +28,14 @@ public class SimilarityCalculationController {
 
     private final CalculateSimilarityUseCase calculateSimilarityUseCase;
     private final SimilarityResultsQueryService similarityResultsQueryService;
+    private final FindAiReferenceMatchUseCase findAiReferenceMatchUseCase;
 
     public SimilarityCalculationController(CalculateSimilarityUseCase calculateSimilarityUseCase,
-                                           SimilarityResultsQueryService similarityResultsQueryService) {
+                                           SimilarityResultsQueryService similarityResultsQueryService,
+                                           FindAiReferenceMatchUseCase findAiReferenceMatchUseCase) {
         this.calculateSimilarityUseCase = calculateSimilarityUseCase;
         this.similarityResultsQueryService = similarityResultsQueryService;
+        this.findAiReferenceMatchUseCase = findAiReferenceMatchUseCase;
     }
 
     /**
@@ -86,6 +91,26 @@ public class SimilarityCalculationController {
                     java.util.List.of(),
                     java.time.LocalDateTime.now()
             ));
+        }
+    }
+
+    /**
+     * Tim code AI giong nhat voi mot snippet (thu vien {@code AI_*.cpp}).
+     *
+     * <p>Endpoint doc, khong ghi ket qua vao {@code similarity_results}: chi de
+     * UI hien them mot khung code AI cho nguoi dung doi chieu.</p>
+     *
+     * @param codeId snippet can kiem tra
+     * @return cap giong nhat va cac diem thanh phan
+     */
+    @GetMapping("/ai-match/{codeId}")
+    public ResponseEntity<AiReferenceMatchResponse> getAiReferenceMatch(
+            @PathVariable Integer codeId) {
+        try {
+            return ResponseEntity.ok(findAiReferenceMatchUseCase.findBestMatch(codeId));
+        } catch (Exception e) {
+            log.error("Error finding AI reference match for snippet {}", codeId, e);
+            return ResponseEntity.ok(AiReferenceMatchResponse.notFound(codeId, 0.60));
         }
     }
 

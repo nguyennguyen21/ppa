@@ -1,7 +1,7 @@
+
 spring:
   application:
     name: ppa
-
 
   threads:
     virtual:
@@ -10,7 +10,7 @@ spring:
   datasource:
     url: jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
     username: root
-    password: 1234
+    password: "123456"
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
@@ -27,19 +27,30 @@ spring:
       hibernate:
         format_sql: true
         dialect: org.hibernate.dialect.MySQLDialect
+
   ai:
     ollama:
       base-url: http://localhost:11434
       chat:
         options:
           model: qwen2.5:3b
+    # Ollama la dich vu cuc bo, co the khong chay. Mac dinh Spring AI thu lai
+    # 10 lan voi backoff 2s -> 10s -> 50s -> 250s..., khien moi snippet bi treo
+    # hang chuc phut o buoc nhan dien thuat toan. Gio chi thu 2 lan va backoff
+    # ngan de that bai nhanh, khong giu luong hau xu ly.
+    retry:
+      max-attempts: 2
+      backoff:
+        initial-interval: 300ms
+        multiplier: 2
+        max-interval: 2s
 
 server:
+  port: 8081
   tomcat:
     threads:
       max: 50
       min-spare: 5
-  # Nen response JSON > 1KB (vi du GET /api/v1/actors ~143KB -> ~13KB).
   compression:
     enabled: true
     mime-types: application/json,text/plain,text/html,text/css,application/javascript
@@ -50,32 +61,50 @@ ppa:
   jobs:
     # Chu ky worker quet hang doi (ms).
     poll-interval-ms: 1000
-    # So job phan tich chay song song. 1 = an toan cho CPU 8 core.
+    # So job phan tich chay song song.
     max-concurrent: 1
     # So lan thu lai khi job loi.
     max-attempts: 3
+
   cache:
     actors-ttl-seconds: 15
     similarity-ttl-seconds: 15
+
+  # Cau hinh pipeline xu ly snippet.
+  pipeline:
+    # Chu ky quet snippet dang cho (ms). Giam xuong 500ms de snippet dau tien
+    # duoc xu ly gan nhu ngay sau khi upload.
+    scheduler-delay-ms: 500
+    # So snippet toi da moi chu ky. Giu nho de assignment vua upload khong phai
+    # cho mot hang doi cu qua lau.
+    pending-batch-size: 20
+
+  # Thu vien code AI tham chieu de doi chieu tren trang So sanh.
+  ai-reference:
+    # Snippet da xu ly co ten file bat dau bang tien to nay duoc coi la code AI.
+    file-prefix: "AI_"
+    # Nguong diem tong hop de coi la "tuong dong cao" voi code AI.
+    threshold: 0.60
+
   # Cau hinh cho ML (Weka) va cac tac vu nen.
   ml:
-    # Duong dan bundle model file-level (RandomForest + threshold + metadata).
+    # Duong dan bundle model file-level.
     model-path: ml/model_bundle.weka
-    # Duong dan model line-level (Logistic regression).
+    # Duong dan model line-level.
     line-model-path: ml/line_model.weka
-    # Canh bao khi file model cu hon N ngay (0 = dung mac dinh 30).
+    # Canh bao khi file model cu hon N ngay.
     stale-model-days: 30
-    # Backfill: phan loai cac snippet da xu ly nhung chua co ket qua.
+    # Backfill.
     backfill-enabled: true
     backfill-batch-size: 100
     backfill-initial-delay-ms: 60000
     backfill-interval-ms: 300000
-    # Log phan bo du doan de phat hien model bi lech.
+    # Log phan bo du doan.
     distribution-log-initial-delay-ms: 120000
     distribution-log-interval-ms: 21600000
-    # LLM judge chi goi khi model khong chac chan; mac dinh tat de tiet kiem.
+    # LLM judge.
     judge-enabled: false
-    # Retrain dinh ky. Cron: 02:00 moi Chu nhat.
+    # Retrain dinh ky.
     retrain-enabled: true
     retrain-cron: "0 0 2 * * SUN"
     retrain-min-labeled: 200

@@ -74,4 +74,14 @@ public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
                 jpa.findByAssignmentIdAndStatus(assignmentId, snippetStatus)
         );
     }
+
+    @Override
+    public List<CodeSnippet> findByFileNameStartingWithAndStatus(
+            String fileNamePrefix,
+            SnippetStatus snippetStatus
+    ) {
+        return mapper.toDomainList(
+                jpa.findByFileNameStartingWithAndStatus(fileNamePrefix, snippetStatus)
+        );
+    }
 }

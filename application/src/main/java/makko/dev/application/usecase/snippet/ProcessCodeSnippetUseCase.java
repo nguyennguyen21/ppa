@@ -1,7 +1,9 @@
 package makko.dev.application.usecase.snippet;
 
+import makko.dev.application.dto.response.SnippetProgressResponse;
 import makko.dev.application.service.ai.AlgorithmDetectionService;
 import makko.dev.application.service.ai.AlgorithmDetectionService.AlgorithmDetectionResult;
+import jakarta.annotation.PreDestroy;
 import makko.dev.application.service.ast.AstProcessingService;
 import makko.dev.application.service.ml.AiOriginClassificationService;
 import makko.dev.application.service.detection.PlagiarismDetectionService;
@@ -9,6 +11,8 @@ import makko.dev.application.service.detection.base.BaseFileDetectionService;
 import makko.dev.application.service.lexer.CodeLexerService;
 import makko.dev.application.service.similarity.SimilarityCalculationService;
 import makko.dev.application.service.similarity.WinnowingService;
+import makko.dev.application.service.snippet.SnippetProgressPublisher;
+import makko.dev.application.service.snippet.SnippetProgressService;
 import makko.dev.application.usecase.plagiarism.DetectTokenClonesUseCase;
 import makko.dev.domain.entity.CodeAdvancedMetrics;
 import makko.dev.domain.entity.CodeFeatureMetrics;
@@ -31,12 +35,15 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.support.TransactionSynchronization;
+import org.springframework.transaction.support.TransactionSynchronizationManager;
 import org.springframework.transaction.support.TransactionTemplate;
 
 import java.math.BigDecimal;
 import java.math.RoundingMode;
 import java.time.LocalDateTime;
 import java.util.ArrayList;
+import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
 import java.util.LinkedHashMap;
@@ -47,6 +54,9 @@ import java.util.Map;
 import java.util.Objects;
 import java.util.Set;
 import java.util.concurrent.CompletableFuture;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.ExecutorService;
+import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
 import java.util.regex.Matcher;
@@ -92,7 +102,6 @@ public class ProcessCodeSnippetUseCase {
 
     private static final int KGRAM_SIZE = 30;
     private static final int PARAMETERS_PER_FUNCTION = 2;
-    private static final long SCHEDULER_DELAY_MS = 5_000L;
 
     private static final String KGRAM_INDEX_TABLE = "KgramIndex";
     private static final String NGRAM_DATA_TABLE = "NgramData";
@@ -245,6 +254,38 @@ public class ProcessCodeSnippetUseCase {
     private final SimilarityCalculationService similarityCalculationService;
     private final PlagiarismDetectionService plagiarismDetectionService;
     private final AiOriginClassificationService aiOriginClassificationService;
+    private final SnippetProgressService snippetProgressService;
+    private final SnippetProgressPublisher snippetProgressPublisher;
+
+    /**
+     * Executor don luong cho cac buoc hau xu ly nang (nhan dien thuat toan bang
+     * LLM, phan loai human/AI, TF-IDF). Tach khoi luong xu ly chinh de ket qua
+     * tuong dong cua tung snippet duoc day ve client trong ~1 giay thay vi phai
+     * cho LLM 10-40 giay.
+     */
+    private final ExecutorService postProcessor = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "ppa-snippet-post-processor");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /**
+     * Executor rieng cho token-clone detection. Buoc nay la O(n^2) tren toan bo
+     * assignment va rat nang, nen phai chay nen de khong chan scheduler xu ly
+     * assignment tiep theo (truoc day no lam scheduler "dung" hang phut).
+     */
+    private final ExecutorService cloneDetector = Executors.newSingleThreadExecutor(runnable -> {
+        Thread thread = new Thread(runnable, "ppa-clone-detector");
+        thread.setDaemon(true);
+        return thread;
+    });
+
+    /** Cac assignment da co token-clone detection trong hang doi/chay de khong chay trung. */
+    private final Set<String> cloneQueued = ConcurrentHashMap.newKeySet();
+
+    /** So snippet toi da xu ly moi chu ky scheduler de assignment moi khong phai doi lau. */
+    @org.springframework.beans.factory.annotation.Value("${ppa.pipeline.pending-batch-size:20}")
+    private int pendingBatchSize = 20;
 
     public ProcessCodeSnippetUseCase(CodeSnippetRepository snippetRepo,
                                      CodeFeatureMetricsRepository metricsRepo,
@@ -263,7 +304,9 @@ public class ProcessCodeSnippetUseCase {
                                      CodeSnippetTokenRepository tokenRepository,
                                      SimilarityCalculationService similarityCalculationService,
                                      PlagiarismDetectionService plagiarismDetectionService,
-                                     AiOriginClassificationService aiOriginClassificationService) {
+                                     AiOriginClassificationService aiOriginClassificationService,
+                                     SnippetProgressService snippetProgressService,
+                                     SnippetProgressPublisher snippetProgressPublisher) {
         this.snippetRepo = snippetRepo;
         this.metricsRepo = metricsRepo;
         this.advancedMetricsRepo = advancedMetricsRepo;
@@ -282,6 +325,15 @@ public class ProcessCodeSnippetUseCase {
         this.similarityCalculationService = similarityCalculationService;
         this.plagiarismDetectionService = plagiarismDetectionService;
         this.aiOriginClassificationService = aiOriginClassificationService;
+        this.snippetProgressService = snippetProgressService;
+        this.snippetProgressPublisher = snippetProgressPublisher;
+    }
+
+    /** Dung executor hau xu ly khi ung dung tat de khong giu JVM song. */
+    @PreDestroy
+    public void shutdownPostProcessor() {
+        postProcessor.shutdownNow();
+        cloneDetector.shutdownNow();
     }
 
     // =====================================================================
@@ -294,34 +346,163 @@ public class ProcessCodeSnippetUseCase {
      * <p>KhÃ´ng Ä‘áº·t {@code @Transactional} á»Ÿ Ä‘Ã¢y Ä‘á»ƒ trÃ¡nh rollback toÃ n bá»™ lÃ´ khi má»™t snippet lá»—i.
      * Má»—i snippet Ä‘Æ°á»£c bá»c trong {@link TransactionTemplate#execute} riÃªng.</p>
      */
-    @Scheduled(fixedDelay = SCHEDULER_DELAY_MS)
+    @Scheduled(fixedDelayString = "${ppa.pipeline.scheduler-delay-ms:500}")
     public void processPendingSnippets() {
         // Bá»• sung advanced metrics cho cÃ¡c snippet Ä‘Ã£ xá»­ lÃ½ trÆ°á»›c Ä‘Ã¢y nhÆ°ng chÆ°a cÃ³ dá»¯ liá»‡u.
         startAdvancedMetricsBackfillOnce();
 
-        List<CodeSnippet> pendingSnippets = findByStatusInTransaction(SnippetStatus.pending);
+        List<CodeSnippet> pendingSnippets = nextPendingBatch();
         if (pendingSnippets.isEmpty()) {
             return;
         }
 
-        log.info("Processing {} pending snippets...", pendingSnippets.size());
+        log.info("Processing {} pending snippets (batch cap {})...",
+                pendingSnippets.size(), pendingBatchSize);
 
         Set<String> processedAssignmentIds = new LinkedHashSet<>();
+        Set<String> progressAssignmentIds = new LinkedHashSet<>();
 
         for (CodeSnippet snippet : pendingSnippets) {
+            String assignmentId = snippet.getAssignmentId();
             try {
                 Boolean success = transactionTemplate.execute(status -> processSingleSnippet(snippet));
-                if (Boolean.TRUE.equals(success) && snippet.getAssignmentId() != null) {
-                    processedAssignmentIds.add(snippet.getAssignmentId());
+                if (Boolean.TRUE.equals(success) && assignmentId != null) {
+                    processedAssignmentIds.add(assignmentId);
                 }
             } catch (Exception e) {
                 log.error("âŒ Transaction failed for snippet ID: {}. Error: {}",
                         snippet.getCodeId(), e.getMessage(), e);
                 markSnippetAsFailed(snippet, e);
+            } finally {
+                // Moi snippet xu ly xong (thanh cong hay loi) deu day tien trinh moi
+                // nhat cho client -> ket qua hien ra ngay, khong phai tai lai trang.
+                if (assignmentId != null) {
+                    progressAssignmentIds.add(assignmentId);
+                    publishProgress(assignmentId, false);
+                }
             }
         }
 
-        runTokenCloneDetection(processedAssignmentIds);
+        // Chi chay cac buoc "toan assignment" (token clone, TF-IDF) khi assignment
+        // da het snippet pending. Neu chay som, moi chu ky scheduler lai kich hoat
+        // lai mot lan O(n^2) tren cung assignment -> rat ton CPU va lam cham cac
+        // assignment khac.
+        Set<String> completedAssignmentIds = new LinkedHashSet<>();
+        for (String assignmentId : processedAssignmentIds) {
+            if (!hasPendingSnippets(assignmentId)) {
+                completedAssignmentIds.add(assignmentId);
+            }
+        }
+
+        runTokenCloneDetection(completedAssignmentIds);
+
+        // Anh chup cuoi cung: chi bao done khi khong con snippet nao dang cho VA
+        // cac buoc hau xu ly (nhan dien thuat toan, phan loai AI) da xong.
+        for (String assignmentId : progressAssignmentIds) {
+            requestDone(assignmentId);
+        }
+
+        // TF-IDF vector khong nam tren duong hien thi ket qua: tinh lai mot lan
+        // cho ca assignment o luong nen de khong chan ket qua tuong dong.
+        for (String assignmentId : completedAssignmentIds) {
+            refreshTfidfVectorsAsync(assignmentId);
+        }
+    }
+
+    /**
+     * Kiem tra assignment con snippet nao o trang thai {@code pending} khong.
+     * Dung de quyet dinh co chay cac buoc toan assignment (token clone, TF-IDF)
+     * hay chua.
+     */
+    private boolean hasPendingSnippets(String assignmentId) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return false;
+        }
+        List<CodeSnippet> pending = transactionTemplate.execute(
+                tx -> snippetRepo.findByAssignmentIdAndStatus(assignmentId, SnippetStatus.pending));
+        return pending != null && !pending.isEmpty();
+    }
+
+    /**
+     * Bao rang phan xu ly chinh (tinh tuong dong) cua assignment da xong.
+     *
+     * <p>Truoc day su kien {@code done} phai doi ca cac buoc hau xu ly (nhan
+     * dien thuat toan bang LLM, phan loai AI). Moi buoc LLM mat 10-40 giay, va
+     * khi Ollama khong chay thi con bi retry nhieu lan, nen {@code done} co the
+     * tre bi hang chuc phut. Ket qua tuong dong da duoc day truoc do, con ten
+     * thuat toan thi client se nhan qua polling dinh ky — nen khong can cho.</p>
+     */
+    private void requestDone(String assignmentId) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return;
+        }
+        // snapshot() chi tra done = true khi khong con snippet pending.
+        publishProgress(assignmentId, true);
+    }
+
+    private void submitPostTask(Runnable task) {
+        postProcessor.execute(task);
+    }
+
+    /**
+     * Lay lo snippet pending tiep theo de xu ly.
+     *
+     * <p>Uu tien assignment moi nhat (upload vua xong) de nguoi dung thay ket qua
+     * ngay, nhung van giu thu tu tang dan trong tung assignment (thu tu nay anh
+     * huong den tap candidate so sanh). Moi chu ky chi lay toi da
+     * {@code pendingBatchSize} snippet, nho vay mot hang doi cu lon khong chan
+     * assignment vua upload qua lau.</p>
+     */
+    private List<CodeSnippet> nextPendingBatch() {
+        List<CodeSnippet> all = findByStatusInTransaction(SnippetStatus.pending);
+        if (all.isEmpty()) {
+            return all;
+        }
+
+        // Rank assignment theo codeId lon nhat (upload moi => id lon hon).
+        Map<String, Integer> assignmentRank = new HashMap<>();
+        for (CodeSnippet snippet : all) {
+            String assignmentId = snippet.getAssignmentId();
+            if (assignmentId == null || snippet.getCodeId() == null) {
+                continue;
+            }
+            assignmentRank.merge(assignmentId, snippet.getCodeId(), Math::max);
+        }
+
+        List<CodeSnippet> ordered = new ArrayList<>(all);
+        ordered.sort(Comparator
+                .comparingInt((CodeSnippet snippet) ->
+                        assignmentRank.getOrDefault(snippet.getAssignmentId(), 0)).reversed()
+                .thenComparingInt(snippet ->
+                        snippet.getCodeId() == null ? 0 : snippet.getCodeId()));
+
+        int limit = Math.max(1, pendingBatchSize);
+        if (ordered.size() > limit) {
+            return new ArrayList<>(ordered.subList(0, limit));
+        }
+        return ordered;
+    }
+
+    /**
+     * Day anh chup tien trinh cua assignment cho cac client dang nghe SSE.
+     *
+     * <p>Loi phat su kien (client ngat ket noi, ...) chi ghi log — khong duoc
+     * lam hong qua trinh xu ly snippet.</p>
+     */
+    private void publishProgress(String assignmentId, boolean allowDone) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return;
+        }
+        // Khong ai nghe thi khong doc DB — tranh anh huong hieu nang xu ly.
+        if (!snippetProgressPublisher.hasSubscribers(assignmentId)) {
+            return;
+        }
+        try {
+            SnippetProgressResponse snapshot = snippetProgressService.snapshot(assignmentId, allowDone);
+            snippetProgressPublisher.publish(snapshot);
+        } catch (Exception e) {
+            log.warn("Cannot publish progress for assignment {}: {}", assignmentId, e.getMessage());
+        }
     }
 
     /**
@@ -344,21 +525,38 @@ public class ProcessCodeSnippetUseCase {
     }
 
     /**
-     * Cháº¡y phÃ¡t hiá»‡n token clone cho cÃ¡c assignment vá»«a cÃ³ snippet Ä‘Æ°á»£c xá»­ lÃ½ thÃ nh cÃ´ng.
+     * Chay phat hien token clone cho cac assignment vua co snippet duoc xu ly
+     * thanh cong.
+     *
+     * <p>Day la buoc O(n^2) rat nang (50 snippet ~ 1225 cap, 100 snippet ~ 4950
+     * cap). Truoc day no chay dong bo ngay tren scheduler nen sau khi xu ly
+     * similarity xong, scheduler bi "dung" hang phut va assignment moi upload
+     * phai cho rat lau. Gio no chay tren mot luong nen rieng.</p>
      */
     private void runTokenCloneDetection(Set<String> assignmentIds) {
         if (assignmentIds.isEmpty()) {
             return;
         }
 
-        log.info("ðŸš€ Starting Token Clone Detection for {} affected assignments...", assignmentIds.size());
+        log.info("Queueing Token Clone Detection for {} affected assignments...", assignmentIds.size());
         for (String assignmentId : assignmentIds) {
-            try {
-                detectTokenClonesUseCase.executeForAssignment(assignmentId);
-            } catch (Exception e) {
-                log.error("âŒ Error running Token Clone Detection for assignment {}: {}",
-                        assignmentId, e.getMessage(), e);
+            if (assignmentId == null || assignmentId.isBlank()) {
+                continue;
             }
+            // Tranh xep hang trung neu assignment xuat hien o nhieu chu ky lien tiep.
+            if (!cloneQueued.add(assignmentId)) {
+                continue;
+            }
+            cloneDetector.execute(() -> {
+                try {
+                    detectTokenClonesUseCase.executeForAssignment(assignmentId);
+                } catch (Exception e) {
+                    log.error("Error running Token Clone Detection for assignment {}: {}",
+                            assignmentId, e.getMessage(), e);
+                } finally {
+                    cloneQueued.remove(assignmentId);
+                }
+            });
         }
     }
 
@@ -521,7 +719,10 @@ public class ProcessCodeSnippetUseCase {
     private boolean processSingleSnippet(CodeSnippet snippet) {
         log.info("Processing snippet ID: {} | File: {}", snippet.getCodeId(), snippet.getFileName());
 
-        ensureAlgorithmName(snippet);
+        // Nhan dien thuat toan bang LLM rat cham (10-40s). Chi ghi nhan nhu cau
+        // va de luong nen xu ly sau khi transaction commit, de ket qua tuong
+        // dong cua snippet hien ra trong ~1 giay.
+        boolean needsAlgorithmDetection = needsAlgorithmDetection(snippet);
 
         long startTime = System.currentTimeMillis();
 
@@ -559,46 +760,158 @@ public class ProcessCodeSnippetUseCase {
 
         runPostProcessingAnalysis(snippet, metrics);
 
-        // Phan loai human/AI sau khi transaction hien tai commit. Dang ky callback
-        // thay vi ghi truc tiep de loi phan loai khong the rollback viec xu ly
-        // snippet, va de tranh deadlock FK khi outer transaction dang giu lock.
-        classifyAfterCommit(snippet, metrics);
+        // Phan loai human/AI + nhan dien thuat toan chay sau khi transaction
+        // hien tai commit, tren luong nen. Loi o cac buoc nay khong the rollback
+        // viec xu ly snippet, va khong chan ket qua tuong dong.
+        schedulePostProcessing(snippet, needsAlgorithmDetection);
 
         log.info("Done snippet ID: {} | Algo: {}", snippet.getCodeId(), snippet.getAlgorithmName());
         return true;
     }
 
     /**
-     * Chay phan loai human/AI sau khi transaction xu ly snippet commit xong.
-     * Moi loi chi duoc log, khong anh huong trang thai snippet.
+     * True neu snippet chua co ten thuat toan dung (dang cho / Unknown / dinh
+     * dinh dang cu {@code ALGORITHM=..._TYPE=...}).
      */
-    private void classifyAfterCommit(CodeSnippet snippet, CodeFeatureMetrics metrics) {
+    private boolean needsAlgorithmDetection(CodeSnippet snippet) {
+        String algorithmName = snippet.getAlgorithmName();
+        boolean legacyMangled = algorithmName != null
+                && algorithmName.toUpperCase(Locale.ROOT).contains("ALGORITHM");
+        return !(algorithmName != null
+                && !PENDING_ALGORITHM.equals(algorithmName)
+                && !UNKNOWN_ALGORITHM.equals(algorithmName)
+                && !legacyMangled);
+    }
+
+    /**
+     * Dang ky cac buoc hau xu ly chay SAU khi transaction xu ly snippet commit.
+     *
+     * <p>Chi giu lai du lieu bat bien (id, noi dung, ngon ngu) thay vi truyen
+     * entity sang thread khac, vi entity da bi detach sau khi transaction dong.</p>
+     */
+    private void schedulePostProcessing(CodeSnippet snippet, boolean needsAlgorithmDetection) {
+        Integer codeId = snippet.getCodeId();
+        if (codeId == null) {
+            return;
+        }
+        String assignmentId = snippet.getAssignmentId();
+        String content = snippet.getNormalizedContent();
+        String language = snippet.getLanguage();
+        String fileName = snippet.getFileName();
+
+        Runnable task = () -> {
+            try {
+                if (needsAlgorithmDetection) {
+                    detectAlgorithmForSnippet(codeId, content, language, fileName);
+                }
+                classifySnippet(codeId);
+                // Day anh chup moi de ten thuat toan vua nhan dien duoc hien ra
+                // ngay tren client dang mo SSE.
+                publishProgress(assignmentId, false);
+            } catch (Exception e) {
+                log.warn("Hau xu ly snippet {} that bai (bo qua): {}", codeId, e.getMessage());
+            }
+        };
+
         try {
-            if (org.springframework.transaction.support.TransactionSynchronizationManager
-                    .isSynchronizationActive()) {
-                org.springframework.transaction.support.TransactionSynchronizationManager
-                        .registerSynchronization(new org.springframework.transaction.support.TransactionSynchronization() {
+            if (TransactionSynchronizationManager.isSynchronizationActive()) {
+                TransactionSynchronizationManager.registerSynchronization(
+                        new TransactionSynchronization() {
                             @Override
                             public void afterCommit() {
-                                safeClassify(snippet, metrics);
+                                submitPostTask(task);
                             }
                         });
             } else {
-                safeClassify(snippet, metrics);
+                submitPostTask(task);
             }
         } catch (Exception e) {
-            log.warn("Khong the dang ky phan loai AI cho snippet {}: {}",
-                    snippet.getCodeId(), e.getMessage());
+            log.warn("Khong the dang ky hau xu ly cho snippet {}: {}", codeId, e.getMessage());
         }
     }
 
-    private void safeClassify(CodeSnippet snippet, CodeFeatureMetrics metrics) {
+    /**
+     * Nhan dien thuat toan bang LLM tren luong nen, sau do cap nhat snippet
+     * trong mot transaction moi.
+     */
+    private void detectAlgorithmForSnippet(Integer codeId,
+                                           String content,
+                                           String language,
+                                           String fileName) {
+        AlgorithmDetectionResult detected = algorithmDetectionService.detectAlgorithm(content, language);
+        transactionTemplate.execute(status -> {
+            CodeSnippet fresh = snippetRepo.findById(codeId).orElse(null);
+            if (fresh == null) {
+                return null;
+            }
+            fresh.setAlgorithmName(detected.algorithmName());
+            fresh.setAlgorithmType(detected.algorithmType());
+            fresh.setProblemName(detected.problemName());
+            if (fresh.getStatus() == SnippetStatus.processed) {
+                fresh.setProcessingNotes("Processed. Algo: " + detected.algorithmName());
+            }
+            snippetRepo.save(fresh);
+            return null;
+        });
+        log.info("AI detected algorithm for {}: {} / {} / {} (valid={})",
+                fileName, detected.algorithmName(), detected.algorithmType(),
+                detected.problemName(), detected.valid());
+    }
+
+    /**
+     * Phan loai human/AI tren luong nen. Loi chi duoc log, khong anh huong
+     * trang thai snippet.
+     */
+    private void classifySnippet(Integer codeId) {
         try {
-            aiOriginClassificationService.classifyAndSave(snippet, metrics);
+            transactionTemplate.execute(status -> {
+                CodeSnippet fresh = snippetRepo.findById(codeId).orElse(null);
+                if (fresh == null) {
+                    return null;
+                }
+                CodeFeatureMetrics metrics = metricsRepo.findByCodeSnippetId(codeId).orElse(null);
+                if (metrics != null) {
+                    aiOriginClassificationService.classifyAndSave(fresh, metrics);
+                }
+                return null;
+            });
         } catch (Exception e) {
-            log.warn("Phan loai AI cho snippet {} that bai (bo qua): {}",
-                    snippet.getCodeId(), e.getMessage());
+            log.warn("Phan loai AI cho snippet {} that bai (bo qua): {}", codeId, e.getMessage());
         }
+    }
+
+    /**
+     * Tinh lai TF-IDF vector cho ca assignment o luong nen (chi de day du du
+     * lieu, khong dung cho hien thi ket qua tuong dong).
+     */
+    private void refreshTfidfVectorsAsync(String assignmentId) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return;
+        }
+        postProcessor.execute(() -> {
+            try {
+                List<CodeSnippet> snippets = transactionTemplate.execute(
+                        tx -> snippetRepo.findByAssignmentId(assignmentId));
+                if (snippets == null || snippets.isEmpty()) {
+                    return;
+                }
+                CodeSnippet target = null;
+                for (CodeSnippet snippet : snippets) {
+                    if (snippet.getNormalizedContent() != null
+                            && !snippet.getNormalizedContent().isBlank()) {
+                        target = snippet;
+                    }
+                }
+                if (target == null) {
+                    return;
+                }
+                plagiarismDetectionService.detectPlagiarism(
+                        target.getNormalizedContent(), snippets);
+            } catch (Exception e) {
+                log.warn("TF-IDF refresh cho assignment {} that bai (bo qua): {}",
+                        assignmentId, e.getMessage());
+            }
+        });
     }
 
     /**
@@ -674,35 +987,11 @@ public class ProcessCodeSnippetUseCase {
     }
 
     /**
-     * Nháº­n diá»‡n thuáº­t toÃ¡n báº±ng AI náº¿u snippet chÆ°a cÃ³ hoáº·c Ä‘ang á»Ÿ tráº¡ng thÃ¡i chá»/khÃ´ng xÃ¡c Ä‘á»‹nh.
-     */
-    private void ensureAlgorithmName(CodeSnippet snippet) {
-        String algorithmName = snippet.getAlgorithmName();
-        boolean legacyMangled = algorithmName != null
-                && algorithmName.toUpperCase(Locale.ROOT).contains("ALGORITHM");
-        if (algorithmName != null
-                && !PENDING_ALGORITHM.equals(algorithmName)
-                && !UNKNOWN_ALGORITHM.equals(algorithmName)
-                && !legacyMangled) {
-            return;
-        }
-
-        AlgorithmDetectionResult detected = algorithmDetectionService.detectAlgorithm(
-                snippet.getNormalizedContent(),
-                snippet.getLanguage()
-        );
-        // Luu 3 truong rieng thay vi chuoi gop ALGORITHM=..._TYPE=..._PROBLEM=...
-        snippet.setAlgorithmName(detected.algorithmName());
-        snippet.setAlgorithmType(detected.algorithmType());
-        snippet.setProblemName(detected.problemName());
-        log.info("AI detected algorithm for {}: {} / {} / {} (valid={})",
-                snippet.getFileName(), detected.algorithmName(), detected.algorithmType(),
-                detected.problemName(), detected.valid());
-    }
-
-    /**
-     * Cháº¡y cÃ¡c bÆ°á»›c phÃ¢n tÃ­ch sau khi snippet Ä‘Ã£ Ä‘Æ°á»£c lÆ°u vá»›i tráº¡ng thÃ¡i {@code processed}:
-     * phÃ¡t hiá»‡n Ä‘áº¡o vÄƒn chi tiáº¿t vÃ  so sÃ¡nh vá»›i cÃ¡c snippet khÃ¡c trong cÃ¹ng assignment.
+     * Chạy các bước phân tích sau khi snippet đã được lưu với trạng thái {@code processed}:
+     * so sánh với các snippet khác trong cùng assignment.
+     *
+     * <p>TF-IDF vector (không dùng cho hiển thị) đã được chuyển sang luồng nền
+     * {@link #refreshTfidfVectorsAsync(String)} để không chặn kết quả.</p>
      */
     private void runPostProcessingAnalysis(CodeSnippet snippet, CodeFeatureMetrics metrics) {
         String assignmentId = snippet.getAssignmentId();
@@ -711,11 +1000,8 @@ public class ProcessCodeSnippetUseCase {
             return;
         }
 
-        // Chá»‰ táº£i snippet thuá»™c assignment hiá»‡n táº¡i thay vÃ¬ toÃ n bá»™ báº£ng.
+        // Chỉ tải snippet thuộc assignment hiện tại thay vì toàn bộ bảng.
         List<CodeSnippet> assignmentSnippets = snippetRepo.findByAssignmentId(assignmentId);
-
-        // detectPlagiarism cÃ³ side effect: tÃ­nh vÃ  lÆ°u TF-IDF vector cho cÃ¡c snippet tham chiáº¿u.
-        plagiarismDetectionService.detectPlagiarism(snippet.getNormalizedContent(), assignmentSnippets);
 
         compareWithOtherSnippetsInAssignment(snippet, metrics, assignmentSnippets);
     }
