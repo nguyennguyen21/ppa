@@ -17,7 +17,20 @@ public class KgramIndexMapper {
         if (jpa == null) return null;
         makko.dev.domain.entity.KgramIndex d = new makko.dev.domain.entity.KgramIndex();
         d.setKgramId(jpa.getKgramId());
-        if (jpa.getCodeSnippet() != null) d.setCodeSnippet(codeSnippetMapper.toDomain(jpa.getCodeSnippet()));
+        if (jpa.getCodeSnippet() != null) {
+            try {
+                d.setCodeSnippet(codeSnippetMapper.toDomain(jpa.getCodeSnippet()));
+            } catch (org.hibernate.LazyInitializationException ignored) {
+                // detached: chi giu id neu co the
+                makko.dev.domain.entity.CodeSnippet stub = new makko.dev.domain.entity.CodeSnippet();
+                try {
+                    stub.setCodeId(jpa.getCodeSnippet().getCodeId());
+                } catch (org.hibernate.LazyInitializationException ignored2) {
+                    // bo qua
+                }
+                d.setCodeSnippet(stub);
+            }
+        }
         d.setKgramHash(jpa.getKgramHash());
         // kgram_value / kgram_size live in the normalized `kgram` dictionary (3NF)
         if (jpa.getKgram() != null) {

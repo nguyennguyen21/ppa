@@ -40,10 +40,10 @@ public class  CodeSnippetRepositoryImpl implements CodeSnippetRepository {
     @Override public CodeSnippet save(CodeSnippet d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
     @Override public CodeSnippet update(CodeSnippet d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
     @Override public void deleteById(Integer id) { jpa.deleteById(id); }
-    @Override public List<CodeSnippet> findByStatus(SnippetStatus s) { return mapper.toDomainList(jpa.findByStatus(s)); }
+    @Override public List<CodeSnippet> findByStatus(SnippetStatus s) { return mapper.toDomainList(jpa.findWithActorByStatus(s)); }
     @Override public List<CodeSnippet> findByStatus(SnippetStatus s, int limit, int offset) {
         int page = limit > 0 ? offset / limit : 0;
-        return mapper.toDomainList(jpa.findByStatus(s, PageRequest.of(page, Math.max(limit, 1))).getContent());
+        return mapper.toDomainList(jpa.findWithActorByStatus(s, PageRequest.of(page, Math.max(limit, 1))).getContent());
     }
     @Override public List<CodeSnippet> findByLanguage(String l) { return mapper.toDomainList(jpa.findByLanguage(l)); }
     @Override public List<CodeSnippet> findByLanguageAndStatus(String l, SnippetStatus s) { return mapper.toDomainList(jpa.findByLanguageAndStatus(l, s)); }

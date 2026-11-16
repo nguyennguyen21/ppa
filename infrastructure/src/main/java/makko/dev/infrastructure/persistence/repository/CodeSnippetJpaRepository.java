@@ -4,6 +4,7 @@ import makko.dev.domain.enums.SnippetStatus;
 import makko.dev.infrastructure.persistence.model.CodeSnippet;
 import org.springframework.data.domain.Page;
 import org.springframework.data.domain.Pageable;
+import org.springframework.data.jpa.repository.EntityGraph;
 import org.springframework.data.jpa.repository.JpaRepository;
 import org.springframework.data.jpa.repository.Query;
 import org.springframework.data.repository.query.Param;
@@ -17,6 +18,13 @@ import java.util.Optional;
 public interface CodeSnippetJpaRepository extends JpaRepository<makko.dev.infrastructure.persistence.model.CodeSnippet, Integer> {
     List<makko.dev.infrastructure.persistence.model.CodeSnippet> findByStatus(SnippetStatus status);
     Page<CodeSnippet> findByStatus(SnippetStatus status, Pageable pageable);
+
+    /** Eager fetch actor de tranh lazy load va deadlock trong backfill. */
+    @EntityGraph(attributePaths = "actor")
+    List<makko.dev.infrastructure.persistence.model.CodeSnippet> findWithActorByStatus(SnippetStatus status);
+
+    @EntityGraph(attributePaths = "actor")
+    Page<CodeSnippet> findWithActorByStatus(SnippetStatus status, Pageable pageable);
     List<makko.dev.infrastructure.persistence.model.CodeSnippet> findByLanguage(String language);
     List<makko.dev.infrastructure.persistence.model.CodeSnippet> findByLanguageAndStatus(String language, SnippetStatus status);
     List<makko.dev.infrastructure.persistence.model.CodeSnippet> findByAssignmentId(String assignmentId);
