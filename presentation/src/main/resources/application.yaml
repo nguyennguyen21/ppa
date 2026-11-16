@@ -130,6 +130,8 @@ logging:
   level:
     root: INFO
     makko.dev: INFO
+    makko.dev.application.service: INFO
+    makko.dev.application.usecase: INFO
   pattern:
     file: "%d{yyyy-MM-dd HH:mm:ss.SSS} %-5level [%thread] %logger{36} - %msg%n"
   logback:
@@ -138,10 +140,3 @@ logging:
       max-file-size: 10MB
       max-history: 7
       total-size-cap: 1GB
-
-# Logging: giam I/O trong hot-loop (khong doi logic). Doi sang WARN o production neu can.
-logging:
-  level:
-    root: INFO
-    makko.dev.application.service: INFO
-    makko.dev.application.usecase: INFO
