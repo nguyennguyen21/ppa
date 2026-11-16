@@ -20,6 +20,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -57,6 +58,12 @@ public class SnippetProgressService {
     private final CodeSnippetRepository snippetRepository;
     private final SimilarityResultRepository similarityResultRepository;
 
+    /** Cache in-memory TTL ngan de giam tai DB khi poll SSE (khong doi logic). */
+    private static final long SNAPSHOT_CACHE_TTL_MS = 300L;
+    private final ConcurrentHashMap<String, CachedSnapshot> snapshotCache = new ConcurrentHashMap<>();
+
+    private record CachedSnapshot(SnippetProgressResponse value, long expiresAt) {}
+
     public SnippetProgressService(CodeSnippetRepository snippetRepository,
                                   SimilarityResultRepository similarityResultRepository) {
         this.snippetRepository = snippetRepository;
@@ -73,13 +80,23 @@ public class SnippetProgressService {
      */
     @Transactional(readOnly = true)
     public SnippetProgressResponse snapshot(String assignmentId, boolean allowDone) {
+        String cacheKey = (assignmentId == null ? "" : assignmentId) + "|" + allowDone;
+        CachedSnapshot cached = snapshotCache.get(cacheKey);
+        if (cached != null && cached.expiresAt() > System.currentTimeMillis()) {
+            return cached.value();
+        }
+
         if (assignmentId == null || assignmentId.isBlank()) {
-            return empty(null, allowDone);
+            SnippetProgressResponse empty = empty(null, allowDone);
+            snapshotCache.put(cacheKey, new CachedSnapshot(empty, System.currentTimeMillis() + SNAPSHOT_CACHE_TTL_MS));
+            return empty;
         }
 
         List<CodeSnippet> snippets = snippetRepository.findByAssignmentId(assignmentId);
         if (snippets.isEmpty()) {
-            return empty(assignmentId, allowDone);
+            SnippetProgressResponse empty = empty(assignmentId, allowDone);
+            snapshotCache.put(cacheKey, new CachedSnapshot(empty, System.currentTimeMillis() + SNAPSHOT_CACHE_TTL_MS));
+            return empty;
         }
 
         Map<Integer, CodeSnippet> snippetById = new LinkedHashMap<>();
@@ -179,7 +196,7 @@ public class SnippetProgressService {
         log.debug("Progress snapshot {}: {}/{} snippets processed ({} failed, {} pending)",
                 assignmentId, processed, snippetById.size(), failed, pending);
 
-        return new SnippetProgressResponse(
+        SnippetProgressResponse result = new SnippetProgressResponse(
                 assignmentId,
                 snippetById.size(),
                 processed,
@@ -190,6 +207,8 @@ public class SnippetProgressService {
                 pairs,
                 LocalDateTime.now()
         );
+        snapshotCache.put(cacheKey, new CachedSnapshot(result, System.currentTimeMillis() + SNAPSHOT_CACHE_TTL_MS));
+        return result;
     }
 
     private static SnippetProgressResponse empty(String assignmentId, boolean allowDone) {

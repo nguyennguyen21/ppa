@@ -33,7 +33,7 @@ spring:
       base-url: http://localhost:11434
       chat:
         options:
-          model: qwen2.5:3b
+          model: qwen2.5-coder:7b
     # Ollama la dich vu cuc bo, co the khong chay. Mac dinh Spring AI thu lai
     # 10 lan voi backoff 2s -> 10s -> 50s -> 250s..., khien moi snippet bi treo
     # hang chuc phut o buoc nhan dien thuat toan. Gio chi thu 2 lan va backoff
@@ -138,3 +138,10 @@ logging:
       max-file-size: 10MB
       max-history: 7
       total-size-cap: 1GB
+
+# Logging: giam I/O trong hot-loop (khong doi logic). Doi sang WARN o production neu can.
+logging:
+  level:
+    root: INFO
+    makko.dev.application.service: INFO
+    makko.dev.application.usecase: INFO
