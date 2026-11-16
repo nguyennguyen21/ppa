@@ -15,6 +15,7 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime; // <-- THÊM IMPORT
 import java.util.ArrayList;
 import java.util.HashMap;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -29,6 +30,9 @@ public class SimilarityCalculationService {
     private final KgramIndexRepository kgramIndexRepository;
     private final SimilarityResultRepository similarityResultRepository;
     private final makko.dev.application.service.lexer.CodeLexerService codeLexer;
+
+    /** Lock per cặp snippet+method để tránh race condition khi chạy parallel. */
+    private final ConcurrentHashMap<String, Object> pairLocks = new ConcurrentHashMap<>();
 
     @org.springframework.beans.factory.annotation.Value("${similarity.weights.winnowing:0.60}")
     private double wWinnowing = 0.60;
@@ -168,17 +172,24 @@ public class SimilarityCalculationService {
         // => lỗi "Duplicate entry" độc hại transaction chứa nó (rollback-only).
         // Giờ: nếu cặp + method đã tồn tại thì UPDATE kết quả (tính lại, không mất logic).
         MethodType effectiveMethod = methodType != null ? methodType : MethodType.COMPOSITE;
-        makko.dev.domain.entity.SimilarityResult existingResult = similarityResultRepository
-                .findBySnippetPairAndMethod(snippet1.getCodeId(), snippet2.getCodeId(), effectiveMethod)
-                .orElse(null);
-        if (existingResult != null && existingResult.getResultId() != null) {
-            entity.setResultId(existingResult.getResultId());
+        String lockKey = Math.min(snippet1.getCodeId(), snippet2.getCodeId()) + "-"
+                + Math.max(snippet1.getCodeId(), snippet2.getCodeId()) + "-" + effectiveMethod;
+        Object lock = pairLocks.computeIfAbsent(lockKey, k -> new Object());
+
+        makko.dev.domain.entity.SimilarityResult savedEntity;
+        synchronized (lock) {
+            makko.dev.domain.entity.SimilarityResult existingResult = similarityResultRepository
+                    .findBySnippetPairAndMethod(snippet1.getCodeId(), snippet2.getCodeId(), effectiveMethod)
+                    .orElse(null);
+            if (existingResult != null && existingResult.getResultId() != null) {
+                entity.setResultId(existingResult.getResultId());
+            }
+            savedEntity = existingResult != null && existingResult.getResultId() != null
+                    ? similarityResultRepository.update(entity)
+                    : similarityResultRepository.save(entity);
+            log.debug("Đã lưu kết quả so sánh ID: {} giữa snippet {} và {} vào DB.",
+                    savedEntity.getResultId(), snippet1.getCodeId(), snippet2.getCodeId());
         }
-        makko.dev.domain.entity.SimilarityResult savedEntity = existingResult != null && existingResult.getResultId() != null
-                ? similarityResultRepository.update(entity)
-                : similarityResultRepository.save(entity);
-        log.debug("Đã lưu kết quả so sánh ID: {} giữa snippet {} và {} vào DB.",
-                savedEntity.getResultId(), snippet1.getCodeId(), snippet2.getCodeId());
 
         return savedEntity;
     }

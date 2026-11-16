@@ -38,6 +38,11 @@ public class MatchedSegmentRepositoryImpl implements MatchedSegmentRepository {
     @Override public List<MatchedSegment> findByConfirmedById(Integer id) { return mapper.toDomainList(jpa.findByConfirmedBy_ActorId(id)); }
     @Override public MatchedSegment save(MatchedSegment d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
     @Override public MatchedSegment update(MatchedSegment d) { return mapper.toDomain(jpa.save(mapper.toEntity(d))); }
+    @Override public List<MatchedSegment> saveAll(List<MatchedSegment> d) {
+        List<makko.dev.infrastructure.persistence.model.MatchedSegment> entities = mapper.toEntityList(d);
+        List<makko.dev.infrastructure.persistence.model.MatchedSegment> saved = jpa.saveAll(entities);
+        return mapper.toDomainList(saved);
+    }
 
     @Override
     public List<MatchedSegment> findAll() {

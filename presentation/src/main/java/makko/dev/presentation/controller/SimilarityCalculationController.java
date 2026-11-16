@@ -126,13 +126,15 @@ public class SimilarityCalculationController {
      */
     @GetMapping("/results/{assignmentId}")
     public ResponseEntity<SimilarityCalculationResponse> getSimilarityResults(
-            @PathVariable @NotBlank(message = "Assignment ID must not be blank") String assignmentId) {
+            @PathVariable @NotBlank(message = "Assignment ID must not be blank") String assignmentId,
+            @RequestParam(defaultValue = "0") int page,
+            @RequestParam(defaultValue = "0") int size) {
 
         log.info("Received request to get similarity results for assignment: {}", assignmentId);
 
         // Cache-first; miss thi tinh toan nhu cu (khong thay doi logic nghiep vu).
         try {
-            SimilarityCalculationResponse response = similarityResultsQueryService.getResults(assignmentId);
+            SimilarityCalculationResponse response = similarityResultsQueryService.getResults(assignmentId, page, size);
             return ResponseEntity.ok().cacheControl(READ_CACHE).body(response);
 
         } catch (Exception e) {

@@ -178,6 +178,7 @@ public class DetectTokenClonesUseCase {
                         java.util.Comparator.nullsLast(Integer::compareTo)))
                 .collect(Collectors.toList());
 
+        List<MatchedSegment> toSave = new ArrayList<>();
         for (int i = 0; i < matches.size(); i++) {
             CloneMatch match = matches.get(i);
             MatchedSegment segment = (i < existingSegments.size())
@@ -237,11 +238,11 @@ public class DetectTokenClonesUseCase {
             }
             segment.setUpdatedAt(LocalDateTime.now());
 
-            if (isNewSegment) {
-                matchedSegmentRepository.save(segment);
-            } else {
-                matchedSegmentRepository.update(segment);
-            }
+            toSave.add(segment);
+        }
+
+        if (!toSave.isEmpty()) {
+            matchedSegmentRepository.saveAll(toSave);
         }
 
         // Nếu lần chạy này phát hiện ít đoạn hơn lần trước, xoá các segment STSC dư thừa.

@@ -2545,13 +2545,13 @@ public class ProcessCodeSnippetUseCase {
             }
         }
 
-        // 4) So sanh (fingerprint cache giam query lap lai)
-        for (CodeSnippet otherSnippet : candidates) {
+        // 4) So sanh (fingerprint cache giam query lap lai) - chay song song, lock per-cap tranh race.
+        candidates.parallelStream().forEach(otherSnippet -> {
             try {
                 CodeFeatureMetrics otherMetrics = metricsMap.get(otherSnippet.getCodeId());
                 if (otherMetrics == null) {
                     log.warn("Metrics not found for snippet {}, skipping comparison.", otherSnippet.getCodeId());
-                    continue;
+                    return;
                 }
 
                 similarityCalculationService.calculateAndSave(
@@ -2564,7 +2564,7 @@ public class ProcessCodeSnippetUseCase {
                 log.error("Error comparing snippet {} with {}: {}",
                         currentSnippet.getCodeId(), otherSnippet.getCodeId(), e.getMessage(), e);
             }
-        }
+        });
     }
 
     /**
