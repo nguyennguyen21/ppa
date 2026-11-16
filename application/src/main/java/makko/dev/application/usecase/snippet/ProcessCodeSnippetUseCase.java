@@ -2545,8 +2545,12 @@ public class ProcessCodeSnippetUseCase {
             }
         }
 
-        // 4) So sanh (fingerprint cache giam query lap lai) - chay song song, lock per-cap tranh race.
-        candidates.parallelStream().forEach(otherSnippet -> {
+        // 4) So sanh (fingerprint cache giam query lap lai).
+        // NOTE: phai chay TUAN TU (khong parallelStream) vi Spring transaction la
+        // thread-bound: cac worker thread cua common pool khong co session Hibernate
+        // -> "Could not initialize proxy ... no session" va khong luu duoc cap
+        // tuong dong. Lock per-cap van duoc giu trong calculateAndSave.
+        candidates.forEach(otherSnippet -> {
             try {
                 CodeFeatureMetrics otherMetrics = metricsMap.get(otherSnippet.getCodeId());
                 if (otherMetrics == null) {
