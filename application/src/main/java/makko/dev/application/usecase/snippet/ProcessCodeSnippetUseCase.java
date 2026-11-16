@@ -649,9 +649,27 @@ public class ProcessCodeSnippetUseCase {
         int updated = 0;
 
         while (true) {
-            List<CodeSnippet> page = findByStatusInTransaction(
-                    status, pageSize, pageIndex * pageSize);
-            if (page.isEmpty()) {
+            List<CodeSnippet> page = null;
+            int attempt = 0;
+            while (attempt < 3) {
+                try {
+                    page = findByStatusInTransaction(status, pageSize, pageIndex * pageSize);
+                    break;
+                } catch (Exception e) {
+                    attempt++;
+                    log.warn("Backfill page fetch failed (attempt {}/3): {}", attempt, e.getMessage());
+                    if (attempt >= 3) {
+                        throw e;
+                    }
+                    try {
+                        Thread.sleep(500L * attempt);
+                    } catch (InterruptedException ie) {
+                        Thread.currentThread().interrupt();
+                        throw new RuntimeException(ie);
+                    }
+                }
+            }
+            if (page == null || page.isEmpty()) {
                 break;
             }
 
@@ -1151,7 +1169,7 @@ public class ProcessCodeSnippetUseCase {
             kgramIndex.setKgramHash(hashHex);
             kgramIndex.setKgramValue(hashHex);
             kgramIndex.setKgramSize(KGRAM_SIZE);
-            kgramIndex.setPositions(toJsonArrayString(positions));
+            kgramIndex.setPositions(positions);
             kgramIndex.setTokenSequence(hashHex);
             kgramIndex.setCreatedAt(now);
             kgramIndices.add(kgramIndex);
@@ -1163,7 +1181,7 @@ public class ProcessCodeSnippetUseCase {
             ngramData.setNgramSize(KGRAM_SIZE);
             ngramData.setFrequency(occurrences.size());
             ngramData.setWordFrequency(BigDecimal.valueOf(occurrences.size()));
-            ngramData.setPositions(toJsonArrayString(positions));
+            ngramData.setPositions(positions);
             ngramData.setNgramHash(hashHex);
             ngramData.setCreatedAt(now);
             ngramDataList.add(ngramData);
