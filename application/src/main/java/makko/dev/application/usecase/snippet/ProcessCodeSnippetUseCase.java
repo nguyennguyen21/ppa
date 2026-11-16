@@ -1151,7 +1151,7 @@ public class ProcessCodeSnippetUseCase {
             kgramIndex.setKgramHash(hashHex);
             kgramIndex.setKgramValue(hashHex);
             kgramIndex.setKgramSize(KGRAM_SIZE);
-            kgramIndex.setPositions(positions);
+            kgramIndex.setPositions(toJsonArrayString(positions));
             kgramIndex.setTokenSequence(hashHex);
             kgramIndex.setCreatedAt(now);
             kgramIndices.add(kgramIndex);
@@ -1163,7 +1163,7 @@ public class ProcessCodeSnippetUseCase {
             ngramData.setNgramSize(KGRAM_SIZE);
             ngramData.setFrequency(occurrences.size());
             ngramData.setWordFrequency(BigDecimal.valueOf(occurrences.size()));
-            ngramData.setPositions(positions);
+            ngramData.setPositions(toJsonArrayString(positions));
             ngramData.setNgramHash(hashHex);
             ngramData.setCreatedAt(now);
             ngramDataList.add(ngramData);
