@@ -143,8 +143,12 @@ public class SnippetProgressService {
             Integer secondId = result.getSecondSnippet().getCodeId();
             String detailJson = result.getDetailJson();
 
+            // Tinh truoc cac metric de tranh chay regex nhieu lan (giu nguyen logic).
             String severity = readText(SEVERITY_PATTERN, detailJson, "NONE");
             int matchingSegments = (int) readNumber(MATCHES_PATTERN, detailJson, 0);
+            double winnowingScore = readNumber(WINNOWING_PATTERN, detailJson, 0);
+            double tfidfScore = readNumber(TFIDF_PATTERN, detailJson, 0);
+            double structuralScore = readNumber(STRUCTURAL_PATTERN, detailJson, 0);
 
             BigDecimal overall = result.getSimScore() == null ? BigDecimal.ZERO : result.getSimScore();
             pairs.add(new SimilarityCalculationResponse.SimilarityPair(
@@ -153,9 +157,9 @@ public class SnippetProgressService {
                     snippetById.get(firstId).getStudentName(),
                     snippetById.get(secondId).getStudentName(),
                     overall,
-                    BigDecimal.valueOf(readNumber(WINNOWING_PATTERN, detailJson, 0)),
-                    BigDecimal.valueOf(readNumber(TFIDF_PATTERN, detailJson, 0)),
-                    BigDecimal.valueOf(readNumber(STRUCTURAL_PATTERN, detailJson, 0)),
+                    BigDecimal.valueOf(winnowingScore),
+                    BigDecimal.valueOf(tfidfScore),
+                    BigDecimal.valueOf(structuralScore),
                     severity,
                     matchingSegments
             ));

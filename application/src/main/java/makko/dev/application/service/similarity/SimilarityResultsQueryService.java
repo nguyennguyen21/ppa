@@ -51,15 +51,45 @@ public class SimilarityResultsQueryService {
      * assignment da xu ly xong de khong tra ve ban ghi chua day du.
      */
     public SimilarityCalculationResponse getResults(String assignmentId) {
+        return getResults(assignmentId, 0, 0);
+    }
+
+    /**
+     * Phien ban co phan trang: {@code size <= 0} tra toan bo (tuong thich nguoc).
+     */
+    public SimilarityCalculationResponse getResults(String assignmentId, int page, int size) {
         SnippetProgressResponse progress = snippetProgressService.snapshot(assignmentId, true);
 
         // Dang xu ly: luon tra ban moi nhat va khong cache ban chua day du.
         if (progress.pending() > 0) {
-            return snippetProgressService.toComparisonResponse(progress);
+            SimilarityCalculationResponse inProgress = snippetProgressService.toComparisonResponse(progress);
+            return slicePairs(inProgress, page, size);
         }
 
-        return cache.get(CACHE_PREFIX + assignmentId, cacheTtlSeconds,
+        SimilarityCalculationResponse resolved = cache.get(CACHE_PREFIX + assignmentId, cacheTtlSeconds,
                 () -> resolveResults(assignmentId, progress));
+        return slicePairs(resolved, page, size);
+    }
+
+    private SimilarityCalculationResponse slicePairs(SimilarityCalculationResponse response, int page, int size) {
+        if (response == null || size <= 0 || response.pairs() == null || response.pairs().size() <= size) {
+            return response;
+        }
+        int from = Math.max(0, page) * size;
+        if (from >= response.pairs().size()) {
+            from = Math.max(0, response.pairs().size() - size);
+        }
+        int to = Math.min(from + size, response.pairs().size());
+        java.util.List<SimilarityCalculationResponse.SimilarityPair> sliced = new java.util.ArrayList<>(response.pairs().subList(from, to));
+        return new SimilarityCalculationResponse(
+                response.success(),
+                response.message(),
+                response.assignmentId(),
+                sliced.size(),
+                response.plagiarismDetected(),
+                sliced,
+                response.executedAt()
+        );
     }
 
     /**

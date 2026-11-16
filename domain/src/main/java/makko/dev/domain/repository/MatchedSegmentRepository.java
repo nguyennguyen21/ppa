@@ -21,6 +21,7 @@ public interface MatchedSegmentRepository {
     List<MatchedSegment> findByConfirmedById(Integer confirmedById);
     MatchedSegment save(MatchedSegment segment);
     MatchedSegment update(MatchedSegment segment);
+    List<MatchedSegment> saveAll(List<MatchedSegment> segments);
     List<MatchedSegment> findAll();
 
 

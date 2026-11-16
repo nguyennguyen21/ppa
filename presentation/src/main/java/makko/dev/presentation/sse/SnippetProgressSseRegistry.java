@@ -102,7 +102,7 @@ public class SnippetProgressSseRegistry implements SnippetProgressPublisher {
      * Gui comment dinh ky de proxy/trinh duyet khong dong ket noi khi assignment
      * xu ly lau (AI nhan dien thuat toan co the mat 10-25 giay moi snippet).
      */
-    @Scheduled(fixedDelay = 15_000L, initialDelay = 15_000L)
+    @Scheduled(fixedDelay = 10_000L, initialDelay = 10_000L)
     public void heartbeat() {
         emittersByAssignment.forEach((assignmentId, emitters) -> {
             for (SseEmitter emitter : emitters) {
