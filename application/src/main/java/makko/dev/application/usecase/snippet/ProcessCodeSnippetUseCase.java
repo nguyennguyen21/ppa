@@ -56,6 +56,8 @@ import java.util.Set;
 import java.util.concurrent.CompletableFuture;
 import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
+import java.security.MessageDigest;
+import java.nio.charset.StandardCharsets;
 import java.util.concurrent.Executors;
 import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.function.Function;
@@ -287,6 +289,21 @@ public class ProcessCodeSnippetUseCase {
     @org.springframework.beans.factory.annotation.Value("${ppa.pipeline.pending-batch-size:20}")
     private int pendingBatchSize = 20;
 
+    /** Cache in-memory cho ket qua nhan dien thuat toan theo hash noi dung (khong doi logic). */
+    private static final int ALGORITHM_CACHE_MAX = 1000;
+    private final ConcurrentHashMap<String, makko.dev.application.service.ai.AlgorithmDetectionService.AlgorithmDetectionResult>
+            algorithmCache = new ConcurrentHashMap<>();
+
+    /** Cache in-memory TTL ngan cho danh sach snippet theo assignment (khong doi logic). */
+    private static final long ASSIGNMENT_CACHE_TTL_MS = 2000L;
+    private final ConcurrentHashMap<String, CachedAssignmentSnippets> assignmentCache = new ConcurrentHashMap<>();
+
+    private record CachedAssignmentSnippets(List<CodeSnippet> value, long expiresAt) {}
+
+    private final ConcurrentHashMap<String, CachedPending> pendingCache = new ConcurrentHashMap<>();
+
+    private record CachedPending(boolean value, long expiresAt) {}
+
     public ProcessCodeSnippetUseCase(CodeSnippetRepository snippetRepo,
                                      CodeFeatureMetricsRepository metricsRepo,
                                      CodeAdvancedMetricsRepository advancedMetricsRepo,
@@ -418,9 +435,15 @@ public class ProcessCodeSnippetUseCase {
         if (assignmentId == null || assignmentId.isBlank()) {
             return false;
         }
+        CachedPending cached = pendingCache.get(assignmentId);
+        if (cached != null && cached.expiresAt() > System.currentTimeMillis()) {
+            return cached.value();
+        }
         List<CodeSnippet> pending = transactionTemplate.execute(
                 tx -> snippetRepo.findByAssignmentIdAndStatus(assignmentId, SnippetStatus.pending));
-        return pending != null && !pending.isEmpty();
+        boolean value = pending != null && !pending.isEmpty();
+        pendingCache.put(assignmentId, new CachedPending(value, System.currentTimeMillis() + ASSIGNMENT_CACHE_TTL_MS));
+        return value;
     }
 
     /**
@@ -838,24 +861,33 @@ public class ProcessCodeSnippetUseCase {
                                            String content,
                                            String language,
                                            String fileName) {
-        AlgorithmDetectionResult detected = algorithmDetectionService.detectAlgorithm(content, language);
+        String cacheKey = algorithmCacheKey(content, language);
+        AlgorithmDetectionResult detected = algorithmCache.get(cacheKey);
+        if (detected == null) {
+            detected = algorithmDetectionService.detectAlgorithm(content, language);
+            if (algorithmCache.size() >= ALGORITHM_CACHE_MAX) {
+                algorithmCache.clear();
+            }
+            algorithmCache.put(cacheKey, detected);
+        }
+        final AlgorithmDetectionResult resolved = detected;
         transactionTemplate.execute(status -> {
             CodeSnippet fresh = snippetRepo.findById(codeId).orElse(null);
             if (fresh == null) {
                 return null;
             }
-            fresh.setAlgorithmName(detected.algorithmName());
-            fresh.setAlgorithmType(detected.algorithmType());
-            fresh.setProblemName(detected.problemName());
+            fresh.setAlgorithmName(resolved.algorithmName());
+            fresh.setAlgorithmType(resolved.algorithmType());
+            fresh.setProblemName(resolved.problemName());
             if (fresh.getStatus() == SnippetStatus.processed) {
-                fresh.setProcessingNotes("Processed. Algo: " + detected.algorithmName());
+                fresh.setProcessingNotes("Processed. Algo: " + resolved.algorithmName());
             }
             snippetRepo.save(fresh);
             return null;
         });
         log.info("AI detected algorithm for {}: {} / {} / {} (valid={})",
-                fileName, detected.algorithmName(), detected.algorithmType(),
-                detected.problemName(), detected.valid());
+                fileName, resolved.algorithmName(), resolved.algorithmType(),
+                resolved.problemName(), resolved.valid());
     }
 
     /**
@@ -891,7 +923,7 @@ public class ProcessCodeSnippetUseCase {
         postProcessor.execute(() -> {
             try {
                 List<CodeSnippet> snippets = transactionTemplate.execute(
-                        tx -> snippetRepo.findByAssignmentId(assignmentId));
+                        tx -> cachedFindByAssignmentId(assignmentId));
                 if (snippets == null || snippets.isEmpty()) {
                     return;
                 }
@@ -1001,7 +1033,7 @@ public class ProcessCodeSnippetUseCase {
         }
 
         // Chỉ tải snippet thuộc assignment hiện tại thay vì toàn bộ bảng.
-        List<CodeSnippet> assignmentSnippets = snippetRepo.findByAssignmentId(assignmentId);
+        List<CodeSnippet> assignmentSnippets = cachedFindByAssignmentId(assignmentId);
 
         compareWithOtherSnippetsInAssignment(snippet, metrics, assignmentSnippets);
     }
@@ -2538,6 +2570,42 @@ public class ProcessCodeSnippetUseCase {
     /**
      * Láº¥y {@link CodeFeatureMetrics} cá»§a snippet; tráº£ vá» {@code null} náº¿u khÃ´ng cÃ³ hoáº·c lá»—i.
      */
+    /**
+     * Cache in-memory TTL ngan cho danh sach snippet theo assignment.
+     * Khong thay doi logic, chi giam query DB lap lai.
+     */
+    private List<CodeSnippet> cachedFindByAssignmentId(String assignmentId) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return snippetRepo.findByAssignmentId(assignmentId);
+        }
+        CachedAssignmentSnippets cached = assignmentCache.get(assignmentId);
+        if (cached != null && cached.expiresAt() > System.currentTimeMillis()) {
+            return cached.value();
+        }
+        List<CodeSnippet> loaded = snippetRepo.findByAssignmentId(assignmentId);
+        assignmentCache.put(assignmentId, new CachedAssignmentSnippets(loaded, System.currentTimeMillis() + ASSIGNMENT_CACHE_TTL_MS));
+        return loaded;
+    }
+
+    private String algorithmCacheKey(String content, String language) {
+        String safeContent = content == null ? "" : content;
+        String safeLanguage = language == null ? "" : language;
+        try {
+            MessageDigest md = MessageDigest.getInstance("SHA-256");
+            md.update(safeLanguage.getBytes(StandardCharsets.UTF_8));
+            md.update((byte) 0);
+            md.update(safeContent.getBytes(StandardCharsets.UTF_8));
+            byte[] digest = md.digest();
+            StringBuilder sb = new StringBuilder(digest.length * 2);
+            for (byte b : digest) {
+                sb.append(String.format("%02x", b));
+            }
+            return sb.toString();
+        } catch (Exception e) {
+            return safeLanguage + "|" + safeContent.hashCode();
+        }
+    }
+
     private CodeFeatureMetrics getMetricsForSnippet(Integer codeId) {
         if (codeId == null) {
             return null;

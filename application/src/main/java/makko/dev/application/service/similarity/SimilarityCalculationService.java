@@ -137,8 +137,8 @@ public class SimilarityCalculationService {
                                                                      MethodType methodType, BigDecimal threshold) {
         long startTime = System.currentTimeMillis();
 
-        // Gọi lại hàm calculateSimilarity cũ (trả về record)
-        SimilarityResult calcResult = calculateSimilarity(snippet1, metrics1, snippet2, metrics2);
+        // Gọi lại hàm calculateSimilarity (log tắt để không spam trong hot-loop)
+        SimilarityResult calcResult = calculateSimilarity(snippet1, metrics1, snippet2, metrics2, false);
 
         long endTime = System.currentTimeMillis();
 
@@ -177,7 +177,7 @@ public class SimilarityCalculationService {
         makko.dev.domain.entity.SimilarityResult savedEntity = existingResult != null && existingResult.getResultId() != null
                 ? similarityResultRepository.update(entity)
                 : similarityResultRepository.save(entity);
-        log.info("✅ Đã lưu kết quả so sánh ID: {} giữa snippet {} và {} vào DB.",
+        log.debug("Đã lưu kết quả so sánh ID: {} giữa snippet {} và {} vào DB.",
                 savedEntity.getResultId(), snippet1.getCodeId(), snippet2.getCodeId());
 
         return savedEntity;
