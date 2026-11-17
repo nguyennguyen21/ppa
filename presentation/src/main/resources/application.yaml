@@ -34,10 +34,7 @@ spring:
       chat:
         options:
           model: qwen2.5-coder:7b
-    # Ollama la dich vu cuc bo, co the khong chay. Mac dinh Spring AI thu lai
-    # 10 lan voi backoff 2s -> 10s -> 50s -> 250s..., khien moi snippet bi treo
-    # hang chuc phut o buoc nhan dien thuat toan. Gio chi thu 2 lan va backoff
-    # ngan de that bai nhanh, khong giu luong hau xu ly.
+
     retry:
       max-attempts: 2
       backoff:
@@ -46,7 +43,7 @@ spring:
         max-interval: 2s
 
 server:
-  port: 8081
+  port: 8080
   tomcat:
     threads:
       max: 50

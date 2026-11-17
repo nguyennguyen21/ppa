@@ -346,6 +346,32 @@ public class ProcessCodeSnippetUseCase {
         this.snippetProgressPublisher = snippetProgressPublisher;
     }
 
+    /**
+     * Constructor chi dung cho test doc lap: calculateMetrics khong phu thuoc Spring deps.
+     */
+    ProcessCodeSnippetUseCase() {
+        this.snippetRepo = null;
+        this.metricsRepo = null;
+        this.advancedMetricsRepo = null;
+        this.kgramIndexRepo = null;
+        this.kgramRepository = null;
+        this.ngramDataRepository = null;
+        this.fingerprintIndexRepository = null;
+        this.algorithmDetectionService = null;
+        this.winnowingService = null;
+        this.astProcessingService = null;
+        this.detectTokenClonesUseCase = null;
+        this.baseFileDetectionService = null;
+        this.transactionTemplate = null;
+        this.codeLexerService = null;
+        this.tokenRepository = null;
+        this.similarityCalculationService = null;
+        this.plagiarismDetectionService = null;
+        this.aiOriginClassificationService = null;
+        this.snippetProgressService = null;
+        this.snippetProgressPublisher = null;
+    }
+
     /** Dung executor hau xu ly khi ung dung tat de khong giu JVM song. */
     @PreDestroy
     public void shutdownPostProcessor() {
@@ -1339,7 +1365,10 @@ public class ProcessCodeSnippetUseCase {
      * TÃ­nh cÃ¡c Ä‘áº·c trÆ°ng thá»‘ng kÃª cá»§a mÃ£ nguá»“n: dÃ²ng, comment, hÃ m, vÃ²ng láº·p,
      * Ä‘á»™ phá»©c táº¡p, identifier, naming style, nesting, ...
      */
-    private CodeFeatureMetrics calculateMetrics(String code, String language) {
+    /**
+     * Tinh dac trung. Public de test doc lap (khong can Spring context).
+     */
+    public CodeFeatureMetrics calculateMetrics(String code, String language) {
         CodeFeatureMetrics metrics = new CodeFeatureMetrics();
 
         if (code == null || code.isBlank()) {
@@ -1434,7 +1463,9 @@ public class ProcessCodeSnippetUseCase {
         List<String> variableNames = extractVariableNames(sanitized);
 
         int semicolonCount = countOccurrences(sanitized, ";");
-        int statementCount = semicolonCount + loopCount + conditionalCount + returnCount;
+        // So luong cau lenh: dem theo dau cham phay. Neu khong co cham phay (vd. Python)
+        // thi fallback so dong khong rong de tranh 0.
+        int statementCount = semicolonCount > 0 ? semicolonCount : nonWhitespaceLines;
 
         metrics.setFunctionCountFeat(functionCount);
         metrics.setLoopCountFeat(loopCount);
@@ -1460,7 +1491,11 @@ public class ProcessCodeSnippetUseCase {
                 variableNames.size()));
 
         // ===== Do phuc tap / nesting =====
-        int complexity = 1 + conditionalCount + loopCount
+        // Cyclomatic complexity = 1 + so diem re nhanh (if/elif/case, vong lap,
+        // &&, ||, ?). Khong dem 'else' va 'switch' (case da dem) de tranh trung.
+        int ifCount = countMatches(Pattern.compile("(?i)\\b(if|elif)\\b").matcher(sanitized));
+        int caseCount = countMatches(Pattern.compile("(?i)\\bcase\\b").matcher(sanitized));
+        int complexity = 1 + loopCount + ifCount + caseCount
                 + countOccurrences(sanitized, "&&")
                 + countOccurrences(sanitized, "||")
                 + countOccurrences(sanitized, "?");
@@ -1477,11 +1512,10 @@ public class ProcessCodeSnippetUseCase {
         // ===== Ham: do dai thuc te tu dau ham den ngoac dong =====
         List<Integer> functionLengths = estimateFunctionLengths(sanitized);
         if (functionLengths.isEmpty()) {
-            metrics.setFunctionLengthAvg(functionCount > 0
-                    ? BigDecimal.valueOf((double) nonWhitespaceLines / functionCount)
-                    .setScale(2, RoundingMode.HALF_UP)
-                    : BigDecimal.ZERO);
-            metrics.setFunctionLengthMax(functionCount > 0 ? nonWhitespaceLines : 0);
+            // Khong do duoc do dai ham tu code: khong suy ra tu toan bo file
+            // (se lam sai dac trung). Dat 0 de bao "khong do duoc".
+            metrics.setFunctionLengthAvg(BigDecimal.ZERO);
+            metrics.setFunctionLengthMax(0);
             metrics.setFunctionLengthStdDev(BigDecimal.ZERO);
         } else {
             double sum = functionLengths.stream().mapToInt(Integer::intValue).sum();
@@ -1762,7 +1796,8 @@ public class ProcessCodeSnippetUseCase {
         int searchFrom = 0;
         while (matcher.find() && lengths.size() < 200) {
             int openBrace = -1;
-            for (int i = matcher.end(); i < sanitized.length(); i++) {
+            // FUNCTION_PATTERN co the da tieu thu dau '{' (\\{?), nen tim tu matcher.start().
+            for (int i = matcher.start(); i < sanitized.length(); i++) {
                 char c = sanitized.charAt(i);
                 if (c == '{') {
                     openBrace = i;

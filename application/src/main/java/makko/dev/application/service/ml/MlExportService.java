@@ -81,7 +81,29 @@ public class MlExportService {
             return dataDir.toAbsolutePath().toString();
         }
 
-        // 1) Khu trung feature vector.
+        // 0) Phat hien xung dot nhan: cung noi dung code nhung khac label.
+        //    Cac mau xung dot duoc dua vao quarantine, KHONG dua vao train/test.
+        Set<String> conflictingHashes = detectLabelConflicts(records);
+        List<Map<String, Object>> quarantined = new ArrayList<>();
+        List<Map<String, Object>> cleanRecords = new ArrayList<>();
+        for (Map<String, Object> rec : records) {
+            Object ch = rec.get("contentHash");
+            if (ch != null && conflictingHashes.contains(String.valueOf(ch))) {
+                quarantined.add(rec);
+            } else {
+                cleanRecords.add(rec);
+            }
+        }
+        if (!quarantined.isEmpty()) {
+            writeJson(dataDir.resolve("quarantine.json"), quarantined);
+            log.warn("Quarantined {} records with conflicting labels to Data/quarantine.json", quarantined.size());
+        } else {
+            writeJson(dataDir.resolve("quarantine.json"), List.of());
+        }
+        meta.put("quarantinedCount", quarantined.size());
+        records = cleanRecords;
+
+        // 1) Khu trung theo noi dung code.
         List<Map<String, Object>> deduped = dedupe(records);
         int duplicatesRemoved = records.size() - deduped.size();
 
@@ -105,6 +127,21 @@ public class MlExportService {
         meta.put("testHuman", countLabel(split.test(), 0));
         meta.put("groupCount", split.groupCount());
         meta.put("testRatio", safeRatio);
+
+        // Kiem tra ro ri noi dung code giua train va test.
+        Set<String> trainHashes = new HashSet<>();
+        for (Map<String, Object> r : split.train()) {
+            if (r.get("contentHash") != null) trainHashes.add(String.valueOf(r.get("contentHash")));
+        }
+        int overlap = 0;
+        for (Map<String, Object> r : split.test()) {
+            if (r.get("contentHash") != null && trainHashes.contains(String.valueOf(r.get("contentHash")))) {
+                overlap++;
+            }
+        }
+        if (overlap > 0) {
+            log.warn("Phat hien {} mau trung noi dung code giua train va test (ro ri).", overlap);
+        }
 
         writeJson(dataDir.resolve("train.json"), split.train());
         writeJson(dataDir.resolve("test.json"), split.test());
@@ -145,18 +182,32 @@ public class MlExportService {
                 continue;
             }
 
+            // Validate required fields.
+            if (sn.getAssignmentId() == null || sn.getAssignmentId().isBlank()) continue;
+            String language = sn.getLanguage();
+            if (language == null || !(language.toLowerCase().contains("c"))) continue;
+
+            String code = sn.getNormalizedContent() != null ? sn.getNormalizedContent() : sn.getRawContent();
+            if (code == null || code.isBlank()) continue;
+
             CodeFeatureMetrics m = metricsRepo.findByCodeSnippetId(sn.getCodeId()).orElse(null);
             if (m == null) continue;
 
+            // Validate feature values (no NaN/Infinity) - checked during toVector conversion.
+            Map<String, Double> features = featuresToMap(m);
+
             Map<String, Object> rec = new LinkedHashMap<>();
             rec.put("codeId", sn.getCodeId());
-            rec.put("language", sn.getLanguage());
+            rec.put("language", language);
             rec.put("assignmentId", sn.getAssignmentId());
             rec.put("actorId", sn.getActor() == null ? null : sn.getActor().getActorId());
             rec.put("actorType", sn.getActor() == null || sn.getActor().getActorType() == null
                     ? null : sn.getActor().getActorType().name());
             rec.put("label", label);
-            rec.put("features", featuresToMap(m));
+            rec.put("features", features);
+            // Hai loai hash: raw va normalized.
+            rec.put("rawContentHash", sha256(code));
+            rec.put("contentHash", sha256(normalizeForHash(code)));
             out.add(rec);
         }
         return out;
@@ -185,18 +236,42 @@ public class MlExportService {
     // DEDUPE + SPLIT
     // =====================================================================
 
-    private List<Map<String, Object>> dedupe(List<Map<String, Object>> records) {
+    private Set<String> detectLabelConflicts(List<Map<String, Object>> records) {
+        Map<String, Set<Integer>> labelsByHash = new LinkedHashMap<>();
+        for (Map<String, Object> rec : records) {
+            for (String key : new String[] {"rawContentHash", "contentHash"}) {
+                Object ch = rec.get(key);
+                if (ch == null) continue;
+                labelsByHash.computeIfAbsent(String.valueOf(ch), k -> new HashSet<>())
+                        .add(asInt(rec.get("label"), -1));
+            }
+        }
+        Set<String> conflicting = new HashSet<>();
+        for (Map.Entry<String, Set<Integer>> e : labelsByHash.entrySet()) {
+            if (e.getValue().size() > 1) {
+                conflicting.add(e.getKey());
+                log.warn("Xung dot nhan cho contentHash={}: labels={}", e.getKey(), e.getValue());
+            }
+        }
+        return conflicting;
+    }
+
+    static List<Map<String, Object>> dedupe(List<Map<String, Object>> records) {
         List<Map<String, Object>> sorted = new ArrayList<>(records);
         sorted.sort(Comparator.comparingInt(r -> asInt(r.get("codeId"), Integer.MAX_VALUE)));
 
         Set<String> seen = new HashSet<>();
         List<Map<String, Object>> out = new ArrayList<>(sorted.size());
         for (Map<String, Object> rec : sorted) {
-            String signature = signature(rec);
+            // Dedupe theo noi dung code + nhan. Neu cung noi dung nhung khac nhan
+            // thi KHONG gop (giu ca hai) de phat hien xung dot nhan.
+            Object ch = rec.get("contentHash");
+            int label = asInt(rec.get("label"), -1);
+            String signature = (ch == null) ? ("codeId-" + rec.get("codeId")) : (String.valueOf(ch) + "|" + label);
             if (seen.add(signature)) {
                 out.add(rec);
             } else {
-                log.debug("Dropping duplicate feature vector for codeId={}", rec.get("codeId"));
+                log.debug("Dropping duplicate code content for codeId={}", rec.get("codeId"));
             }
         }
         return out;
@@ -223,7 +298,7 @@ public class MlExportService {
         return sb.toString();
     }
 
-    private record Split(List<Map<String, Object>> train,
+    public record Split(List<Map<String, Object>> train,
                          List<Map<String, Object>> test,
                          int groupCount) {}
 
@@ -235,12 +310,13 @@ public class MlExportService {
      * dat ty le; sau do bao dam test co ca hai lop neu du lieu cho phep. Ban cu
      * dung dieu kien can bang qua chat nen test thuong chi con 1 mau.</p>
      */
-    private Split splitByGroup(List<Map<String, Object>> records, double testRatio) {
+    static Split splitByGroup(List<Map<String, Object>> records, double testRatio) {
+        // Gom theo Assignment/problem: moi assignment chi nam o train HOAC test,
+        // tranh ro ri dac trung theo de bai sang ca hai tap.
         Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (Map<String, Object> rec : records) {
             String assignment = String.valueOf(rec.getOrDefault("assignmentId", ""));
-            String actor = String.valueOf(rec.getOrDefault("actorId", ""));
-            String key = assignment + "|" + actor + "|" + rec.get("label");
+            String key = assignment; // chi theo assignment, khong theo actor/label
             groups.computeIfAbsent(key, k -> new ArrayList<>()).add(rec);
         }
 
@@ -252,13 +328,17 @@ public class MlExportService {
 
         List<Map<String, Object>> test = new ArrayList<>();
         List<Map<String, Object>> train = new ArrayList<>();
+        Set<String> testGroups = new LinkedHashSet<>();
+        Set<String> trainGroups = new LinkedHashSet<>();
 
         for (String key : groupKeys) {
             List<Map<String, Object>> group = groups.get(key);
             if (test.size() < targetTest) {
                 test.addAll(group);
+                testGroups.add(key);
             } else {
                 train.addAll(group);
+                trainGroups.add(key);
             }
         }
 
@@ -268,13 +348,35 @@ public class MlExportService {
             List<Map<String, Object>> last = groups.get(lastKey);
             test.removeAll(last);
             train.addAll(last);
+            testGroups.remove(lastKey);
+            trainGroups.add(lastKey);
         }
 
-        // Bao dam test co ca hai lop neu ca hai lop ton tai trong train.
-        ensureBothClassesInTest(test, train);
+        // Bao dam test co ca hai lop, nhung chi di chuyen NGUYEN nhom assignment
+        // (khong tron tung mau) de khong ro ri theo assignment.
+        for (int missing : new int[] {1, 0}) {
+            if (countLabel(test, missing) > 0) continue;
+            String moveKey = null;
+            for (String k : trainGroups) {
+                if (groups.get(k).stream().anyMatch(r -> asInt(r.get("label"), -1) == missing)) {
+                    moveKey = k;
+                    break;
+                }
+            }
+            if (moveKey == null) continue;
+            List<Map<String, Object>> moved = groups.get(moveKey);
+            test.addAll(moved);
+            train.removeAll(moved);
+            testGroups.add(moveKey);
+            trainGroups.remove(moveKey);
+        }
+
         if (test.isEmpty() && !train.isEmpty()) {
-            test.addAll(train);
-            train.clear();
+            // di chuyen nguyen nhom cuoi cung
+            String lastKey = groupKeys.get(groupKeys.size() - 1);
+            List<Map<String, Object>> last = groups.get(lastKey);
+            test.addAll(last);
+            train.removeAll(last);
         }
 
         return new Split(train, test, groups.size());
@@ -314,11 +416,11 @@ public class MlExportService {
         }
     }
 
-    private long countLabel(List<Map<String, Object>> records, int label) {
+    static long countLabel(List<Map<String, Object>> records, int label) {
         return records.stream().filter(r -> asInt(r.get("label"), -1) == label).count();
     }
 
-    private int asInt(Object value, int fallback) {
+    static int asInt(Object value, int fallback) {
         if (value instanceof Number n) return n.intValue();
         if (value != null) {
             try { return Integer.parseInt(String.valueOf(value)); } catch (Exception ignored) {}
@@ -346,6 +448,22 @@ public class MlExportService {
         } catch (Exception e) {
             return Integer.toHexString(input.hashCode());
         }
+    }
+
+    /** Chuan hoa code truoc khi hash de loai bo khac biet khong can thiet (xuong dong, space cuoi dong). */
+    public static String normalizeForHash(String code) {
+        if (code == null) return "";
+        String normalized = code.replace("\r\n", "\n").replace("\r", "\n");
+        String[] lines = normalized.split("\n", -1);
+        StringBuilder sb = new StringBuilder();
+        for (String line : lines) {
+            sb.append(line.stripTrailing()).append('\n');
+        }
+        // Bo cac dong trong o dau/cuoi.
+        String result = sb.toString().replaceAll("^\\n+", "").replaceAll("\\n+$", "");
+        // Thu gon nhieu dong trong lien tiep thanh toi da 2.
+        result = result.replaceAll("\\n{3,}", "\\n\\n");
+        return result;
     }
 
     private void writeJson(Path p, Object obj) throws Exception {

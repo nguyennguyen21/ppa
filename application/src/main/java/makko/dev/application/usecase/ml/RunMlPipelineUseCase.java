@@ -146,6 +146,19 @@ public class RunMlPipelineUseCase {
         log.info("Feature selection/calibration set: fit={}, validation={}",
                 fitRecords.size(), validationRecords.size());
 
+        // Luu manifest chia tap de kiem tra ro ri / tai lap.
+        try {
+            Map<String, Object> manifest = new LinkedHashMap<>();
+            manifest.put("generatedAt", LocalDateTime.now().toString());
+            manifest.put("trainCodeIds", train.stream().map(r -> r.get("codeId")).toList());
+            manifest.put("fitCodeIds", fitRecords.stream().map(r -> r.get("codeId")).toList());
+            manifest.put("validationCodeIds", validationRecords.stream().map(r -> r.get("codeId")).toList());
+            manifest.put("testCodeIds", test.stream().map(r -> r.get("codeId")).toList());
+            mapper.writeValue(new File("Data/split_manifest.json"), manifest);
+        } catch (Exception e) {
+            log.warn("Khong ghi duoc split manifest: {}", e.getMessage());
+        }
+
         // 3. Chon feature chi tren fit/validation, tu danh sach candidate
         //    (da loai size proxies).
         FeatureSelection selection = selectFeatures(fitRecords, validationRecords);
@@ -177,18 +190,33 @@ public class RunMlPipelineUseCase {
         clsService.setThresholds(
                 calibratedThreshold,
                 Math.max(0.05, calibratedThreshold - 0.1),
-                Math.min(0.95, calibratedThreshold + 0.1));
+                calibratedThreshold);
         result.aiThreshold = clsService.getAiThreshold();
         result.modelVersion = clsService.getModelVersion();
         result.selectedFeatures = clsService.getFeatureNames();
 
-        // 6. Cross-validation tren train (chi de tham khao, khong dung test).
+        // 6. Group-aware cross-validation tren train (khong dung test).
         try {
-            result.cvMetrics = clsService.crossValidate(
-                    toSamples(train, selection.names()), selection.names(), 5);
-            log.info("Stratified CV: {}", result.cvMetrics);
+            List<WekaClassificationService.TrainingSample> cvSamples =
+                    toSamples(train, selection.names());
+            int[] cvGroups = new int[train.size()];
+            // map assignmentId -> stable group index
+            Map<String, Integer> groupIndex = new HashMap<>();
+            int nextGroup = 0;
+            for (int i = 0; i < train.size(); i++) {
+                String assignment = String.valueOf(train.get(i).getOrDefault("assignmentId", ""));
+                Integer g = groupIndex.get(assignment);
+                if (g == null) {
+                    g = nextGroup++;
+                    groupIndex.put(assignment, g);
+                }
+                cvGroups[i] = g;
+            }
+            result.cvMetrics = clsService.crossValidateGrouped(
+                    cvSamples, cvGroups, selection.names(), 5);
+            log.info("Group CV: {}", result.cvMetrics);
         } catch (Exception e) {
-            log.warn("CV skipped: {}", e.getMessage());
+            log.warn("Group CV skipped: {}", e.getMessage());
         }
 
         // 7. Danh gia tren test set chua tung dung.
@@ -257,53 +285,85 @@ public class RunMlPipelineUseCase {
     private record FeatureSelection(String[] names) {}
 
     /**
-     * Tach train thanh fit/validation theo lop. Khong bao gio cham vao test.
+     * Tach train thanh fit/validation theo NHOM assignment, tranh ro ri cung bai
+     * tap sang ca hai tap. Khong bao gio cham vao test.
      */
     private TrainSplit stratifiedSplit(List<Map<String, Object>> records, double validationRatio) {
-        List<Map<String, Object>> ai = new ArrayList<>();
-        List<Map<String, Object>> human = new ArrayList<>();
+        // Gom theo assignment de khong tron tung mau cua cung bai tap.
+        Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (Map<String, Object> rec : records) {
-            int label = asInt(rec.get("label"), -1);
-            if (label == 1) ai.add(rec);
-            else if (label == 0) human.add(rec);
+            String key = String.valueOf(rec.getOrDefault("assignmentId", ""));
+            if (key.isBlank()) key = "codeId-" + rec.get("codeId");
+            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(rec);
         }
-        Collections.shuffle(ai, new Random(11));
-        Collections.shuffle(human, new Random(11));
 
-        int aiVal = Math.max(0, (int) Math.round(ai.size() * validationRatio));
-        int humanVal = Math.max(0, (int) Math.round(human.size() * validationRatio));
-
-        // Can it nhat 2 mau moi lop trong validation va du fit de train.
-        if (ai.size() < 6 || human.size() < 6) {
-            return new TrainSplit(records, List.of());
+        long aiCount = records.stream().filter(r -> asInt(r.get("label"), -1) == 1).count();
+        long humanCount = records.stream().filter(r -> asInt(r.get("label"), -1) == 0).count();
+        if (aiCount < 6 || humanCount < 6 || groups.size() < 4) {
+            return new TrainSplit(new ArrayList<>(records), List.of());
         }
-        aiVal = Math.min(aiVal, ai.size() - 4);
-        humanVal = Math.min(humanVal, human.size() - 4);
-        if (aiVal < 2) aiVal = 2;
-        if (humanVal < 2) humanVal = 2;
 
-        List<Map<String, Object>> fit = new ArrayList<>(records.size());
+        List<String> groupKeys = new ArrayList<>(groups.keySet());
+        Collections.shuffle(groupKeys, new Random(11));
+
+        int targetVal = Math.max(1, (int) Math.round(records.size() * validationRatio));
+
+        List<Map<String, Object>> fit = new ArrayList<>();
         List<Map<String, Object>> validation = new ArrayList<>();
+        Set<String> valGroups = new LinkedHashSet<>();
+        Set<String> fitGroups = new LinkedHashSet<>();
+        int valCount = 0;
 
-        splitClass(ai, aiVal, fit, validation);
-        splitClass(human, humanVal, fit, validation);
+        for (String key : groupKeys) {
+            if (valCount >= targetVal) break;
+            validation.addAll(groups.get(key));
+            valGroups.add(key);
+            valCount += groups.get(key).size();
+        }
+        for (String key : groupKeys) {
+            if (valGroups.contains(key)) continue;
+            fit.addAll(groups.get(key));
+            fitGroups.add(key);
+        }
+
+        // Bao dam validation co ca hai lop: di chuyen nguyen nhom tu fit.
+        for (int missing : new int[] {1, 0}) {
+            boolean has = validation.stream().anyMatch(r -> asInt(r.get("label"), -1) == missing);
+            if (has) continue;
+            String moveKey = null;
+            for (String k : fitGroups) {
+                if (groups.get(k).stream().anyMatch(r -> asInt(r.get("label"), -1) == missing)) {
+                    moveKey = k;
+                    break;
+                }
+            }
+            if (moveKey == null) continue;
+            List<Map<String, Object>> moved = groups.get(moveKey);
+            validation.addAll(moved);
+            fit.removeAll(moved);
+            valGroups.add(moveKey);
+            fitGroups.remove(moveKey);
+        }
+
+        if (fit.isEmpty() || validation.isEmpty()) {
+            return new TrainSplit(new ArrayList<>(records), List.of());
+        }
+
         Collections.shuffle(fit, new Random(23));
         Collections.shuffle(validation, new Random(29));
         return new TrainSplit(fit, validation);
     }
 
-    private void splitClass(List<Map<String, Object>> records, int validationSize,
-                            List<Map<String, Object>> fit,
-                            List<Map<String, Object>> validation) {
-        for (int i = 0; i < records.size(); i++) {
-            if (i < validationSize) validation.add(records.get(i));
-            else fit.add(records.get(i));
-        }
-    }
-
     private FeatureSelection selectFeatures(List<Map<String, Object>> fitRecords,
                                             List<Map<String, Object>> validationRecords) {
-        String[] candidates = MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES;
+        // Loai feature phuong sai bang 0 tren tap fit (khong co thong tin phan biet).
+        List<String> nonzero = new ArrayList<>();
+        for (String name : MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES) {
+            if (featureVariance(fitRecords, name) > 0.0) nonzero.add(name);
+        }
+        String[] candidates = nonzero.isEmpty()
+                ? MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES
+                : nonzero.toArray(new String[0]);
         if (fitRecords.size() < 12 || validationRecords.size() < 6) {
             log.info("Not enough samples for feature selection (fit={}, validation={}); "
                             + "using all {} candidates.",
@@ -339,6 +399,27 @@ public class RunMlPipelineUseCase {
         }
     }
 
+    private double featureVariance(List<Map<String, Object>> records, String featureName) {
+        if (records == null || records.isEmpty()) return 0.0;
+        double sum = 0.0, sumsq = 0.0;
+        int n = 0;
+        for (Map<String, Object> rec : records) {
+            Map<?, ?> fmap = (Map<?, ?>) rec.get("features");
+            double v = 0.0;
+            if (fmap != null) {
+                Object o = fmap.get(featureName);
+                if (o instanceof Number num) v = num.doubleValue();
+                else if (o != null) try { v = Double.parseDouble(String.valueOf(o)); } catch (Exception ignored) {}
+            }
+            sum += v;
+            sumsq += v * v;
+            n++;
+        }
+        if (n == 0) return 0.0;
+        double mean = sum / n;
+        return (sumsq / n) - (mean * mean);
+    }
+
     /** Predict label (0/1) cho X dang theo featureNames hien tai cua model. */
     private double[] predictLabels(double[][] X) {
         double[] out = new double[X.length];
@@ -355,66 +436,15 @@ public class RunMlPipelineUseCase {
 
     private String trainLineModel(List<Map<String, Object>> trainRecords,
                                   List<Map<String, Object>> testRecords) {
-        try {
-            List<LineLevelClassifierService.LineSample> aiLines = new ArrayList<>();
-            List<LineLevelClassifierService.LineSample> humanLines = new ArrayList<>();
-            Map<Integer, CodeSnippet> snippetCache = new HashMap<>();
-
-            for (Map<String, Object> rec : trainRecords) {
-                Integer codeId = asInt(rec.get("codeId"));
-                int label = asInt(rec.get("label"), -1);
-                if (codeId == null || (label != 0 && label != 1)) continue;
-
-                CodeSnippet snippet = snippetCache.computeIfAbsent(codeId,
-                        id -> snippetRepo.findById(id).orElse(null));
-                if (snippet == null) continue;
-                String code = snippet.getNormalizedContent() != null
-                        ? snippet.getNormalizedContent() : snippet.getRawContent();
-                if (code == null || code.isBlank()) continue;
-
-                List<LineFeatureExtractor.LabelledLine> lines =
-                        LineFeatureExtractor.extractFileWithNumbers(code);
-                int used = 0;
-                for (LineFeatureExtractor.LabelledLine line : lines) {
-                    if (line.blank()) continue;
-                    if (used >= MAX_LINES_PER_FILE) break;
-                    LineLevelClassifierService.LineSample sample =
-                            new LineLevelClassifierService.LineSample(label, line.features());
-                    if (label == 1) aiLines.add(sample); else humanLines.add(sample);
-                    used++;
-                }
-            }
-
-            if (aiLines.size() < 10 || humanLines.size() < 10) {
-                log.warn("Line-level model skipped: not enough lines (ai={}, human={})",
-                        aiLines.size(), humanLines.size());
-                return "line model skipped: ai=" + aiLines.size() + ", human=" + humanLines.size();
-            }
-
-            Collections.shuffle(aiLines, new Random(31));
-            Collections.shuffle(humanLines, new Random(37));
-            int perClass = Math.min(MAX_LINE_SAMPLES_PER_CLASS,
-                    Math.min(aiLines.size(), humanLines.size()));
-
-            List<LineLevelClassifierService.LineSample> samples =
-                    new ArrayList<>(perClass * 2);
-            samples.addAll(aiLines.subList(0, perClass));
-            samples.addAll(humanLines.subList(0, perClass));
-            Collections.shuffle(samples, new Random(41));
-
-            lineModelService.train(samples, LineFeatureExtractor.FEATURE_NAMES);
-            String evaluation = evaluateLineModel(testRecords);
-            File lineModelFile = new File(LINE_MODEL_PATH);
-            lineModelFile.getParentFile().mkdirs();
-            lineModelService.save(lineModelFile);
-            log.info("Line-level model: samples={} (ai={}, human={}), eval={}",
-                    samples.size(), perClass, perClass, evaluation);
-            return "samples=" + samples.size() + ", perClass=" + perClass + ", " + evaluation;
-        } catch (Exception e) {
-            log.warn("Line-level model training failed: {}", e.getMessage());
-            return "line model failed: " + e.getMessage();
-        }
+        // Line-level model truoc day duoc train bang nhan yeu (nhan file), khong
+        // con duoc phep tuyen bo la model kiem chung. Tam dung cho den khi co
+        // du lieu nhan tung dong.
+        log.info("Line-level model bi vo hieu hoa: can du lieu nhan tung dong. "
+                + "He thong se dung heuristic cho line detection.");
+        return "line model disabled: requires line-level labeled data";
     }
+
+    @SuppressWarnings("unused")
 
     private String evaluateLineModel(List<Map<String, Object>> testRecords) {
         try {
