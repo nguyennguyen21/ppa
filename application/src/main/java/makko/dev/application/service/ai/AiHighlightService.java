@@ -170,10 +170,20 @@ public class AiHighlightService {
                                              String code,
                                              String language) {
         // 1) Ket qua moi nhat trong DB (co ordering, khong dung get(size-1)).
+        //    Chi su dung neu cung modelVersion voi model hien tai; neu stale (model
+        //    da retrain) thi bo qua de phan loai lai, tranh hien thi ket qua cu.
         try {
             Optional<CodeOriginClassification> latest = originRepo.findLatestByCodeSnippetId(codeId);
             if (latest.isPresent()) {
-                return fromStored(latest.get());
+                CodeOriginClassification stored = latest.get();
+                String currentVersion = aiOriginClassificationService.getModelVersion();
+                String storedVersion = stored.getModelVersion();
+                boolean stale = currentVersion != null && !currentVersion.equals(storedVersion);
+                if (!stale) {
+                    return fromStored(stored);
+                }
+                log.debug("Stored classification for snippet {} is stale (stored={}, current={}); reclassifying.",
+                        codeId, storedVersion, currentVersion);
             }
         } catch (Exception e) {
             log.warn("Could not load latest classification for snippet {}: {}", codeId, e.getMessage());

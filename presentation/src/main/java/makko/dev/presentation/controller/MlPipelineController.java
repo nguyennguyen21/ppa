@@ -1,5 +1,6 @@
 package makko.dev.presentation.controller;
 
+import makko.dev.application.service.ai.AiLineDetectionService;
 import makko.dev.application.service.ai.LineLevelClassifierService;
 import makko.dev.application.service.ml.AiOriginClassificationService;
 import makko.dev.application.service.ml.MlFeatureImportanceService;
@@ -27,6 +28,7 @@ public class MlPipelineController {
     private final RunMlPipelineUseCase runMlPipelineUseCase;
     private final WekaClassificationService classificationService;
     private final LineLevelClassifierService lineLevelClassifierService;
+    private final AiLineDetectionService aiLineDetectionService;
     private final MlRetrainScheduler retrainScheduler;
     private final ProcessCodeSnippetUseCase processCodeSnippetUseCase;
     private final AiOriginClassificationService aiOriginClassificationService;
@@ -34,12 +36,14 @@ public class MlPipelineController {
     public MlPipelineController(RunMlPipelineUseCase runMlPipelineUseCase,
                                 WekaClassificationService classificationService,
                                 LineLevelClassifierService lineLevelClassifierService,
+                                AiLineDetectionService aiLineDetectionService,
                                 MlRetrainScheduler retrainScheduler,
                                 ProcessCodeSnippetUseCase processCodeSnippetUseCase,
                                 AiOriginClassificationService aiOriginClassificationService) {
         this.runMlPipelineUseCase = runMlPipelineUseCase;
         this.classificationService = classificationService;
         this.lineLevelClassifierService = lineLevelClassifierService;
+        this.aiLineDetectionService = aiLineDetectionService;
         this.retrainScheduler = retrainScheduler;
         this.processCodeSnippetUseCase = processCodeSnippetUseCase;
         this.aiOriginClassificationService = aiOriginClassificationService;
@@ -100,7 +104,11 @@ public class MlPipelineController {
 
         body.put("lineModel", lineLevelClassifierService.describe());
         body.put("lineModelVersion", lineLevelClassifierService.getModelVersion());
-        body.put("lineModelReady", lineLevelClassifierService.isTrained());
+        // Phan biet model da load (loaded) va model thuc su duoc su dung (enabled).
+        // Line detection hien tai chi dung heuristic, nen enabled = false du model cu
+        // van con ton tai tren dia.
+        body.put("lineModelLoaded", lineLevelClassifierService.isTrained());
+        body.put("lineModelReady", aiLineDetectionService.isModelBased());
 
         body.put("retrainEnabled", retrainScheduler.isEnabled());
         body.put("retrainRunning", retrainScheduler.isRunning());

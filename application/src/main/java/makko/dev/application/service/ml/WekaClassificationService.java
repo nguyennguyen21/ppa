@@ -23,6 +23,12 @@ import java.util.Arrays;
 import java.util.Comparator;
 import java.util.List;
 import java.util.Locale;
+import java.util.Random;
+import java.util.Collections;
+import java.util.Map;
+import java.util.HashMap;
+import java.util.Set;
+import java.util.TreeSet;
 import java.util.Objects;
 
 /**
@@ -48,7 +54,7 @@ public class WekaClassificationService {
 
     /** Nhan "khong chac chan" khi P(AI) nam trong khoang [low, high]. */
     public static final double DEFAULT_UNCERTAIN_LOW = 0.40;
-    public static final double DEFAULT_UNCERTAIN_HIGH = 0.60;
+    public static final double DEFAULT_UNCERTAIN_HIGH = 0.50;
 
     /** Gia tri cu de tuong thich voi code/test cu. */
     public static final double THRESHOLD_INTERMEDIATE = DEFAULT_UNCERTAIN_LOW;
@@ -271,6 +277,8 @@ public class WekaClassificationService {
         public double f1Macro;
         public double f1Micro;
         public double auc;
+        public double fpr;
+        public double tprAtLowFpr;
         public int truePositive;
         public int falsePositive;
         public int trueNegative;
@@ -343,6 +351,8 @@ public class WekaClassificationService {
         r.recallMicro = r.precisionMicro;
         r.f1Micro = r.precisionMicro;
         r.auc = auc(posScores, negScores);
+        r.fpr = safeDiv(fp, fp + tn);
+        r.tprAtLowFpr = tprAtLowFpr(posScores, negScores, 0.05);
         return r;
     }
 
@@ -532,6 +542,109 @@ public class WekaClassificationService {
                 eval.pctCorrect() / 100.0, eval.weightedFMeasure(), eval.weightedAreaUnderROC());
     }
 
+    /**
+     * Cross-validation theo nhom (GroupKFold): moi assignment chi nam trong mot fold.
+     * {@code groups} phai cung do dai voi {@code samples}.
+     */
+    public String crossValidateGrouped(List<TrainingSample> samples, int[] groups,
+                                       String[] featureNames, int folds) {
+        if (samples == null || samples.isEmpty() || groups == null
+                || groups.length != samples.size() || featureNames == null
+                || featureNames.length == 0) {
+            return "GroupCV skipped: invalid input";
+        }
+        Set<Integer> uniqueGroups = new TreeSet<>();
+        for (int g : groups) uniqueGroups.add(g);
+        if (uniqueGroups.size() < 2) {
+            return "GroupCV skipped: not enough groups";
+        }
+        int safeFolds = Math.max(2, Math.min(folds, uniqueGroups.size()));
+        List<Integer> groupList = new ArrayList<>(uniqueGroups);
+        Collections.shuffle(groupList, new Random(42));
+        Map<Integer, Integer> groupToFold = new HashMap<>();
+        for (int i = 0; i < groupList.size(); i++) {
+            groupToFold.put(groupList.get(i), i % safeFolds);
+        }
+
+        double sumAcc = 0, sumF1 = 0, sumAuc = 0;
+        int usedFolds = 0;
+        for (int fold = 0; fold < safeFolds; fold++) {
+            List<TrainingSample> train = new ArrayList<>();
+            List<TrainingSample> test = new ArrayList<>();
+            for (int i = 0; i < samples.size(); i++) {
+                if (groupToFold.get(groups[i]) == fold) test.add(samples.get(i));
+                else train.add(samples.get(i));
+            }
+            if (train.isEmpty() || test.isEmpty()) continue;
+            // Kiem tra du hai lop trong train va test.
+            if (!hasBothClasses(train) || !hasBothClasses(test)) continue;
+            try {
+                Instances trainData = buildInstances(train, featureNames);
+                trainData.setClassIndex(trainData.numAttributes() - 1);
+                RandomForest rf = new RandomForest();
+                rf.setNumIterations(100);
+                rf.setSeed(42);
+                rf.buildClassifier(trainData);
+
+                // Predict on test.
+                int tp = 0, fp = 0, tn = 0, fn = 0;
+                List<Double> pos = new ArrayList<>();
+                List<Double> neg = new ArrayList<>();
+                for (TrainingSample s : test) {
+                    Instances insts = new Instances(buildHeader(featureNames), 0);
+                    DenseInstance inst = new DenseInstance(featureNames.length + 1);
+                    inst.setDataset(insts);
+                    for (int i = 0; i < featureNames.length; i++) {
+                        double v = (i < s.features.length) ? s.features[i] : 0.0;
+                        if (Double.isNaN(v) || Double.isInfinite(v)) v = 0.0;
+                        inst.setValue(i, v);
+                    }
+                    inst.setMissing(featureNames.length);
+                    insts.add(inst);
+                    double[] dist = rf.distributionForInstance(insts.firstInstance());
+                    double pAi = dist.length > 1 ? dist[1] : 0.0;
+                    boolean actualAi = s.label == 1;
+                    boolean predAi = pAi >= 0.5;
+                    if (actualAi) {
+                        if (predAi) tp++; else fn++;
+                        pos.add(pAi);
+                    } else {
+                        if (predAi) fp++; else tn++;
+                        neg.add(pAi);
+                    }
+                }
+                int n = test.size();
+                double acc = (double) (tp + tn) / n;
+                double precAi = (tp + fp) == 0 ? 0.0 : (double) tp / (tp + fp);
+                double recAi = (tp + fn) == 0 ? 0.0 : (double) tp / (tp + fn);
+                double f1Ai = (precAi + recAi) == 0 ? 0.0 : 2 * precAi * recAi / (precAi + recAi);
+                double precH = (tn + fn) == 0 ? 0.0 : (double) tn / (tn + fn);
+                double recH = (tn + fp) == 0 ? 0.0 : (double) tn / (tn + fp);
+                double f1H = (precH + recH) == 0 ? 0.0 : 2 * precH * recH / (precH + recH);
+                double f1 = (f1Ai + f1H) / 2.0;
+                double aucVal = auc(pos, neg);
+                sumAcc += acc;
+                sumF1 += f1;
+                sumAuc += aucVal;
+                usedFolds++;
+            } catch (Exception e) {
+                log.warn("GroupCV fold {} failed: {}", fold, e.getMessage());
+            }
+        }
+        if (usedFolds == 0) return "GroupCV skipped: no valid fold";
+        return String.format("GroupCV accuracy=%.4f, F1=%.4f, AUC=%.4f (folds=%d, groups=%d)",
+                sumAcc / usedFolds, sumF1 / usedFolds, sumAuc / usedFolds, usedFolds, uniqueGroups.size());
+    }
+
+    private static boolean hasBothClasses(List<TrainingSample> samples) {
+        boolean has0 = false, has1 = false;
+        for (TrainingSample s : samples) {
+            if (s.label == 0) has0 = true;
+            if (s.label == 1) has1 = true;
+        }
+        return has0 && has1;
+    }
+
     /** Danh gia tren test set (accuracy, F1, AUC-ROC). */
     public String evaluateTest(List<TrainingSample> samples, String[] featureNames) {
         EvaluationReport r = evaluate(samples);
@@ -593,6 +706,27 @@ public class WekaClassificationService {
             }
         }
         return wins / ((double) positive.size() * negative.size());
+    }
+
+    /** TPR cao nhat khi FPR <= maxFpr (quet tat ca nguong candidate). */
+    private static double tprAtLowFpr(List<Double> positive, List<Double> negative, double maxFpr) {
+        if (positive.isEmpty() || negative.isEmpty()) return 0.0;
+        int nPos = positive.size();
+        int nNeg = negative.size();
+        double bestTpr = 0.0;
+        // candidate thresholds: moi gia tri score (ca pos va neg)
+        List<Double> thresholds = new ArrayList<>(positive);
+        thresholds.addAll(negative);
+        for (double t : thresholds) {
+            int tp = 0, fp = 0;
+            for (double p : positive) if (p >= t) tp++;
+            for (double n : negative) if (n >= t) fp++;
+            double fpr = (double) fp / nNeg;
+            double tpr = (double) tp / nPos;
+            if (fpr <= maxFpr && tpr > bestTpr) bestTpr = tpr;
+        }
+        // threshold rat cao -> FPR 0, TPR co the 0; da cover boi thresholds.
+        return bestTpr;
     }
 
     private static String generateModelVersion() {

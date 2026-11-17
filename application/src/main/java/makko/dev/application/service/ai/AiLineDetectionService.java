@@ -79,8 +79,8 @@ public class AiLineDetectionService {
                         line.reason(), line.lineText()));
             }
         }
-        log.debug("Detected {} suspicious lines out of {} (model={})",
-                result.size(), code.split("\\r?\\n", -1).length, lineModel.isTrained());
+        log.debug("Detected {} suspicious lines out of {} (modelEnabled={})",
+                result.size(), code.split("\\r?\\n", -1).length, isModelBased());
         return result;
     }
 
@@ -95,7 +95,10 @@ public class AiLineDetectionService {
         List<ScoredLine> scored = new ArrayList<>();
         List<LineFeatureExtractor.LabelledLine> lines =
                 LineFeatureExtractor.extractFileWithNumbers(code, fileAiProbability);
-        boolean useModel = lineModel.isTrained();
+        // Line-level model hien tai duoc train bang nhan yeu (nhan file), nen khong
+        // su dung de tranh tuyen bo sai lech. Chi dung heuristic cho den khi co
+        // du lieu nhan tung dong.
+        boolean useModel = false;
 
         for (LineFeatureExtractor.LabelledLine line : lines) {
             String trimmed = line.text() == null ? "" : line.text().trim();
@@ -148,7 +151,9 @@ public class AiLineDetectionService {
         if (values.isEmpty()) return 0.0;
 
         double mean = values.stream().mapToDouble(Double::doubleValue).average().orElse(0.0);
-        if (!lineModel.isTrained()) {
+        // Line-level ML dang bi vo hieu hoa (isModelBased() == false), nen khong de
+        // model cu anh huong cach tong hop diem. Chi dung trung binh don gian.
+        if (!isModelBased()) {
             return Math.min(1.0, mean);
         }
         List<Double> sorted = new ArrayList<>(values);
@@ -169,7 +174,8 @@ public class AiLineDetectionService {
 
     /** True neu line detection dang dung model (khong chi heuristic). */
     public boolean isModelBased() {
-        return lineModel.isTrained();
+        // Chua co model line-level duoc kiem chung.
+        return false;
     }
 
     // =====================================================================
