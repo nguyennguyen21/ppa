@@ -12,4 +12,8 @@ import java.util.Set;
 public interface LanguageParser {
     Set<String> supportedLanguages();
     AstNode parse(List<CodeSnippetToken> tokens);
+
+    default List<String> getParseErrors() {
+        return List.of();
+    }
 }

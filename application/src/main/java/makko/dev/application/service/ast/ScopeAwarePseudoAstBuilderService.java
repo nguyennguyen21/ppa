@@ -31,6 +31,8 @@ public class ScopeAwarePseudoAstBuilderService {
     public static final String T_WHILE      = "WhileStatement";
     public static final String T_DO         = "DoStatement";
     public static final String T_SWITCH     = "SwitchStatement";
+    public static final String T_BREAK      = "BreakStatement";
+    public static final String T_CONTINUE   = "ContinueStatement";
     public static final String T_RETURN     = "ReturnStatement";
     public static final String T_DECL       = "VariableDeclaration";
     public static final String T_CALL       = "CallExpression";
@@ -146,6 +148,16 @@ public class ScopeAwarePseudoAstBuilderService {
                         PseudoAstNodeDto node = attach(new PseudoAstNodeDto(T_RETURN, "return", stack.size(), tok.line), stack);
                         int semi = findSemicolon(tokens, i);
                         node.setEndLine(semi < n ? tokens.get(semi).line : tok.line);
+                        i++;
+                        continue;
+                    }
+                    case "break" -> {
+                        attach(new PseudoAstNodeDto(T_BREAK, "break", stack.size(), tok.line), stack);
+                        i++;
+                        continue;
+                    }
+                    case "continue" -> {
+                        attach(new PseudoAstNodeDto(T_CONTINUE, "continue", stack.size(), tok.line), stack);
                         i++;
                         continue;
                     }

@@ -5,6 +5,7 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import makko.dev.domain.entity.AstAnalysis;
 import makko.dev.domain.entity.AstNode;
 import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.application.service.ast.AstParserService;
 import makko.dev.domain.repository.AstAnalysisRepository;
 import makko.dev.domain.repository.AstNodeRepository;
 import org.slf4j.Logger;
@@ -33,6 +34,13 @@ public class AstProcessingService {
     private final AstAnalysisRepository astAnalysisRepository;
     private final AstNodeRepository astNodeRepository;
     private final ObjectMapper objectMapper = new ObjectMapper();
+
+    private AstParserService astParserService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAstParserService(AstParserService astParserService) {
+        this.astParserService = astParserService;
+    }
 
     @Value("${app.ast-parser.executable-path:./ast_cc_parser}")
     private String parserExecutablePath;
@@ -81,6 +89,70 @@ public class AstProcessingService {
 
         long startTime = System.currentTimeMillis();
         String codeHash = generateSha256(snippet.getNormalizedContent());
+
+        // Controlled Java C/C++ parser path (connected through AstParserService).
+        if (astParserService != null) {
+            try {
+                AstNode rootNode = astParserService.parse(snippet.getNormalizedContent(), snippet.getLanguage());
+                List<String> errors = astParserService.getLastParseErrors();
+                if (rootNode != null) {
+                    AstAnalysis analysis = createBaseAnalysis(snippet, codeHash, startTime);
+                    analysis.setParserUsed("Controlled-C-Cpp-Parser");
+                    analysis.setIsValid(errors == null || errors.isEmpty());
+                    analysis.setParseErrors(errors == null || errors.isEmpty() ? "" : String.join("; ", errors));
+
+                    Map<String, Object> jsonTree = astNodeToJson(rootNode);
+                    analysis.setAstJson(objectMapper.writeValueAsString(jsonTree));
+
+                    AstAnalysis savedAnalysis = astAnalysisRepository.save(analysis);
+
+                    AstMetrics metrics = new AstMetrics();
+                    List<AstNode> flatNodes = new ArrayList<>();
+                    flattenAstNode(rootNode, null, 0, savedAnalysis, flatNodes, metrics);
+
+                    savedAnalysis.setAstNodeCount(flatNodes.size());
+                    savedAnalysis.setAstDepth(metrics.maxDepth);
+                    savedAnalysis.setAstBranchCount(metrics.branchCount);
+                    savedAnalysis.setAstLeafCount(metrics.leafCount);
+                    astAnalysisRepository.save(savedAnalysis);
+
+                    Map<AstNode, AstNode> domainToManaged = new IdentityHashMap<>();
+                    for (AstNode node : flatNodes) {
+                        AstNode originalParent = node.getParentNode();
+                        node.setParentNode(null);
+                        AstNode managedNode = astNodeRepository.save(node);
+                        domainToManaged.put(node, managedNode);
+                        node.setParentNode(originalParent);
+                    }
+                    for (AstNode node : flatNodes) {
+                        AstNode originalParent = node.getParentNode();
+                        if (originalParent != null) {
+                            AstNode managedNode = domainToManaged.get(node);
+                            AstNode managedParent = domainToManaged.get(originalParent);
+                            if (managedNode != null && managedParent != null) {
+                                managedNode.setParentNode(managedParent);
+                                astNodeRepository.save(managedNode);
+                            }
+                        }
+                    }
+
+                    log.info("✅ Successfully parsed controlled C/C++ AST for snippet ID: {} ({} nodes, depth {}) in {} ms",
+                            snippet.getCodeId(), flatNodes.size(), metrics.maxDepth, (System.currentTimeMillis() - startTime));
+                    return;
+                }
+
+                boolean unsupportedLanguage = errors != null && errors.stream()
+                        .anyMatch(e -> e != null && e.startsWith("Unsupported language"));
+                if (astParserService != null && unsupportedLanguage) {
+                    log.warn("Controlled parser does not support language for snippet ID {}. Skipping legacy fallback.",
+                            snippet.getCodeId());
+                    return;
+                }
+            } catch (Exception e) {
+                log.warn("Controlled parser failed for snippet {}: {}. Falling back to legacy parser.",
+                        snippet.getCodeId(), e.getMessage());
+            }
+        }
 
         // ✅ FIX 1 (GUARD): Kiểm tra sự tồn tại của file thực thi C++
         File executableFile = new File(parserExecutablePath);
@@ -493,6 +565,55 @@ public class AstProcessingService {
                 if (childNode != null) {
                     node.getChildren().add(childNode);
                 }
+            }
+        } else {
+            node.setChildrenCount(0);
+            metrics.leafCount++;
+        }
+        return node;
+    }
+
+    /**
+     * Convert the controlled parser's in-memory AST into a JSON-friendly tree.
+     */
+    private Map<String, Object> astNodeToJson(AstNode node) {
+        Map<String, Object> map = new java.util.LinkedHashMap<>();
+        if (node == null) return map;
+        map.put("type", node.getNodeType() == null ? "Unknown" : node.getNodeType());
+        map.put("value", node.getNodeValue() == null ? "" : node.getNodeValue());
+        if (node.getLineNumber() != null) map.put("line", node.getLineNumber());
+        List<Map<String, Object>> children = new ArrayList<>();
+        if (node.getChildren() != null) {
+            for (AstNode child : node.getChildren()) {
+                children.add(astNodeToJson(child));
+            }
+        }
+        map.put("children", children);
+        return map;
+    }
+
+    /**
+     * Flatten the controlled parser's AST into AstNode entities.
+     */
+    private AstNode flattenAstNode(AstNode sourceNode, AstNode parentNode, int depth,
+                                  AstAnalysis analysis, List<AstNode> flatNodes, AstMetrics metrics) {
+        if (sourceNode == null) return null;
+        if (depth > metrics.maxDepth) metrics.maxDepth = depth;
+        AstNode node = new AstNode();
+        node.setAstAnalysis(analysis);
+        node.setParentNode(parentNode);
+        node.setDepthLevel(depth);
+        node.setNodeType(sourceNode.getNodeType() == null ? "Unknown" : sourceNode.getNodeType());
+        node.setNodeValue(sourceNode.getNodeValue() == null ? "" : sourceNode.getNodeValue());
+        node.setLineNumber(sourceNode.getLineNumber());
+        node.setCreatedAt(java.time.LocalDateTime.now());
+        flatNodes.add(node);
+        if (sourceNode.getChildren() != null && !sourceNode.getChildren().isEmpty()) {
+            node.setChildrenCount(sourceNode.getChildren().size());
+            metrics.branchCount++;
+            for (AstNode childSource : sourceNode.getChildren()) {
+                AstNode child = flattenAstNode(childSource, node, depth + 1, analysis, flatNodes, metrics);
+                if (child != null) node.getChildren().add(child);
             }
         } else {
             node.setChildrenCount(0);
