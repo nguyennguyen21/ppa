@@ -11,6 +11,12 @@ import java.util.*;
 @Service
 public class CLexerParse implements CodeLexerService {
 
+    private final ThreadLocal<List<String>> lastLexErrors = ThreadLocal.withInitial(ArrayList::new);
+
+    public List<String> getLastLexErrors() {
+        return new ArrayList<>(lastLexErrors.get());
+    }
+
     // =========================================================
     // 1. KEYWORDS
     // =========================================================
@@ -208,6 +214,8 @@ public class CLexerParse implements CodeLexerService {
     @Override
     public List<CodeSnippetToken> tokenize(String code) {
         List<CodeSnippetToken> tokens = new ArrayList<>();
+        List<String> lexErrors = new ArrayList<>();
+        lastLexErrors.set(lexErrors);
 
         if (code == null || code.isEmpty()) {
             tokens.add(createToken("", TokenType.TOKEN_EOF, 1, 1));
@@ -317,6 +325,11 @@ public class CLexerParse implements CodeLexerService {
                 // Raw string: R"...", u8R"...", uR"...", UR"...", LR"..."
                 if (stringPrefix.endsWith("R")) {
                     int end = scanRawString(code, quoteIndex);
+                    boolean rawStringClosed = end >= 0;
+                    if (!rawStringClosed) {
+                        end = n;
+                        lexErrors.add("Unterminated raw string literal at line " + literalStartLine + ", col " + literalStartCol);
+                    }
                     if (end > quoteIndex) {
                         while (i < end) {
                             char ch = code.charAt(i);
@@ -349,6 +362,7 @@ public class CLexerParse implements CodeLexerService {
                 if (i < n && code.charAt(i) == '"') {
                     i++;
                     col++;
+                    boolean stringClosed = false;
                     while (i < n) {
                         char ch = code.charAt(i);
                         if (ch == '\\' && i + 1 < n) {
@@ -373,6 +387,7 @@ public class CLexerParse implements CodeLexerService {
                         if (ch == '"') {
                             i++;
                             col++;
+                            stringClosed = true;
                             break;
                         }
                         if (ch == '\r') {
@@ -393,6 +408,9 @@ public class CLexerParse implements CodeLexerService {
                         }
                     }
                     // Hướng A: Nếu vòng lặp kết thúc mà chưa gặp '"', vẫn tạo token để không làm sập parser
+                    if (!stringClosed) {
+                        lexErrors.add("Unterminated string literal at line " + literalStartLine + ", col " + literalStartCol);
+                    }
                     tokens.add(createToken(code.substring(literalStart, i), TokenType.STRING_LITERAL, literalStartLine, literalStartCol));
                     continue;
                 }
@@ -416,6 +434,7 @@ public class CLexerParse implements CodeLexerService {
                 if (i < n && code.charAt(i) == '\'') {
                     i++;
                     col++;
+                    boolean charClosed = false;
                     while (i < n) {
                         char ch = code.charAt(i);
                         if (ch == '\\' && i + 1 < n) {
@@ -440,6 +459,7 @@ public class CLexerParse implements CodeLexerService {
                         if (ch == '\'') {
                             i++;
                             col++;
+                            charClosed = true;
                             break;
                         }
                         if (ch == '\r') {
@@ -460,6 +480,9 @@ public class CLexerParse implements CodeLexerService {
                         }
                     }
                     // Hướng A: Tương tự string literal, chấp nhận literal chưa đóng
+                    if (!charClosed) {
+                        lexErrors.add("Unterminated character literal at line " + startLine + ", col " + startCol);
+                    }
                     tokens.add(createToken(code.substring(start, i), TokenType.CHAR_LITERAL, startLine, startCol));
                     continue;
                 }
@@ -654,7 +677,8 @@ public class CLexerParse implements CodeLexerService {
         String terminator = ")" + delimiter + "\"";
         int closeIndex = code.indexOf(terminator, openParen + 1);
         if (closeIndex < 0) {
-            return n; // Raw string chưa đóng: xem phần còn lại là literal
+            // Raw string chưa đóng: báo lỗi nhưng vẫn tạo token để không làm sập luồng xử lý.
+            return -1;
         }
         return closeIndex + terminator.length();
     }

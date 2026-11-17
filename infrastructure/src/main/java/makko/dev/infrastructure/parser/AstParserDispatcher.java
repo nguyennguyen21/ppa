@@ -13,6 +13,8 @@ public class AstParserDispatcher {
     private static final Logger log = LoggerFactory.getLogger(AstParserDispatcher.class);
     private final Map<String, LanguageParser> parserMap = new HashMap<>();
     private final LanguageParser fallbackParser;
+    private LanguageParser lastParser;
+    private List<String> lastErrors = new ArrayList<>();
 
     public AstParserDispatcher(List<LanguageParser> parsers) {
         for (LanguageParser p : parsers) {
@@ -27,19 +29,37 @@ public class AstParserDispatcher {
         log.info("AstParserDispatcher initialized with {} languages", parserMap.keySet());
     }
 
-    public AstNode parse(String code, String language, List<CodeSnippetToken> tokens) {
+    public synchronized AstNode parse(String code, String language, List<CodeSnippetToken> tokens) {
         String lang = language != null ? language.toLowerCase() : "unknown";
-        LanguageParser parser = parserMap.getOrDefault(lang, fallbackParser);
+        LanguageParser parser = parserMap.get(lang);
+        lastErrors = new ArrayList<>();
 
-        if (parser == fallbackParser && !lang.equals("c")) {
-            log.warn("No specific parser for '{}', falling back to C parser", language);
+        if (parser == null) {
+            lastParser = null;
+            lastErrors.add("Unsupported language: " + (language == null ? "null" : language));
+            log.warn("Unsupported language '{}', no parser available", language);
+            return null;
         }
 
         try {
-            return parser.parse(tokens);
+            lastParser = parser;
+            AstNode result = parser.parse(tokens);
+            lastErrors.addAll(parser.getParseErrors());
+            return result;
         } catch (Exception e) {
+            lastErrors.add("Parser exception: " + e.getMessage());
             log.error("Failed to parse {} code: {}", language, e.getMessage(), e);
             return null;
         }
+    }
+
+    public List<String> getLastParseErrors() {
+        List<String> result = new ArrayList<>(lastErrors);
+        if (lastParser != null) {
+            for (String e : lastParser.getParseErrors()) {
+                if (!result.contains(e)) result.add(e);
+            }
+        }
+        return result;
     }
 }
