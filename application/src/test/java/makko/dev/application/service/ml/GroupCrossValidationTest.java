@@ -23,6 +23,8 @@ class GroupCrossValidationTest {
         String res = svc.crossValidateGrouped(samples, groups, names, 3);
         assertNotNull(res);
         assertTrue(res.startsWith("GroupCV"));
+        assertFalse(res.contains("no valid fold"), "GroupCV should have valid folds: " + res);
+        assertFalse(res.contains("not enough groups"), "GroupCV should have enough groups: " + res);
     }
 
     @Test

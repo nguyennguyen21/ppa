@@ -8,6 +8,7 @@ import makko.dev.application.service.ai.LineLevelClassifierService;
 import makko.dev.application.service.ml.MlExportService;
 import makko.dev.application.service.ml.MlFeatureImportanceService;
 import makko.dev.application.service.ml.MlFeatureVectorBuilder;
+import makko.dev.application.service.ml.NestedValidationSplitter;
 import makko.dev.application.service.ml.WekaClassificationService;
 import makko.dev.application.service.ml.WekaClusteringService;
 import makko.dev.domain.entity.CodeOriginClassification;
@@ -60,9 +61,13 @@ public class RunMlPipelineUseCase {
 
     private static final Logger log = LoggerFactory.getLogger(RunMlPipelineUseCase.class);
 
-    private static final String CLASSIFICATION_MODEL_PATH = "ml/model_bundle.weka";
-    private static final String LINE_MODEL_PATH = "ml/line_model.weka";
-    private static final String MODEL_METADATA_PATH = "ml/model_metadata.json";
+    @org.springframework.beans.factory.annotation.Value("${ppa.ml.model-path:ml/model_bundle.weka}")
+    private String classificationModelPath = "ml/model_bundle.weka";
+
+    @org.springframework.beans.factory.annotation.Value("${ppa.ml.line-model-path:ml/line_model.weka}")
+    private String lineModelPath = "ml/line_model.weka";
+    @org.springframework.beans.factory.annotation.Value("${ppa.ml.model-metadata-path:ml/model_metadata.json}")
+    private String modelMetadataPath = "ml/model_metadata.json";
 
     private static final int MAX_LINES_PER_FILE = 60;
     private static final int MAX_LINE_SAMPLES_PER_CLASS = 6_000;
@@ -129,6 +134,11 @@ public class RunMlPipelineUseCase {
         result.testSize = test.size();
         result.fullSize = full.size();
 
+        if (MlExportService.hasAssignmentLeakage(train, test)) {
+            throw new IllegalStateException("Assignment leakage detected between train and test: "
+                    + "cung mot assignmentId xuat hien o ca hai tap.");
+        }
+
         log.info("Dataset: hash={} train={} (ai={}, human={}) test={} (ai={}, human={})",
                 abbreviateHash(result.datasetHash),
                 train.size(), countLabel(train, 1), countLabel(train, 0),
@@ -154,32 +164,69 @@ public class RunMlPipelineUseCase {
             manifest.put("fitCodeIds", fitRecords.stream().map(r -> r.get("codeId")).toList());
             manifest.put("validationCodeIds", validationRecords.stream().map(r -> r.get("codeId")).toList());
             manifest.put("testCodeIds", test.stream().map(r -> r.get("codeId")).toList());
-            mapper.writeValue(new File("Data/split_manifest.json"), manifest);
+            mapper.writeValue(new File(dataDir, "split_manifest.json"), manifest);
         } catch (Exception e) {
             log.warn("Khong ghi duoc split manifest: {}", e.getMessage());
         }
 
+        // Tach validation thanh hai tap rieng: mot cho chon dac trung, mot cho hieu chinh nguong.
+        List<Map<String, Object>> validationForSelection = validationRecords;
+        List<Map<String, Object>> validationForThreshold = validationRecords;
+        if (validationRecords.size() >= 4) {
+            List<String> valGroups = new ArrayList<>();
+            for (Map<String, Object> r : validationRecords) {
+                valGroups.add(String.valueOf(r.getOrDefault("assignmentId", "")));
+            }
+            NestedValidationSplitter.Split valSplit =
+                    NestedValidationSplitter.splitByGroup(valGroups, 0.5, 42L);
+            validationForSelection = new ArrayList<>();
+            validationForThreshold = new ArrayList<>();
+            for (int idx : valSplit.fitIndices) validationForSelection.add(validationRecords.get(idx));
+            for (int idx : valSplit.validationIndices) validationForThreshold.add(validationRecords.get(idx));
+            log.info("Validation split for feature selection={} / threshold={}",
+                    validationForSelection.size(), validationForThreshold.size());
+        }
+
         // 3. Chon feature chi tren fit/validation, tu danh sach candidate
         //    (da loai size proxies).
-        FeatureSelection selection = selectFeatures(fitRecords, validationRecords);
+        FeatureSelection selection = selectFeatures(fitRecords, validationForSelection);
         result.selectedFeatures = selection.names();
         log.info("Selected {} features: {}", selection.names().length, Arrays.toString(selection.names()));
 
         // 4. Train tam tren fit voi feature da chon de calibrate threshold tren validation.
         double calibratedThreshold = 0.5;
-        if (!validationRecords.isEmpty() && selection.names().length > 0) {
-            try {
-                List<WekaClassificationService.TrainingSample> fitSamples =
-                        toSamples(fitRecords, selection.names());
-                clsService.train(fitSamples, selection.names());
-                List<WekaClassificationService.TrainingSample> validationSamples =
-                        toSamples(validationRecords, selection.names());
-                calibratedThreshold = clsService.calibrateThreshold(validationSamples);
-                log.info("Threshold calibrated on validation: {}", calibratedThreshold);
-            } catch (Exception e) {
-                log.warn("Threshold calibration skipped: {}", e.getMessage());
-                calibratedThreshold = 0.5;
+        if (!validationForThreshold.isEmpty() && selection.names().length > 0) {
+            boolean has0 = false, has1 = false;
+            for (Map<String, Object> r : validationForThreshold) {
+                Object lv = r.get("label");
+                int lbl = 0;
+                if (lv instanceof Number n) lbl = n.intValue();
+                else if (lv != null) { try { lbl = Integer.parseInt(String.valueOf(lv)); } catch (Exception ignored) {} }
+                if (lbl == 0) has0 = true;
+                if (lbl == 1) has1 = true;
             }
+            if (!has0 || !has1) {
+                calibratedThreshold = 0.5;
+                result.calibrationStatus = "skipped: validation lacks a class";
+                log.warn("Threshold calibration skipped: validation lacks a class.");
+            } else {
+                try {
+                    List<WekaClassificationService.TrainingSample> fitSamples =
+                            toSamples(fitRecords, selection.names());
+                    clsService.train(fitSamples, selection.names());
+                    List<WekaClassificationService.TrainingSample> validationSamples =
+                            toSamples(validationForThreshold, selection.names());
+                    calibratedThreshold = clsService.calibrateThresholdByFpr(validationSamples, 0.05);
+                    log.info("Threshold calibrated on validation: {}", calibratedThreshold);
+                    result.calibrationStatus = "calibrated on separate validation (FPR<=0.05)";
+                } catch (Exception e) {
+                    log.warn("Threshold calibration skipped: {}", e.getMessage());
+                    calibratedThreshold = 0.5;
+                    result.calibrationStatus = "skipped: " + e.getMessage();
+                }
+            }
+        } else {
+            result.calibrationStatus = "skipped: insufficient validation data";
         }
 
         // 5. Train final tren toan bo train voi feature da chon.
@@ -212,8 +259,12 @@ public class RunMlPipelineUseCase {
                 }
                 cvGroups[i] = g;
             }
-            result.cvMetrics = clsService.crossValidateGrouped(
+            result.cvMetrics = clsService.crossValidateGroupedBalanced(
                     cvSamples, cvGroups, selection.names(), 5);
+            if (result.cvMetrics.contains("skipped") || result.cvMetrics.contains("not enough")) {
+                log.warn("GroupCV skipped, fallback to standard CV: {}", result.cvMetrics);
+                result.cvMetrics = clsService.crossValidate(cvSamples, selection.names(), 5);
+            }
             log.info("Group CV: {}", result.cvMetrics);
         } catch (Exception e) {
             log.warn("Group CV skipped: {}", e.getMessage());
@@ -254,7 +305,8 @@ public class RunMlPipelineUseCase {
         result.lineModelVersion = lineModelService.getModelVersion();
 
         // 10. Luu model file + metadata.
-        File modelFile = new File(CLASSIFICATION_MODEL_PATH);
+        // Resolve model path robustly (support both working dirs).
+        File modelFile = resolveModelFile(classificationModelPath);
         modelFile.getParentFile().mkdirs();
         clsService.save(modelFile);
         result.modelPath = modelFile.getAbsolutePath();
@@ -299,7 +351,17 @@ public class RunMlPipelineUseCase {
 
         long aiCount = records.stream().filter(r -> asInt(r.get("label"), -1) == 1).count();
         long humanCount = records.stream().filter(r -> asInt(r.get("label"), -1) == 0).count();
-        if (aiCount < 6 || humanCount < 6 || groups.size() < 4) {
+        if (aiCount < 2 || humanCount < 2 || groups.size() < 2) {
+            log.warn("stratifiedSplit: khong du du lieu/group de tach validation (ai={}, human={}, groups={}); "
+                    + "su dung toan bo records cho fit.", aiCount, humanCount, groups.size());
+            return new TrainSplit(new ArrayList<>(records), List.of());
+        }
+
+        // Khong fallback chia theo mau de tranh ro ri assignment.
+        // Neu it group, giu validation rong va ghi ro trang thai.
+        if (groups.size() < 4) {
+            log.warn("stratifiedSplit: chi co {} group (<4); khong tao validation de tranh ro ri assignment. "
+                    + "Feature selection va threshold calibration se bi bo qua.", groups.size());
             return new TrainSplit(new ArrayList<>(records), List.of());
         }
 
@@ -573,6 +635,17 @@ public class RunMlPipelineUseCase {
     // METADATA
     // =====================================================================
 
+    private static File resolveModelFile(String path) {
+        if (path == null || path.isBlank()) path = "ml/model_bundle.weka";
+        File f = new File(path);
+        if (f.exists()) return f;
+        File alt = new File("presentation", path);
+        if (alt.exists()) return alt;
+        // default to presentation/ if that dir exists
+        if (new File("presentation").isDirectory()) return new File("presentation", path);
+        return f;
+    }
+
     private void saveModelMetadata(Result result, Map<String, Object> datasetMeta) {
         try {
             Map<String, Object> meta = new LinkedHashMap<>();
@@ -601,7 +674,7 @@ public class RunMlPipelineUseCase {
             meta.put("lineMetrics", result.lineMetrics);
             meta.put("dataset", datasetMeta);
 
-            File metaFile = new File(MODEL_METADATA_PATH);
+            File metaFile = new File(modelMetadataPath);
             metaFile.getParentFile().mkdirs();
             mapper.writeValue(metaFile, meta);
             log.info("Saved model metadata: {}", metaFile.getAbsolutePath());
@@ -712,6 +785,7 @@ public class RunMlPipelineUseCase {
         public int testSupportAi, testSupportHuman;
         public String testMetrics;
         public String cvMetrics;
+        public String calibrationStatus;
         public String datasetHash;
         public String modelVersion;
         public double aiThreshold;

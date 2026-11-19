@@ -1,6 +1,9 @@
 package makko.dev.application.service.ml;
 
+import makko.dev.application.service.ast.AstFeatureExtractor;
+import makko.dev.application.service.ast.AstFeatureExtractor.AstFeatures;
 import makko.dev.application.service.snippet.analysis.FeatureEngineeringService;
+import makko.dev.domain.entity.AstNode;
 import makko.dev.domain.entity.CodeFeatureMetrics;
 
 import java.math.BigDecimal;
@@ -55,6 +58,8 @@ public final class MlFeatureVectorBuilder {
      * <p>Van duoc giu trong {@link #FEATURE_NAMES} va trong file export de tuong
      * thich du lieu cu; chi bi loai khoi candidate set cua qua trinh train.</p>
      */
+    /** Danh sach 15 dac trung AST (M2.2). Chua duoc noi vao FEATURE_NAMES de giu tuong thich 78 feature. */
+    public static final String[] AST_FEATURE_NAMES = AstFeatures.featureNames();
     public static final Set<String> SIZE_PROXY_FEATURES = Collections.unmodifiableSet(new LinkedHashSet<>(List.of(
             "lineCount", "totalLines", "nonWhitespaceLines", "functionCountFeat", "variableCountFeat",
             "parameterCount", "loopCountFeat", "conditionalCount", "namespaceCount",
@@ -209,6 +214,13 @@ public final class MlFeatureVectorBuilder {
     /** Vector chi gom cac candidate feature (dung cho feature selection). */
     public static double[] toCandidateVector(double[] fullVector) {
         return toModelVector(fullVector, MODEL_CANDIDATE_NAMES);
+    }
+
+    /** Trich 15 dac trung AST tu cay AST (null neu AST khong hop le). */
+    public static double[] extractAstFeatures(AstNode root, boolean isValidAst) {
+        AstFeatures f = AstFeatureExtractor.extract(root, isValidAst);
+        if (f == null) return null;
+        return f.toArray();
     }
 
     private static double dbl(Integer x) { return x == null ? 0.0 : x.doubleValue(); }

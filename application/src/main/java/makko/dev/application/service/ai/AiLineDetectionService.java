@@ -37,6 +37,9 @@ public class AiLineDetectionService {
 
     private final LineLevelClassifierService lineModel;
 
+    @org.springframework.beans.factory.annotation.Value("${ppa.ml.line-model-enabled:false}")
+    private boolean lineModelEnabled = false;
+
     public AiLineDetectionService(LineLevelClassifierService lineModel) {
         this.lineModel = lineModel;
     }
@@ -95,10 +98,8 @@ public class AiLineDetectionService {
         List<ScoredLine> scored = new ArrayList<>();
         List<LineFeatureExtractor.LabelledLine> lines =
                 LineFeatureExtractor.extractFileWithNumbers(code, fileAiProbability);
-        // Line-level model hien tai duoc train bang nhan yeu (nhan file), nen khong
-        // su dung de tranh tuyen bo sai lech. Chi dung heuristic cho den khi co
-        // du lieu nhan tung dong.
-        boolean useModel = false;
+        // Line-level model chi bat khi co du lieu nhan cap dong dang tin cay (cau hinh).
+        boolean useModel = lineModelEnabled && lineModel != null;
 
         for (LineFeatureExtractor.LabelledLine line : lines) {
             String trimmed = line.text() == null ? "" : line.text().trim();
@@ -119,8 +120,15 @@ public class AiLineDetectionService {
                         ? String.format("ml=%.2f", modelProbability)
                         : String.format("ml=%.2f; %s", modelProbability, heuristic.reason());
             } else {
-                score = heuristic.score();
-                reason = heuristic.reason().isEmpty() ? "heuristic" : heuristic.reason();
+                if (fileAiProbability > 0.0) {
+                    score = 0.3 * fileAiProbability + 0.7 * heuristic.score();
+                    reason = heuristic.reason().isEmpty()
+                            ? String.format("file=%.2f", fileAiProbability)
+                            : String.format("file=%.2f; %s", fileAiProbability, heuristic.reason());
+                } else {
+                    score = heuristic.score();
+                    reason = heuristic.reason().isEmpty() ? "heuristic" : heuristic.reason();
+                }
             }
 
             scored.add(new ScoredLine(line.lineNumber(), Math.min(1.0, score), reason, trimmed, false));
@@ -174,8 +182,7 @@ public class AiLineDetectionService {
 
     /** True neu line detection dang dung model (khong chi heuristic). */
     public boolean isModelBased() {
-        // Chua co model line-level duoc kiem chung.
-        return false;
+        return lineModelEnabled && lineModel != null;
     }
 
     // =====================================================================
@@ -185,6 +192,14 @@ public class AiLineDetectionService {
     private record HeuristicScore(double score, String reason) {}
 
     private HeuristicScore heuristicScore(String trimmed, String line) {
+        // Bo qua cac dong preprocessor va dong chi co dau ngoac/cham phay.
+        if (trimmed.startsWith("#")) {
+            return new HeuristicScore(0.0, "preprocessor");
+        }
+        if (trimmed.matches("[{};]+")) {
+            return new HeuristicScore(0.0, "syntax-only");
+        }
+
         double score = 0.0;
         StringBuilder reasons = new StringBuilder();
 

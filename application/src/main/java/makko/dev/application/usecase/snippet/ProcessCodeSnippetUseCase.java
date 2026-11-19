@@ -34,6 +34,7 @@ import makko.dev.domain.repository.NgramDataRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Scheduled;
+import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionSynchronization;
 import org.springframework.transaction.support.TransactionSynchronizationManager;
@@ -304,6 +305,7 @@ public class ProcessCodeSnippetUseCase {
 
     private record CachedPending(boolean value, long expiresAt) {}
 
+    @Autowired
     public ProcessCodeSnippetUseCase(CodeSnippetRepository snippetRepo,
                                      CodeFeatureMetricsRepository metricsRepo,
                                      CodeAdvancedMetricsRepository advancedMetricsRepo,
