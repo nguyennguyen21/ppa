@@ -47,7 +47,7 @@ class MlExportServiceTest {
     @Test
     void splitByGroupKeepsAssignmentTogether() {
         List<Map<String, Object>> records = new ArrayList<>();
-        for (int i = 0; i < 3; i++) {
+        for (int i = 0; i < 4; i++) {
             Map<String, Object> r = new LinkedHashMap<>();
             r.put("codeId", i);
             r.put("assignmentId", "A" + (i < 2 ? 1 : 2));

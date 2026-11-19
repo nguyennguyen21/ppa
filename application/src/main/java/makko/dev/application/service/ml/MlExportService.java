@@ -62,7 +62,10 @@ public class MlExportService {
      * Xuat train.json, test.json, data.json va dataset_meta.json.
      */
     public String exportAll(double testRatio) throws Exception {
-        Path dataDir = Paths.get(DATA_DIR);
+        Path dataDir = Paths.get("Data");
+        if (!Files.exists(dataDir) && Files.exists(Paths.get("presentation", "Data"))) {
+            dataDir = Paths.get("presentation", "Data");
+        }
         Files.createDirectories(dataDir);
 
         List<Map<String, Object>> records = buildRecords();
@@ -126,22 +129,26 @@ public class MlExportService {
         meta.put("testAi", countLabel(split.test(), 1));
         meta.put("testHuman", countLabel(split.test(), 0));
         meta.put("groupCount", split.groupCount());
-        meta.put("testRatio", safeRatio);
+        meta.put("testRatioRequested", testRatio);
+        meta.put("testRatioSafe", safeRatio);
+        meta.put("testRatioActual", deduped.isEmpty() ? 0.0 : (double) split.test().size() / deduped.size());
 
-        // Kiem tra ro ri noi dung code giua train va test.
-        Set<String> trainHashes = new HashSet<>();
-        for (Map<String, Object> r : split.train()) {
-            if (r.get("contentHash") != null) trainHashes.add(String.valueOf(r.get("contentHash")));
+        // Kiem tra chat luong split: assignment leakage, duplicate content, nhan, feature, NaN/Infinity.
+        try {
+            validateSplit(split.train(), split.test());
+            meta.put("leakageCheckStatus", "passed");
+        } catch (IllegalStateException e) {
+            meta.put("leakageCheckStatus", "failed: " + e.getMessage());
+            throw e;
         }
-        int overlap = 0;
-        for (Map<String, Object> r : split.test()) {
-            if (r.get("contentHash") != null && trainHashes.contains(String.valueOf(r.get("contentHash")))) {
-                overlap++;
-            }
-        }
-        if (overlap > 0) {
-            log.warn("Phat hien {} mau trung noi dung code giua train va test (ro ri).", overlap);
-        }
+
+        // Danh sach assignment tung tap de dong bo metadata.
+        Set<String> trainAssignments = new LinkedHashSet<>();
+        Set<String> testAssignments = new LinkedHashSet<>();
+        for (Map<String, Object> r : split.train()) trainAssignments.add(String.valueOf(r.getOrDefault("assignmentId", "")));
+        for (Map<String, Object> r : split.test()) testAssignments.add(String.valueOf(r.getOrDefault("assignmentId", "")));
+        meta.put("trainAssignments", new ArrayList<>(trainAssignments));
+        meta.put("testAssignments", new ArrayList<>(testAssignments));
 
         writeJson(dataDir.resolve("train.json"), split.train());
         writeJson(dataDir.resolve("test.json"), split.test());
@@ -185,7 +192,10 @@ public class MlExportService {
             // Validate required fields.
             if (sn.getAssignmentId() == null || sn.getAssignmentId().isBlank()) continue;
             String language = sn.getLanguage();
-            if (language == null || !(language.toLowerCase().contains("c"))) continue;
+            if (language == null) continue;
+            String lang = language.toLowerCase();
+            boolean isC = lang.equals("c") || lang.contains("c++") || lang.matches(".*\\bc\\b.*");
+            if (!isC) continue;
 
             String code = sn.getNormalizedContent() != null ? sn.getNormalizedContent() : sn.getRawContent();
             if (code == null || code.isBlank()) continue;
@@ -311,74 +321,49 @@ public class MlExportService {
      * dung dieu kien can bang qua chat nen test thuong chi con 1 mau.</p>
      */
     static Split splitByGroup(List<Map<String, Object>> records, double testRatio) {
-        // Gom theo Assignment/problem: moi assignment chi nam o train HOAC test,
-        // tranh ro ri dac trung theo de bai sang ca hai tap.
+        // Gom theo assignmentId (khong gom theo actor; kiem tra actor leakage rieng trong validateSplit).
         Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
         for (Map<String, Object> rec : records) {
             String assignment = String.valueOf(rec.getOrDefault("assignmentId", ""));
-            String key = assignment; // chi theo assignment, khong theo actor/label
-            groups.computeIfAbsent(key, k -> new ArrayList<>()).add(rec);
+            groups.computeIfAbsent(assignment, k -> new ArrayList<>()).add(rec);
         }
-
         List<String> groupKeys = new ArrayList<>(groups.keySet());
-        Collections.shuffle(groupKeys, new Random(42));
+        // Sap xep nhom theo kich thuoc tang dan de phan bo can bang hon.
+        groupKeys.sort(Comparator.comparingInt(a -> groups.get(a).size()));
 
         int total = records.size();
         int targetTest = Math.max(1, (int) Math.round(total * testRatio));
 
-        List<Map<String, Object>> test = new ArrayList<>();
-        List<Map<String, Object>> train = new ArrayList<>();
         Set<String> testGroups = new LinkedHashSet<>();
-        Set<String> trainGroups = new LinkedHashSet<>();
-
+        Set<String> trainGroups = new LinkedHashSet<>(groupKeys);
+        int testSize = 0;
         for (String key : groupKeys) {
+            if (testSize >= targetTest) break;
+            // Chi chuyen nhom neu train con du ca hai nhan sau khi chuyen.
             List<Map<String, Object>> group = groups.get(key);
-            if (test.size() < targetTest) {
-                test.addAll(group);
-                testGroups.add(key);
-            } else {
-                train.addAll(group);
-                trainGroups.add(key);
-            }
+            List<Map<String, Object>> trainAfter = new ArrayList<>();
+            for (String k : trainGroups) if (!k.equals(key)) trainAfter.addAll(groups.get(k));
+            if (countLabel(trainAfter, 0) == 0 || countLabel(trainAfter, 1) == 0) continue;
+            testGroups.add(key);
+            trainGroups.remove(key);
+            testSize += group.size();
         }
 
-        // Neu test an het du lieu (nhom qua lon), tra lai mot nhom cho train.
-        if (train.isEmpty() && test.size() > 1) {
-            String lastKey = groupKeys.get(groupKeys.size() - 1);
-            List<Map<String, Object>> last = groups.get(lastKey);
-            test.removeAll(last);
-            train.addAll(last);
-            testGroups.remove(lastKey);
-            trainGroups.add(lastKey);
+        // Kiem tra ca hai tap deu co du hai nhan.
+        List<Map<String, Object>> train = new ArrayList<>();
+        List<Map<String, Object>> test = new ArrayList<>();
+        for (String key : groupKeys) {
+            if (testGroups.contains(key)) test.addAll(groups.get(key));
+            else train.addAll(groups.get(key));
         }
-
-        // Bao dam test co ca hai lop, nhung chi di chuyen NGUYEN nhom assignment
-        // (khong tron tung mau) de khong ro ri theo assignment.
-        for (int missing : new int[] {1, 0}) {
-            if (countLabel(test, missing) > 0) continue;
-            String moveKey = null;
-            for (String k : trainGroups) {
-                if (groups.get(k).stream().anyMatch(r -> asInt(r.get("label"), -1) == missing)) {
-                    moveKey = k;
-                    break;
-                }
-            }
-            if (moveKey == null) continue;
-            List<Map<String, Object>> moved = groups.get(moveKey);
-            test.addAll(moved);
-            train.removeAll(moved);
-            testGroups.add(moveKey);
-            trainGroups.remove(moveKey);
+        if (train.isEmpty() || test.isEmpty()
+                || countLabel(train, 0) == 0 || countLabel(train, 1) == 0
+                || countLabel(test, 0) == 0 || countLabel(test, 1) == 0) {
+            throw new IllegalStateException("Khong the chia du lieu theo assignment ma van dam bao ca hai tap co du "
+                    + "nhan Human va AI. Can bo sung them bai tap doc lap co ca hai nhan.");
         }
-
-        if (test.isEmpty() && !train.isEmpty()) {
-            // di chuyen nguyen nhom cuoi cung
-            String lastKey = groupKeys.get(groupKeys.size() - 1);
-            List<Map<String, Object>> last = groups.get(lastKey);
-            test.addAll(last);
-            train.removeAll(last);
-        }
-
+        train.sort(Comparator.comparingInt(r -> asInt(r.get("codeId"), Integer.MAX_VALUE)));
+        test.sort(Comparator.comparingInt(r -> asInt(r.get("codeId"), Integer.MAX_VALUE)));
         return new Split(train, test, groups.size());
     }
 
@@ -471,8 +456,108 @@ public class MlExportService {
         log.debug("Wrote {}", p);
     }
 
+    /** Kiem tra chat luong split: assignment leakage, duplicate content, nhan, 78 feature, NaN/Infinity. */
+    public static void validateSplit(List<Map<String, Object>> train, List<Map<String, Object>> test) {
+        // actor leakage
+        Set<String> trainActors = new HashSet<>();
+        Set<String> testActors = new HashSet<>();
+        for (Map<String, Object> r : train) if (r.get("actorId") != null) trainActors.add(String.valueOf(r.get("actorId")));
+        for (Map<String, Object> r : test) if (r.get("actorId") != null) testActors.add(String.valueOf(r.get("actorId")));
+        for (String a : trainActors) {
+            if (testActors.contains(a)) {
+                throw new IllegalStateException("Actor leakage: cung actorId xuat hien o ca train va test.");
+            }
+        }
+        // duplicate content across splits
+        Set<String> trainHashes = new HashSet<>();
+        for (Map<String, Object> r : train) {
+            if (r.get("contentHash") != null) trainHashes.add(String.valueOf(r.get("contentHash")));
+        }
+        for (Map<String, Object> r : test) {
+            if (r.get("contentHash") != null && trainHashes.contains(String.valueOf(r.get("contentHash")))) {
+                throw new IllegalStateException("Duplicate code content giua train va test (contentHash trung).");
+            }
+        }
+        // both labels in both splits
+        if (countLabel(train, 0) == 0 || countLabel(train, 1) == 0) {
+            throw new IllegalStateException("Train thieu mot nhan Human/AI.");
+        }
+        if (countLabel(test, 0) == 0 || countLabel(test, 1) == 0) {
+            throw new IllegalStateException("Test thieu mot nhan Human/AI.");
+        }
+        // 78 features + no NaN/Infinity
+        for (List<Map<String, Object>> split : List.of(train, test)) {
+            for (Map<String, Object> r : split) {
+                Object f = r.get("features");
+                if (!(f instanceof Map<?, ?> fmap)) {
+                    throw new IllegalStateException("Mau thieu features.");
+                }
+                if (fmap.size() != MlFeatureVectorBuilder.FEATURE_NAMES.length) {
+                    throw new IllegalStateException("So luong feature khong du 78: " + fmap.size());
+                }
+                // kiem tra ten feature
+                for (String name : MlFeatureVectorBuilder.FEATURE_NAMES) {
+                    if (!fmap.containsKey(name)) {
+                        throw new IllegalStateException("Thieu feature: " + name);
+                    }
+                }
+                for (Object v : fmap.values()) {
+                    if (v == null) {
+                        throw new IllegalStateException("Feature co gia tri null.");
+                    }
+                    double d;
+                    if (v instanceof Number n) {
+                        d = n.doubleValue();
+                    } else {
+                        try { d = Double.parseDouble(String.valueOf(v)); }
+                        catch (Exception e) { throw new IllegalStateException("Feature co gia tri khong phai so: " + v); }
+                    }
+                    if (Double.isNaN(d) || Double.isInfinite(d)) {
+                        throw new IllegalStateException("Feature co gia tri NaN/Infinity.");
+                    }
+                }
+            }
+        }
+    }
+
+    /** Kiem tra ro ri assignment giua train va test. */
+    public static boolean hasAssignmentLeakage(List<Map<String, Object>> train, List<Map<String, Object>> test) {
+        Set<String> trainA = new HashSet<>();
+        Set<String> testA = new HashSet<>();
+        if (train != null) for (Map<String, Object> r : train) trainA.add(String.valueOf(r.getOrDefault("assignmentId", "")));
+        if (test != null) for (Map<String, Object> r : test) testA.add(String.valueOf(r.getOrDefault("assignmentId", "")));
+        for (String a : trainA) if (testA.contains(a)) return true;
+        return false;
+    }
+
     /** Duong dan file meta de pipeline/log co the doc lai. */
     public static File datasetMetaFile(String dataDir) {
         return new File(dataDir, "dataset_meta.json");
     }
+
+    /** Uy quyen sang DuplicateDetection (M1.2) - chuan hoa ten bien. */
+    public static String normalizeIdentifiers(String code) {
+        return DuplicateDetection.normalizeIdentifiers(code);
+    }
+
+    /** Uy quyen sang DuplicateDetection (M1.2) - hash token sau chuan hoa ten bien. */
+    public static String normalizedTokenHash(String code) {
+        return DuplicateDetection.normalizedTokenHash(code);
+    }
+
+    /** Uy quyen sang DuplicateDetection (M1.2) - Winnowing fingerprints. */
+    public static java.util.Set<Long> winnowingFingerprints(String code) {
+        return DuplicateDetection.winnowingFingerprints(code);
+    }
+
+    /** Uy quyen sang DuplicateDetection (M1.2) - Jaccard similarity. */
+    public static double jaccardSimilarity(java.util.Set<Long> a, java.util.Set<Long> b) {
+        return DuplicateDetection.jaccardSimilarity(a, b);
+    }
+
+    /** Uy quyen sang DuplicateDetection (M1.2) - ganh giong. */
+    public static boolean isNearDuplicate(String codeA, String codeB, double threshold) {
+        return DuplicateDetection.isNearDuplicate(codeA, codeB, threshold);
+    }
+
 }

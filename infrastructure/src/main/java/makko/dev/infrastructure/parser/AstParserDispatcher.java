@@ -1,5 +1,6 @@
 package makko.dev.infrastructure.parser;
 
+import makko.dev.application.dto.result.ParseResult;
 import makko.dev.domain.entity.AstNode;
 import makko.dev.domain.entity.CodeSnippetToken;
 import org.slf4j.Logger;
@@ -13,8 +14,6 @@ public class AstParserDispatcher {
     private static final Logger log = LoggerFactory.getLogger(AstParserDispatcher.class);
     private final Map<String, LanguageParser> parserMap = new HashMap<>();
     private final LanguageParser fallbackParser;
-    private LanguageParser lastParser;
-    private List<String> lastErrors = new ArrayList<>();
 
     public AstParserDispatcher(List<LanguageParser> parsers) {
         for (LanguageParser p : parsers) {
@@ -29,37 +28,27 @@ public class AstParserDispatcher {
         log.info("AstParserDispatcher initialized with {} languages", parserMap.keySet());
     }
 
-    public synchronized AstNode parse(String code, String language, List<CodeSnippetToken> tokens) {
+    public synchronized ParseResult parse(String code, String language, List<CodeSnippetToken> tokens) {
         String lang = language != null ? language.toLowerCase() : "unknown";
         LanguageParser parser = parserMap.get(lang);
-        lastErrors = new ArrayList<>();
 
         if (parser == null) {
-            lastParser = null;
-            lastErrors.add("Unsupported language: " + (language == null ? "null" : language));
+            List<String> errors = new ArrayList<>();
+            errors.add("Unsupported language: " + (language == null ? "null" : language));
             log.warn("Unsupported language '{}', no parser available", language);
-            return null;
+            return new ParseResult(null, errors, null, 0);
         }
 
+        long startTime = System.currentTimeMillis();
         try {
-            lastParser = parser;
             AstNode result = parser.parse(tokens);
-            lastErrors.addAll(parser.getParseErrors());
-            return result;
+            List<String> errors = new ArrayList<>(parser.getParseErrors());
+            return new ParseResult(result, errors, "Controlled-C-Cpp-Parser", System.currentTimeMillis() - startTime);
         } catch (Exception e) {
-            lastErrors.add("Parser exception: " + e.getMessage());
+            List<String> errors = new ArrayList<>();
+            errors.add("Parser exception: " + e.getMessage());
             log.error("Failed to parse {} code: {}", language, e.getMessage(), e);
-            return null;
+            return new ParseResult(null, errors, "Controlled-C-Cpp-Parser", System.currentTimeMillis() - startTime);
         }
-    }
-
-    public List<String> getLastParseErrors() {
-        List<String> result = new ArrayList<>(lastErrors);
-        if (lastParser != null) {
-            for (String e : lastParser.getParseErrors()) {
-                if (!result.contains(e)) result.add(e);
-            }
-        }
-        return result;
     }
 }

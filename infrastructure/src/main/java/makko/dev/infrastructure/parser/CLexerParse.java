@@ -270,12 +270,16 @@ public class CLexerParse implements CodeLexerService {
 
                 // Block comment: /* ... */
                 if (next == '*') {
+                    int commentStartLine = line;
+                    int commentStartCol = col;
                     i += 2;
                     col += 2;
+                    boolean blockCommentClosed = false;
                     while (i < n) {
                         if (i + 1 < n && code.charAt(i) == '*' && code.charAt(i + 1) == '/') {
                             i += 2;
                             col += 2;
+                            blockCommentClosed = true;
                             break;
                         }
                         char ch = code.charAt(i);
@@ -296,6 +300,9 @@ public class CLexerParse implements CodeLexerService {
                             col++;
                         }
                     }
+                    if (!blockCommentClosed) {
+                        lexErrors.add("Unterminated block comment at line " + commentStartLine + ", col " + commentStartCol);
+                    }
                     continue;
                 }
             }
@@ -304,10 +311,14 @@ public class CLexerParse implements CodeLexerService {
             // 3. Preprocessor directive
             // -------------------------------------------------
             if (c == '#' && isPreprocessorStart(code, i)) {
+                int preprocessorStartLine = line;
+                int preprocessorStartCol = col;
+                int preprocessorStartIndex = i;
                 int[] position = skipPreprocessorDirective(code, i, line, col);
                 i = position[0];
                 line = position[1];
                 col = position[2];
+                tokens.add(createToken(code.substring(preprocessorStartIndex, i), TokenType.PREPROCESSOR, preprocessorStartLine, preprocessorStartCol));
                 continue;
             }
 
@@ -572,6 +583,7 @@ public class CLexerParse implements CodeLexerService {
             // để tầng trên có thể ghi nhận cảnh báo và không làm sai lệch kết quả so sánh.
             // (Nếu enum TokenType chưa có UNKNOWN, hãy thêm vào hoặc tạm dùng TokenType.OPERATOR)
             tokens.add(createToken(String.valueOf(c), TokenType.UNKNOWN, line, col));
+            lexErrors.add("Unsupported character '" + c + "' at line " + line + ", col " + col);
             i++;
             col++;
         }

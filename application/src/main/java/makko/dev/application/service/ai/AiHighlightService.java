@@ -79,8 +79,10 @@ public class AiHighlightService {
         Overall overall = resolveOverallForSnippet(codeId, snippet, code, language);
         overall = applyJudgeIfNeeded(overall, code, language);
 
+        double fileAiProb = overall.aiProbability() == null ? 0.0 : overall.aiProbability();
+
         List<AiLineDetectionService.LineSuspicion> susp =
-                aiLineDetectionService.detectSuspiciousLines(code, language, threshold);
+                aiLineDetectionService.detectSuspiciousLines(code, language, threshold, fileAiProb);
 
         List<AiHighlightResponse.LineSuspicion> lines = susp.stream()
                 .map(ls -> new AiHighlightResponse.LineSuspicion(
@@ -88,7 +90,7 @@ public class AiHighlightService {
                 .toList();
 
         int totalLines = code.split("\\r?\\n", -1).length;
-        double heuristic = aiLineDetectionService.scoreSnippet(code, language);
+        double heuristic = aiLineDetectionService.scoreSnippet(code, language, fileAiProb);
 
         return new AiHighlightResponse(
                 codeId,

@@ -86,7 +86,10 @@ class AiHighlightServiceTest {
         when(aiOriginJudgeService.isEnabled()).thenReturn(false);
         when(aiLineDetectionService.detectSuspiciousLines(anyString(), anyString(), anyDouble()))
                 .thenReturn(List.of());
+        when(aiLineDetectionService.detectSuspiciousLines(anyString(), anyString(), anyDouble(), anyDouble()))
+                .thenReturn(List.of());
         when(aiLineDetectionService.scoreSnippet(anyString(), anyString())).thenReturn(0.25);
+        when(aiLineDetectionService.scoreSnippet(anyString(), anyString(), anyDouble())).thenReturn(0.25);
         when(aiLineDetectionService.isModelBased()).thenReturn(false);
     }
 
@@ -147,13 +150,13 @@ class AiHighlightServiceTest {
         assertThat(response.originSource()).isEqualTo("model");
         assertThat(response.lineModelUsed()).isFalse();
         assertThat(response.suspiciousLineCount()).isZero();
-        verify(aiLineDetectionService).scoreSnippet(problem.code(), "cpp");
+        verify(aiLineDetectionService).scoreSnippet(problem.code(), "cpp", 0.0);
     }
 
     @Test
     @DisplayName("highlightSnippet anh xa dung cac dong nghi van")
     void highlightSnippet_mapsSuspiciousLines() {
-        when(aiLineDetectionService.detectSuspiciousLines(anyString(), eq("cpp"), eq(0.5)))
+        when(aiLineDetectionService.detectSuspiciousLines(anyString(), eq("cpp"), eq(0.5), anyDouble()))
                 .thenReturn(List.of(
                         new AiLineDetectionService.LineSuspicion(
                                 12, 0.93, "AI phrasing", "    std::cout << current->data;"),
@@ -174,7 +177,7 @@ class AiHighlightServiceTest {
     @DisplayName("highlightSnippet voi id khong ton tai tra null")
     void highlightSnippet_unknownId() {
         assertThat(service.highlightSnippet(999, 0.5)).isNull();
-        verify(aiLineDetectionService, never()).scoreSnippet(anyString(), anyString());
+        verify(aiLineDetectionService, never()).scoreSnippet(anyString(), anyString(), anyDouble());
     }
 
     @Test
@@ -189,7 +192,7 @@ class AiHighlightServiceTest {
         service.highlightSnippets(List.of(DE02_C1, DE02_C1 + 1), 0.7);
 
         verify(aiLineDetectionService, org.mockito.Mockito.times(2))
-                .detectSuspiciousLines(anyString(), eq("cpp"), eq(0.7));
+                .detectSuspiciousLines(anyString(), eq("cpp"), eq(0.7), anyDouble());
     }
 
     @Test

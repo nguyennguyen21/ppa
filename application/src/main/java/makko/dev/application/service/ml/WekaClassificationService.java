@@ -27,6 +27,7 @@ import java.util.Random;
 import java.util.Collections;
 import java.util.Map;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.Set;
 import java.util.TreeSet;
 import java.util.Objects;
@@ -164,6 +165,10 @@ public class WekaClassificationService {
 
     /** Train baseline + final models. */
     public void train(List<TrainingSample> samples, String[] featureNames) throws Exception {
+        // Reset nguong de tranh phu thuoc model cu.
+        this.aiThreshold = 0.50;
+        this.uncertainLow = DEFAULT_UNCERTAIN_LOW;
+        this.uncertainHigh = DEFAULT_UNCERTAIN_HIGH;
         if (samples == null || samples.isEmpty()) {
             throw new IllegalArgumentException("Khong co mau training");
         }
@@ -285,6 +290,8 @@ public class WekaClassificationService {
         public int falseNegative;
         public int supportAi;
         public int supportHuman;
+        public int uncertainCount;
+        public double coverage;
         public double threshold;
 
         public String confusionMatrix() {
@@ -309,25 +316,27 @@ public class WekaClassificationService {
      */
     public EvaluationReport evaluate(List<TrainingSample> samples) {
         EvaluationReport r = new EvaluationReport();
-        r.threshold = aiThreshold;
+        r.threshold = uncertainHigh;
         if (samples == null || samples.isEmpty()) {
             return r;
         }
-        int tp = 0, fp = 0, tn = 0, fn = 0;
+        int tp = 0, fp = 0, tn = 0, fn = 0, uncertain = 0;
         List<Double> posScores = new ArrayList<>();
         List<Double> negScores = new ArrayList<>();
         for (TrainingSample s : samples) {
             Prediction p = predict(s.features);
             double pAi = p.probAi;
             boolean actualAi = s.label == 1;
-            boolean predAi = pAi >= aiThreshold;
+            boolean predAi = pAi >= uncertainHigh;
+            boolean isUncertain = pAi > uncertainLow && pAi < uncertainHigh;
+            if (isUncertain) uncertain++;
             if (actualAi) {
                 r.supportAi++;
-                if (predAi) tp++; else fn++;
+                if (predAi) tp++; else if (!isUncertain) fn++;
                 posScores.add(pAi);
             } else {
                 r.supportHuman++;
-                if (predAi) fp++; else tn++;
+                if (predAi) fp++; else if (!isUncertain) tn++;
                 negScores.add(pAi);
             }
         }
@@ -343,6 +352,8 @@ public class WekaClassificationService {
         r.falsePositive = fp;
         r.trueNegative = tn;
         r.falseNegative = fn;
+        r.uncertainCount = uncertain;
+        r.coverage = n == 0 ? 0.0 : (double) (n - uncertain) / n;
         r.accuracy = safeDiv(tp + tn, n);
         r.precisionMacro = (precisionAi + precisionHuman) / 2.0;
         r.recallMacro = (recallAi + recallHuman) / 2.0;
@@ -360,6 +371,64 @@ public class WekaClassificationService {
      * Chon threshold AI tren tap validation (chi du lieu train) de toi da F1
      * cua lop AI. Khong dung test set.
      */
+    /**
+     * Hieu chinh nguong theo FPR muc tieu: trong cac nguong dat FPR <= maxFpr,
+     * chon nguong co TPR cao nhat. Fallback ve calibrateThreshold (F1) neu khong co.
+     */
+    public double calibrateThresholdByFpr(List<TrainingSample> validationSamples, double maxFpr) {
+        if (validationSamples == null || validationSamples.isEmpty()) {
+            return aiThreshold;
+        }
+        // kiem tra du hai nhan
+        Set<Integer> labelSet = new HashSet<>();
+        for (TrainingSample s : validationSamples) labelSet.add(s.label);
+        if (!labelSet.contains(0) || !labelSet.contains(1)) {
+            log.warn("calibrateThresholdByFpr: validation chi co mot lop, bo qua hieu chinh.");
+            return aiThreshold;
+        }
+        // tinh xac suat cho tung mau
+        List<Double> probs = new ArrayList<>();
+        List<Integer> labels = new ArrayList<>();
+        for (TrainingSample s : validationSamples) {
+            Prediction p = predict(s.features);
+            probs.add(p.probAi);
+            labels.add(s.label);
+        }
+        // thu cac nguong
+        double bestThreshold = aiThreshold;
+        double bestTpr = -1.0;
+        boolean found = false;
+        int steps = 1000;
+        for (int i = 0; i <= steps; i++) {
+            double t = i / (double) steps;
+            int tp = 0, fp = 0, fn = 0, tn = 0;
+            for (int j = 0; j < probs.size(); j++) {
+                boolean predAi = probs.get(j) >= t;
+                boolean actualAi = labels.get(j) == 1;
+                if (actualAi) { if (predAi) tp++; else fn++; }
+                else { if (predAi) fp++; else tn++; }
+            }
+            double fpr = (fp + tn) == 0 ? 0.0 : (double) fp / (fp + tn);
+            double tpr = (tp + fn) == 0 ? 0.0 : (double) tp / (tp + fn);
+            if (fpr <= maxFpr) {
+                if (!found || tpr > bestTpr) {
+                    found = true;
+                    bestTpr = tpr;
+                    bestThreshold = t;
+                }
+            }
+        }
+        if (!found) {
+            log.warn("calibrateThresholdByFpr: khong tim duoc nguong dat FPR <= {}, giu nguong hien tai {}.", maxFpr, aiThreshold);
+            return aiThreshold;
+        }
+        this.aiThreshold = clamp01(bestThreshold);
+        this.uncertainLow = clamp01(Math.max(0.05, bestThreshold - 0.1));
+        this.uncertainHigh = clamp01(bestThreshold);
+        log.info("Calibrated AI threshold by FPR (maxFpr={}): threshold={}, TPR={}", maxFpr, bestThreshold, bestTpr);
+        return bestThreshold;
+    }
+
     public double calibrateThreshold(List<TrainingSample> validationSamples) {
         if (validationSamples == null || validationSamples.isEmpty()) {
             return aiThreshold;
@@ -398,10 +467,17 @@ public class WekaClassificationService {
         if (f == null) throw new IllegalArgumentException("Model file null");
         f.getParentFile().mkdirs();
         backupExisting(f);
-        SerializationHelper.write(f.getAbsolutePath(), new Object[] {
+        File tmp = new File(f.getAbsolutePath() + ".tmp");
+        SerializationHelper.write(tmp.getAbsolutePath(), new Object[] {
                 baselineModel, finalModel, ensembleModel, featureNames, header,
                 modelVersion, aiThreshold, uncertainLow, uncertainHigh
         });
+        // atomic replace
+        if (f.exists()) f.delete();
+        if (!tmp.renameTo(f)) {
+            java.nio.file.Files.copy(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
+            tmp.delete();
+        }
         log.info("Saved classification model: {} (version={}, threshold={})",
                 f, modelVersion, aiThreshold);
     }
@@ -431,6 +507,8 @@ public class WekaClassificationService {
         if (arr.length >= 9 && arr[8] instanceof Number n) {
             this.uncertainHigh = n.doubleValue();
         }
+        // Thong nhat aiThreshold voi uncertainHigh.
+        this.aiThreshold = this.uncertainHigh;
         validateLoadedModel(f);
         log.info("Loaded classification model: {} (version={}, features={}, threshold={})",
                 f, modelVersion, featureNames.length, aiThreshold);
@@ -519,6 +597,8 @@ public class WekaClassificationService {
             this.uncertainLow = this.uncertainHigh;
             this.uncertainHigh = tmp;
         }
+        // Thong nhat: aiThreshold = uncertainHigh de tranh lech nguong.
+        this.aiThreshold = this.uncertainHigh;
     }
 
     // =====================================================================
@@ -581,10 +661,14 @@ public class WekaClassificationService {
             try {
                 Instances trainData = buildInstances(train, featureNames);
                 trainData.setClassIndex(trainData.numAttributes() - 1);
-                RandomForest rf = new RandomForest();
-                rf.setNumIterations(100);
-                rf.setSeed(42);
-                rf.buildClassifier(trainData);
+                RandomForest rf1 = new RandomForest();
+                rf1.setNumIterations(300);
+                rf1.setSeed(42);
+                rf1.buildClassifier(trainData);
+                RandomForest rf2 = new RandomForest();
+                rf2.setNumIterations(150);
+                rf2.setSeed(7);
+                rf2.buildClassifier(trainData);
 
                 // Predict on test.
                 int tp = 0, fp = 0, tn = 0, fn = 0;
@@ -601,10 +685,13 @@ public class WekaClassificationService {
                     }
                     inst.setMissing(featureNames.length);
                     insts.add(inst);
-                    double[] dist = rf.distributionForInstance(insts.firstInstance());
+                    double[] d1 = rf1.distributionForInstance(insts.firstInstance());
+                    double[] d2 = rf2.distributionForInstance(insts.firstInstance());
+                    double[] dist = new double[d1.length];
+                    for (int i = 0; i < dist.length; i++) dist[i] = (d1[i] + d2[i]) / 2.0;
                     double pAi = dist.length > 1 ? dist[1] : 0.0;
                     boolean actualAi = s.label == 1;
-                    boolean predAi = pAi >= 0.5;
+                    boolean predAi = pAi >= uncertainHigh;
                     if (actualAi) {
                         if (predAi) tp++; else fn++;
                         pos.add(pAi);
@@ -632,8 +719,8 @@ public class WekaClassificationService {
             }
         }
         if (usedFolds == 0) return "GroupCV skipped: no valid fold";
-        return String.format("GroupCV accuracy=%.4f, F1=%.4f, AUC=%.4f (folds=%d, groups=%d)",
-                sumAcc / usedFolds, sumF1 / usedFolds, sumAuc / usedFolds, usedFolds, uniqueGroups.size());
+        return String.format("GroupCV accuracy=%.4f, F1=%.4f, AUC=%.4f (folds=%d, skipped=%d, groups=%d)",
+                sumAcc / usedFolds, sumF1 / usedFolds, sumAuc / usedFolds, usedFolds, safeFolds - usedFolds, uniqueGroups.size());
     }
 
     private static boolean hasBothClasses(List<TrainingSample> samples) {
@@ -734,6 +821,111 @@ public class WekaClassificationService {
     }
 
     /** Thong tin model de log/health-check. */
+    /** Group CV voi phan bo fold can bang nhan (su dung GroupFoldAssigner). */
+    public String crossValidateGroupedBalanced(List<TrainingSample> samples, int[] groups,
+                                              String[] featureNames, int folds) {
+        if (samples == null || samples.isEmpty() || groups == null
+                || groups.length != samples.size() || featureNames == null
+                || featureNames.length == 0) {
+            return "GroupCV skipped: invalid input";
+        }
+        // Xay dung group -> labels
+        Map<String, List<Integer>> groupLabels = new HashMap<>();
+        for (int i = 0; i < samples.size(); i++) {
+            String key = String.valueOf(groups[i]);
+            groupLabels.computeIfAbsent(key, k -> new ArrayList<>()).add(samples.get(i).label);
+        }
+        Map<String, Integer> assignment = GroupFoldAssigner.assign(groupLabels, folds);
+        if (!GroupFoldAssigner.allFoldsHaveBothClasses(assignment, groupLabels, Math.min(folds, groupLabels.size()))) {
+            log.warn("GroupFoldAssigner: not all folds have both classes; some folds may be skipped");
+        }
+        int uniqueGroups = (int) java.util.Arrays.stream(groups).distinct().count();
+        int safeFolds = Math.min(folds, uniqueGroups);
+        if (safeFolds < 2) {
+            return "GroupCV skipped: not enough groups";
+        }
+        // Map group key -> fold
+        Map<Integer, Integer> groupToFold = new HashMap<>();
+        for (Map.Entry<String, Integer> e : assignment.entrySet()) {
+            try { groupToFold.put(Integer.parseInt(e.getKey()), e.getValue()); }
+            catch (NumberFormatException ex) { /* keep string-keyed via separate path */ }
+        }
+        // Fallback: if groups are not ints, use hash
+        if (groupToFold.isEmpty()) {
+            for (Map.Entry<String, Integer> e : assignment.entrySet()) {
+                groupToFold.put(e.getKey().hashCode(), e.getValue());
+            }
+        }
+
+        double sumAcc = 0, sumF1 = 0, sumAuc = 0;
+        int usedFolds = 0;
+        for (int fold = 0; fold < safeFolds; fold++) {
+            List<TrainingSample> train = new ArrayList<>();
+            List<TrainingSample> test = new ArrayList<>();
+            for (int i = 0; i < samples.size(); i++) {
+                int g = groups[i];
+                int f = groupToFold.containsKey(g) ? groupToFold.get(g) : (g % safeFolds);
+                if (f == fold) test.add(samples.get(i));
+                else train.add(samples.get(i));
+            }
+            if (train.isEmpty() || test.isEmpty()) continue;
+            if (!hasBothClasses(train) || !hasBothClasses(test)) continue;
+            try {
+                Instances trainData = buildInstances(train, featureNames);
+                trainData.setClassIndex(trainData.numAttributes() - 1);
+                weka.classifiers.trees.RandomForest rf1 = new weka.classifiers.trees.RandomForest();
+                rf1.setNumIterations(300);
+                rf1.setSeed(42);
+                rf1.buildClassifier(trainData);
+                weka.classifiers.trees.RandomForest rf2 = new weka.classifiers.trees.RandomForest();
+                rf2.setNumIterations(150);
+                rf2.setSeed(7);
+                rf2.buildClassifier(trainData);
+
+                int tp = 0, fp = 0, tn = 0, fn = 0;
+                List<Double> pos = new ArrayList<>();
+                List<Double> neg = new ArrayList<>();
+                for (TrainingSample s : test) {
+                    Instances insts = new Instances(buildHeader(featureNames), 0);
+                    DenseInstance inst = new DenseInstance(featureNames.length + 1);
+                    inst.setDataset(insts);
+                    for (int i = 0; i < featureNames.length; i++) {
+                        double v = (i < s.features.length) ? s.features[i] : 0.0;
+                        if (Double.isNaN(v) || Double.isInfinite(v)) v = 0.0;
+                        inst.setValue(i, v);
+                    }
+                    inst.setMissing(featureNames.length);
+                    insts.add(inst);
+                    double[] d1 = rf1.distributionForInstance(insts.firstInstance());
+                    double[] d2 = rf2.distributionForInstance(insts.firstInstance());
+                    double[] dist = new double[d1.length];
+                    for (int i = 0; i < dist.length; i++) dist[i] = (d1[i] + d2[i]) / 2.0;
+                    double pAi = dist.length > 1 ? dist[1] : 0.0;
+                    boolean actualAi = s.label == 1;
+                    boolean predAi = pAi >= uncertainHigh;
+                    if (actualAi) { if (predAi) tp++; else fn++; pos.add(pAi); }
+                    else { if (predAi) fp++; else tn++; neg.add(pAi); }
+                }
+                int n = test.size();
+                double acc = (double) (tp + tn) / n;
+                double precAi = (tp + fp) == 0 ? 0.0 : (double) tp / (tp + fp);
+                double recAi = (tp + fn) == 0 ? 0.0 : (double) tp / (tp + fn);
+                double f1Ai = (precAi + recAi) == 0 ? 0.0 : 2 * precAi * recAi / (precAi + recAi);
+                double precH = (tn + fn) == 0 ? 0.0 : (double) tn / (tn + fn);
+                double recH = (tn + fp) == 0 ? 0.0 : (double) tn / (tn + fp);
+                double f1H = (precH + recH) == 0 ? 0.0 : 2 * precH * recH / (precH + recH);
+                double f1 = (f1Ai + f1H) / 2.0;
+                double aucVal = auc(pos, neg);
+                sumAcc += acc; sumF1 += f1; sumAuc += aucVal; usedFolds++;
+            } catch (Exception e) {
+                log.warn("GroupCV fold {} failed: {}", fold, e.getMessage());
+            }
+        }
+        if (usedFolds == 0) return "GroupCV skipped: no valid fold";
+        return String.format("GroupCV accuracy=%.4f, F1=%.4f, AUC=%.4f (folds=%d, skipped=%d, groups=%d)",
+                sumAcc / usedFolds, sumF1 / usedFolds, sumAuc / usedFolds, usedFolds, safeFolds - usedFolds, uniqueGroups);
+    }
+
     public String describe() {
         return String.format(Locale.ROOT,
                 "trained=%s, version=%s, features=%d, threshold=%.2f, uncertain=[%.2f,%.2f]",
