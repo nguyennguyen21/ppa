@@ -83,12 +83,12 @@ public class AiOriginClassificationService {
             double aiProbability,
             double humanProbability,
             String modelVersion,
-            long inferenceTimeMs,
+            double inferenceTimeMs,
             boolean uncertain,
             boolean unknown
     ) {
         public static ClassificationResult unknownResult(String modelVersion) {
-            return new ClassificationResult("unknown", 0.0, 0.0, modelVersion, 0L, false, true);
+            return new ClassificationResult("unknown", 0.0, 0.0, modelVersion, 0.0, false, true);
         }
     }
 
@@ -109,7 +109,7 @@ public class AiOriginClassificationService {
         try {
             double[] vector = MlFeatureVectorBuilder.toVector(metrics, featureEngineeringService);
             Prediction p = mlService.predictFull(vector);
-            long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+            double elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
             if (p.isUnknown()) {
                 return ClassificationResult.unknownResult(version);
             }
@@ -267,18 +267,28 @@ public class AiOriginClassificationService {
                 return 0;
             }
             int processed = 0;
+            int missingMetrics = 0;
+            int skipped = 0;
             for (Integer id : ids) {
                 if (processed >= backfillBatchSize) {
                     break;
                 }
+                if (id == null) {
+                    continue;
+                }
+                if (metricsRepo.findByCodeSnippetId(id).isEmpty()) {
+                    missingMetrics++;
+                    log.warn("Backfill AI-origin: snippet {} has no code_feature_metrics; skip (needs feature extraction).", id);
+                    continue;
+                }
                 if (classifyAndSaveById(id).isPresent()) {
                     processed++;
+                } else {
+                    skipped++;
                 }
             }
-            if (processed > 0) {
-                log.info("Backfill AI-origin: classified {} / {} snippets without classification.",
-                        processed, ids.size());
-            }
+            log.info("Backfill AI-origin: total without classification={}, classified={}, missing metrics={}, skipped/unknown={}, batch limit={}.",
+                    ids.size(), processed, missingMetrics, skipped, backfillBatchSize);
             return processed;
         } catch (Exception e) {
             log.warn("AI-origin backfill failed: {}", e.getMessage());

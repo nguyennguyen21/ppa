@@ -552,7 +552,7 @@ public class RunMlPipelineUseCase {
             try {
                 double[] fullVec = recordToVector(rec);
                 WekaClassificationService.Prediction prediction = clsService.predictFull(fullVec);
-                long elapsedMs = (System.nanoTime() - start) / 1_000_000L;
+                double elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
 
                 // Upsert: cap nhat ban ghi moi nhat neu da co (tranh delete+insert
                 // sinh ban ghi trung khi Hibernate doi thu tu flush).

@@ -98,6 +98,11 @@ public class WekaClassificationService {
         try {
             load(modelFile);
             warnIfStale(modelFile);
+            if (getModelVersion() != null && getModelVersion().startsWith("legacy")) {
+                log.warn("ML model {} is LEGACY (version={}). It was created before feature-schema versioning; "
+                        + "predictions may be stale. Retrain via POST /api/v1/ml/run to obtain a versioned model.",
+                        modelFile.getAbsolutePath(), getModelVersion());
+            }
         } catch (Exception e) {
             log.error("Khong the load ML model {}: {}. Model se o trang thai chua train.",
                     modelFile.getAbsolutePath(), e.getMessage(), e);
