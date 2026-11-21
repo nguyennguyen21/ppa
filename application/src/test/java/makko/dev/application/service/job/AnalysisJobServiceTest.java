@@ -3,10 +3,10 @@ package makko.dev.application.service.job;
 import makko.dev.application.dto.request.AnalysisJobRequest;
 import makko.dev.application.dto.response.AnalysisJobResponse;
 import makko.dev.application.dto.response.SimilarityCalculationResponse;
-import makko.dev.application.service.similarity.SimilarityResultsQueryService;
-import makko.dev.application.usecase.plagiarism.CalculateSimilarityUseCase;
-import makko.dev.application.usecase.plagiarism.DetectAstPlagiarismUseCase;
-import makko.dev.application.usecase.plagiarism.DetectTokenClonesUseCase;
+import makko.dev.application.service.similarity.SimilarityResultQueryService;
+import makko.dev.application.usecase.similarity.CalculateSimilarityUseCase;
+import makko.dev.application.usecase.detection.DetectAstPlagiarismUseCase;
+import makko.dev.application.usecase.detection.DetectTokenClonesUseCase;
 import makko.dev.domain.entity.AnalysisJob;
 import makko.dev.domain.enums.AnalysisJobStatus;
 import makko.dev.domain.enums.AnalysisJobType;
@@ -58,7 +58,7 @@ class AnalysisJobServiceTest {
     private CalculateSimilarityUseCase calculateSimilarityUseCase;
     private DetectTokenClonesUseCase detectTokenClonesUseCase;
     private DetectAstPlagiarismUseCase detectAstPlagiarismUseCase;
-    private SimilarityResultsQueryService similarityResultsQueryService;
+    private SimilarityResultQueryService similarityResultQueryService;
     private AnalysisJobEventPublisher eventPublisher;
     private AnalysisJobService service;
 
@@ -71,14 +71,14 @@ class AnalysisJobServiceTest {
         calculateSimilarityUseCase = mock(CalculateSimilarityUseCase.class);
         detectTokenClonesUseCase = mock(DetectTokenClonesUseCase.class);
         detectAstPlagiarismUseCase = mock(DetectAstPlagiarismUseCase.class);
-        similarityResultsQueryService = mock(SimilarityResultsQueryService.class);
+        similarityResultQueryService = mock(SimilarityResultQueryService.class);
         eventPublisher = mock(AnalysisJobEventPublisher.class);
         service = new AnalysisJobService(
                 repository,
                 calculateSimilarityUseCase,
                 detectTokenClonesUseCase,
                 detectAstPlagiarismUseCase,
-                similarityResultsQueryService,
+                similarityResultQueryService,
                 eventPublisher,
                 3
         );
@@ -217,7 +217,7 @@ class AnalysisJobServiceTest {
                 .contains("\"assignmentId\":\"" + DE02 + "\"")
                 .contains("\"executedAt\"");
 
-        verify(similarityResultsQueryService).put(DE02, response);
+        verify(similarityResultQueryService).put(DE02, response);
         verify(eventPublisher).publish(argThat(event ->
                 event.jobId().equals(job.getJobId())
                         && event.status() == AnalysisJobStatus.COMPLETED
@@ -259,7 +259,7 @@ class AnalysisJobServiceTest {
         assertThat(stored.getStatus()).isEqualTo(AnalysisJobStatus.COMPLETED);
         assertThat(stored.getResultJson()).contains("Token clone detection completed");
         verify(detectTokenClonesUseCase).executeForAssignment(DE03);
-        verify(similarityResultsQueryService).invalidate(DE03);
+        verify(similarityResultQueryService).invalidate(DE03);
         verify(calculateSimilarityUseCase, never()).execute(anyString());
     }
 
@@ -367,7 +367,7 @@ class AnalysisJobServiceTest {
                 calculateSimilarityUseCase,
                 detectTokenClonesUseCase,
                 detectAstPlagiarismUseCase,
-                similarityResultsQueryService,
+                similarityResultQueryService,
                 eventPublisher,
                 0
         );

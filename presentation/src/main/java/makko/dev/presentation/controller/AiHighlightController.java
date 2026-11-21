@@ -1,7 +1,7 @@
 package makko.dev.presentation.controller;
 
 import makko.dev.application.dto.response.AiHighlightResponse;
-import makko.dev.application.service.ai.AiHighlightService;
+import makko.dev.application.service.classification.AiHighlightService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.CacheControl;

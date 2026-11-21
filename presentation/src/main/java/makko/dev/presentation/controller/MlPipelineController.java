@@ -1,13 +1,13 @@
 package makko.dev.presentation.controller;
 
-import makko.dev.application.service.ai.AiLineDetectionService;
-import makko.dev.application.service.ai.LineLevelClassifierService;
-import makko.dev.application.service.ml.AiOriginClassificationService;
-import makko.dev.application.service.ml.MlFeatureImportanceService;
-import makko.dev.application.service.ml.MlRetrainScheduler;
-import makko.dev.application.service.ml.WekaClassificationService;
+import makko.dev.application.service.classification.AiLineDetectionService;
+import makko.dev.application.service.classification.LineLevelClassifierService;
+import makko.dev.application.service.classification.AiOriginClassificationService;
+import makko.dev.application.service.ml.feature.MlFeatureImportanceService;
+import makko.dev.application.service.ml.scheduler.MlRetrainScheduler;
+import makko.dev.application.service.ml.model.WekaClassificationService;
 import makko.dev.application.usecase.ml.RunMlPipelineUseCase;
-import makko.dev.application.usecase.snippet.ProcessCodeSnippetUseCase;
+import makko.dev.application.service.snippet.analysis.SnippetMetricsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.http.ResponseEntity;
@@ -30,7 +30,7 @@ public class MlPipelineController {
     private final LineLevelClassifierService lineLevelClassifierService;
     private final AiLineDetectionService aiLineDetectionService;
     private final MlRetrainScheduler retrainScheduler;
-    private final ProcessCodeSnippetUseCase processCodeSnippetUseCase;
+    private final SnippetMetricsService snippetMetricsService;
     private final AiOriginClassificationService aiOriginClassificationService;
 
     public MlPipelineController(RunMlPipelineUseCase runMlPipelineUseCase,
@@ -38,14 +38,14 @@ public class MlPipelineController {
                                 LineLevelClassifierService lineLevelClassifierService,
                                 AiLineDetectionService aiLineDetectionService,
                                 MlRetrainScheduler retrainScheduler,
-                                ProcessCodeSnippetUseCase processCodeSnippetUseCase,
+                                SnippetMetricsService snippetMetricsService,
                                 AiOriginClassificationService aiOriginClassificationService) {
         this.runMlPipelineUseCase = runMlPipelineUseCase;
         this.classificationService = classificationService;
         this.lineLevelClassifierService = lineLevelClassifierService;
         this.aiLineDetectionService = aiLineDetectionService;
         this.retrainScheduler = retrainScheduler;
-        this.processCodeSnippetUseCase = processCodeSnippetUseCase;
+        this.snippetMetricsService = snippetMetricsService;
         this.aiOriginClassificationService = aiOriginClassificationService;
     }
 
@@ -141,7 +141,7 @@ public class MlPipelineController {
     public ResponseEntity<Map<String, Object>> rebuildFeatures(
             @RequestParam(value = "assignmentId", required = false) String assignmentId) {
         long start = System.currentTimeMillis();
-        int updated = processCodeSnippetUseCase.recomputeFeatureMetrics(assignmentId);
+        int updated = snippetMetricsService.recomputeFeatureMetrics(assignmentId);
         Map<String, Object> body = new LinkedHashMap<>();
         body.put("assignmentId", assignmentId == null || assignmentId.isBlank() ? "*" : assignmentId);
         body.put("updatedSnippets", updated);

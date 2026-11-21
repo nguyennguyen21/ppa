@@ -57,19 +57,19 @@ public class SnippetProgressService {
 
     private final CodeSnippetRepository snippetRepository;
     private final SimilarityResultRepository similarityResultRepository;
-
-    /** Cache in-memory TTL ngan de giam tai DB khi poll SSE (khong doi logic). */
+    private final SnippetProgressPublisher progressPublisher;
     private static final long SNAPSHOT_CACHE_TTL_MS = 300L;
     private final ConcurrentHashMap<String, CachedSnapshot> snapshotCache = new ConcurrentHashMap<>();
 
     private record CachedSnapshot(SnippetProgressResponse value, long expiresAt) {}
 
     public SnippetProgressService(CodeSnippetRepository snippetRepository,
-                                  SimilarityResultRepository similarityResultRepository) {
+                                  SimilarityResultRepository similarityResultRepository,
+                                  SnippetProgressPublisher progressPublisher) {
         this.snippetRepository = snippetRepository;
         this.similarityResultRepository = similarityResultRepository;
+        this.progressPublisher = progressPublisher;
     }
-
     /**
      * Anh chup tien trinh cua assignment.
      *
@@ -310,6 +310,20 @@ public class SnippetProgressService {
             return Double.parseDouble(matcher.group(1));
         } catch (NumberFormatException e) {
             return fallback;
+        }
+    }
+    public void publishProgress(String assignmentId, boolean allowDone) {
+        if (assignmentId == null || assignmentId.isBlank()) {
+            return;
+        }
+        if (progressPublisher == null || !progressPublisher.hasSubscribers(assignmentId)) {
+            return;
+        }
+        try {
+            SnippetProgressResponse snapshot = snapshot(assignmentId, allowDone);
+            progressPublisher.publish(snapshot);
+        } catch (Exception e) {
+            log.warn("Cannot publish progress for assignment {}: {}", assignmentId, e.getMessage());
         }
     }
 }

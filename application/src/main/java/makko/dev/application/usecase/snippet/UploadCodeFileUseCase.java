@@ -6,7 +6,7 @@ import makko.dev.application.dto.response.BatchUploadResponse.UploadResult;
 import makko.dev.application.service.actor.ActorService;
 import makko.dev.application.service.cache.TtlCache;
 import makko.dev.application.service.language.LanguageDetectionService;
-import makko.dev.application.service.similarity.SimilarityResultsQueryService;
+import makko.dev.application.service.similarity.SimilarityResultQueryService;
 import makko.dev.domain.entity.Actor;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.enums.ActorType;
@@ -133,7 +133,7 @@ public class UploadCodeFileUseCase {
         // Du lieu actor/snippet vua thay doi -> bo cache doc de request ke tiep
         // thay du lieu moi (cache chi la lop toi uu, khong phai nguon su that).
         cache.invalidatePrefix(ActorService.CACHE_PREFIX);
-        cache.invalidate(SimilarityResultsQueryService.CACHE_PREFIX + effectiveAssignmentId);
+        cache.invalidate(SimilarityResultQueryService.CACHE_PREFIX + effectiveAssignmentId);
 
         return new BatchUploadResponse(totalSuccess + totalFailed, totalSuccess, totalFailed, allResults);
     }

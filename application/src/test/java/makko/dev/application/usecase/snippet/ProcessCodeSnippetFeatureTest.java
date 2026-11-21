@@ -8,7 +8,7 @@ import static org.junit.jupiter.api.Assertions.assertTrue;
 
 class ProcessCodeSnippetFeatureTest {
 
-    private final ProcessCodeSnippetUseCase useCase = new ProcessCodeSnippetUseCase();
+    private final SnippetProcessingOrchestrator useCase = new SnippetProcessingOrchestrator();
 
     @Test
     void calculatesBasicCountsForCpp() {

@@ -1,7 +1,7 @@
 package makko.dev.application.service.detection;
 
 import makko.dev.application.service.lexer.CodeLexerService;
-import makko.dev.application.service.lexer.CodeTokenService;
+import makko.dev.application.service.lexer.CodeToken;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.entity.CodeSnippetToken;
 
@@ -70,8 +70,8 @@ public class TokenCloneDetectionService {
     public List<CloneMatch> detectClones(CodeSnippet snippet1, CodeSnippet snippet2) {
         // Tokenize cả 2 snippets
         // ✅ SỬA 2: Truyền thêm snippetId vào method tokenizeForClone
-        List<CodeTokenService> tokens1 = tokenizeForClone(snippet1.getNormalizedContent(), String.valueOf(snippet1.getCodeId()));
-        List<CodeTokenService> tokens2 = tokenizeForClone(snippet2.getNormalizedContent(), String.valueOf(snippet2.getCodeId()));
+        List<CodeToken> tokens1 = tokenizeForClone(snippet1.getNormalizedContent(), String.valueOf(snippet1.getCodeId()));
+        List<CodeToken> tokens2 = tokenizeForClone(snippet2.getNormalizedContent(), String.valueOf(snippet2.getCodeId()));
 
         if (tokens1.isEmpty() || tokens2.isEmpty()) {
             log.warn("Empty token list for snippet {} or {}", snippet1.getCodeId(), snippet2.getCodeId());
@@ -86,7 +86,7 @@ public class TokenCloneDetectionService {
         long startTime = System.currentTimeMillis();
 
         // ✅ OPTIMIZED: Hash-based candidate filtering để giảm từ O(N*M) xuống O(N+M) trung bình.
-        // CodeTokenService lưu hash (tính từ normalized text). Dùng hash làm key cho index.
+        // CodeToken lưu hash (tính từ normalized text). Dùng hash làm key cho index.
         // Xây dựng index: hash -> danh sách vị trí trong tokens2.
         java.util.Map<Long, List<Integer>> posInTokens2 = new java.util.HashMap<>();
         for (int j = 0; j < tokens2.size(); j++) {
@@ -117,10 +117,10 @@ public class TokenCloneDetectionService {
 
                     // Nếu độ dài match >= ngưỡng, ghi nhận là clone
                     if (match >= MIN_TOKENS) {
-                        CodeTokenService start1 = tokens1.get(i);
-                        CodeTokenService end1 = tokens1.get(i + match - 1);
-                        CodeTokenService start2 = tokens2.get(j);
-                        CodeTokenService end2 = tokens2.get(j + match - 1);
+                        CodeToken start1 = tokens1.get(i);
+                        CodeToken end1 = tokens1.get(i + match - 1);
+                        CodeToken start2 = tokens2.get(j);
+                        CodeToken end2 = tokens2.get(j + match - 1);
 
                         clones.add(new CloneMatch(
                                 start1.getLine(), end1.getLine(),
@@ -148,11 +148,11 @@ public class TokenCloneDetectionService {
 
     /**
      * Tokenize mã nguồn C/C++ bằng CLexerParse (Moore Machine).
-     * Trả về danh sách CodeTokenService với normalizedText đã được chuẩn hóa.
+     * Trả về danh sách CodeToken với normalizedText đã được chuẩn hóa.
      */
     // ✅ SỬA 3: Thêm tham số snippetId vào signature của method
-    private List<CodeTokenService> tokenizeForClone(String content, String snippetId) {
-        List<CodeTokenService> result = new ArrayList<>();
+    private List<CodeToken> tokenizeForClone(String content, String snippetId) {
+        List<CodeToken> result = new ArrayList<>();
         if (content == null || content.isBlank()) {
             return result;
         }
@@ -172,7 +172,7 @@ public class TokenCloneDetectionService {
                 String normalized = normalizeToken(raw);
 
                 // ✅ SỬA 6: Truyền đủ 5 tham số cho constructor (thêm snippetId vào vị trí thứ 3)
-                result.add(new CodeTokenService(
+                result.add(new CodeToken(
                         raw.getTokenData(),
                         normalized,
                         snippetId, // <-- Tham số mới được thêm vào
@@ -212,7 +212,7 @@ public class TokenCloneDetectionService {
     /**
      * Tạo preview của đoạn code clone để hiển thị trên UI (tối đa 100 ký tự)
      */
-    private String buildPreview(List<CodeTokenService> tokens, int start, int length) {
+    private String buildPreview(List<CodeToken> tokens, int start, int length) {
         StringBuilder preview = new StringBuilder();
         int limit = Math.min(length, 20); // Lấy tối đa 20 token đầu
         for (int k = 0; k < limit; k++) {

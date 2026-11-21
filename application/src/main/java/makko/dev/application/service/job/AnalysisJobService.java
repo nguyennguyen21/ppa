@@ -9,10 +9,10 @@ import com.fasterxml.jackson.databind.module.SimpleModule;
 import makko.dev.application.dto.request.AnalysisJobRequest;
 import makko.dev.application.dto.response.AnalysisJobResponse;
 import makko.dev.application.dto.response.SimilarityCalculationResponse;
-import makko.dev.application.service.similarity.SimilarityResultsQueryService;
-import makko.dev.application.usecase.plagiarism.CalculateSimilarityUseCase;
-import makko.dev.application.usecase.plagiarism.DetectAstPlagiarismUseCase;
-import makko.dev.application.usecase.plagiarism.DetectTokenClonesUseCase;
+import makko.dev.application.service.similarity.SimilarityResultQueryService;
+import makko.dev.application.usecase.similarity.CalculateSimilarityUseCase;
+import makko.dev.application.usecase.detection.DetectAstPlagiarismUseCase;
+import makko.dev.application.usecase.detection.DetectTokenClonesUseCase;
 import makko.dev.domain.entity.AnalysisJob;
 import makko.dev.domain.enums.AnalysisJobStatus;
 import makko.dev.domain.enums.AnalysisJobType;
@@ -54,7 +54,7 @@ public class AnalysisJobService {
     private final CalculateSimilarityUseCase calculateSimilarityUseCase;
     private final DetectTokenClonesUseCase detectTokenClonesUseCase;
     private final DetectAstPlagiarismUseCase detectAstPlagiarismUseCase;
-    private final SimilarityResultsQueryService similarityResultsQueryService;
+    private final SimilarityResultQueryService similarityResultQueryService;
     private final AnalysisJobEventPublisher eventPublisher;
     private final ObjectMapper objectMapper;
     private final int maxAttempts;
@@ -63,14 +63,14 @@ public class AnalysisJobService {
                               CalculateSimilarityUseCase calculateSimilarityUseCase,
                               DetectTokenClonesUseCase detectTokenClonesUseCase,
                               DetectAstPlagiarismUseCase detectAstPlagiarismUseCase,
-                              SimilarityResultsQueryService similarityResultsQueryService,
+                              SimilarityResultQueryService similarityResultQueryService,
                               AnalysisJobEventPublisher eventPublisher,
                               @Value("${ppa.jobs.max-attempts:3}") int maxAttempts) {
         this.repository = repository;
         this.calculateSimilarityUseCase = calculateSimilarityUseCase;
         this.detectTokenClonesUseCase = detectTokenClonesUseCase;
         this.detectAstPlagiarismUseCase = detectAstPlagiarismUseCase;
-        this.similarityResultsQueryService = similarityResultsQueryService;
+        this.similarityResultQueryService = similarityResultQueryService;
         this.eventPublisher = eventPublisher;
         // Spring Boot 4 dung Jackson 3 cho web layer, nen khong co bean
         // com.fasterxml.jackson.databind.ObjectMapper de inject. Tu tao
@@ -248,13 +248,13 @@ public class AnalysisJobService {
                     throw new IllegalStateException(response.message());
                 }
                 // Cap nhat cache de GET /similarity/results ngay sau do khong tinh lai.
-                similarityResultsQueryService.put(job.getAssignmentId(), response);
+                similarityResultQueryService.put(job.getAssignmentId(), response);
                 return response;
             }
             case TOKEN_CLONE -> {
                 detectTokenClonesUseCase.executeForAssignment(job.getAssignmentId());
                 // Du lieu tuong dong thay doi sau khi phat hien clone -> bo cache cu.
-                similarityResultsQueryService.invalidate(job.getAssignmentId());
+                similarityResultQueryService.invalidate(job.getAssignmentId());
                 Map<String, Object> summary = new LinkedHashMap<>();
                 summary.put("assignmentId", job.getAssignmentId());
                 summary.put("type", job.getType().name());

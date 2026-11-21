@@ -1,7 +1,7 @@
 package makko.dev.presentation.controller;
 
 import makko.dev.application.dto.response.AiHighlightResponse;
-import makko.dev.application.service.ai.AiHighlightService;
+import makko.dev.application.service.classification.AiHighlightService;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;

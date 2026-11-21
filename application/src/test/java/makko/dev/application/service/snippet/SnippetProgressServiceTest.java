@@ -33,7 +33,7 @@ class SnippetProgressServiceTest {
     void setUp() {
         snippetRepository = mock(CodeSnippetRepository.class);
         similarityResultRepository = mock(SimilarityResultRepository.class);
-        service = new SnippetProgressService(snippetRepository, similarityResultRepository);
+        service = new SnippetProgressService(snippetRepository, similarityResultRepository, null);
     }
 
     @Test

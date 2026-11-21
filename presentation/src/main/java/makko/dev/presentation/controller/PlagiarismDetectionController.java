@@ -1,6 +1,6 @@
 package makko.dev.presentation.controller;
 
-import makko.dev.application.usecase.plagiarism.DetectTokenClonesUseCase;
+import makko.dev.application.usecase.detection.DetectTokenClonesUseCase;
 import makko.dev.application.dto.response.TokenCloneDetectionResponse;
 import jakarta.validation.constraints.NotBlank;
 import org.slf4j.Logger;

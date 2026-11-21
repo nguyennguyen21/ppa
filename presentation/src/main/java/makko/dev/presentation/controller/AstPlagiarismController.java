@@ -1,6 +1,6 @@
 package makko.dev.presentation.controller;
 
-import makko.dev.application.usecase.plagiarism.DetectAstPlagiarismUseCase;
+import makko.dev.application.usecase.detection.DetectAstPlagiarismUseCase;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
