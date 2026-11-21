@@ -221,6 +221,8 @@ public class AiOriginClassificationService {
             }
             CodeFeatureMetrics metrics = metricsRepo.findByCodeSnippetId(codeId).orElse(null);
             if (metrics == null) {
+                log.warn("classifyAndSaveById({}): snippet has no code_feature_metrics; "
+                        + "run feature extraction/backfill first.", codeId);
                 return Optional.empty();
             }
             return classifyAndSave(snippet, metrics);
