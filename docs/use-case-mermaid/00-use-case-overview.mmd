@@ -1,0 +1,38 @@
+flowchart LR
+    Lecturer(["Giảng viên / Người vận hành"])
+    subgraph PPA["Hệ thống PPA – Phân tích mã nguồn C/C++"]
+        UC01(["Tiếp nhận bài nộp"])
+        UC02(["Xử lý và trích xuất đặc trưng"])
+        UC03(["Theo dõi tiến trình xử lý"])
+        UC04(["Phân tích độ tương đồng"])
+        UC05(["Phát hiện đoạn mã Token Clone"])
+        UC06(["Phân tích tương đồng AST"])
+        UC07(["Nhận diện nguồn gốc AI / Con người"])
+        UC08(["Xem dòng mã cần chú ý"])
+        UC09(["Đối chiếu với mã AI tham chiếu"])
+        UC10(["Xem quan hệ và cụm bài nộp"])
+        UC11(["Tra cứu và xem kết quả"])
+        UC12(["Quản lý thư viện mã AI mẫu"])
+        UC13(["Quản lý nhãn dữ liệu"])
+        UC14(["Huấn luyện và đánh giá mô hình"])
+        UC15(["Xem trạng thái mô hình"])
+    end
+    Lecturer --- UC01
+    Lecturer --- UC02
+    Lecturer --- UC03
+    Lecturer --- UC04
+    Lecturer --- UC05
+    Lecturer --- UC06
+    Lecturer --- UC07
+    Lecturer --- UC08
+    Lecturer --- UC09
+    Lecturer --- UC10
+    Lecturer --- UC11
+    Lecturer --- UC12
+    Lecturer --- UC13
+    Lecturer --- UC14
+    Lecturer --- UC15
+
+    Student(["Sinh viên – chủ thể dữ liệu bài nộp"])
+    StudentScope["Chưa có chức năng tương tác trực tiếp dành cho sinh viên"]
+    Student -.-> StudentScope

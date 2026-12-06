@@ -1,0 +1,35 @@
+<mxfile host="app.diagrams.net" agent="ChatGPT" version="24.7.17" type="device">
+  <diagram id="02-feature-extraction" name="02 – Trích xuất và xây dựng đặc trưng">
+    <mxGraphModel page="1" pageWidth="1000" pageHeight="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="part-title" value="02 – Trích xuất và xây dựng đặc trưng" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontColor=#000000;fontSize=22;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="25" width="840" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="snippet" value="&lt;&lt;Entity&gt;&gt;&#xA;CodeSnippet&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ id: Long&#xA;+ language: String&#xA;+ sourceCode: Text&#xA;+ assignmentId: String&#xA;+ status: String" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="120" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="metricsService" value="&lt;&lt;Service&gt;&gt;&#xA;SnippetMetricsService&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ calculateMetrics(code, language)&#xA;TrÃ­ch xuáº¥t bá»™ Ä‘áº·c trÆ°ng mÃ£ nguá»“n" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="540" y="120" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics" value="&lt;&lt;Entity&gt;&gt;&#xA;CodeFeatureMetrics&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ id: Long&#xA;+ feature values: 78 numeric features&#xA;+ featureVersion: String" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="390" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="featureBuilder" value="&lt;&lt;Component&gt;&gt;&#xA;MlFeatureVectorBuilder&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ toVector(metrics, featureService)&#xA;Chuyá»ƒn metrics thÃ nh vector Ä‘áº§u vÃ o" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="540" y="390" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="r7" value="Ä‘á»c mÃ£ nguá»“n" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="snippet" target="metricsService">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r8" value="lÆ°u / truy xuáº¥t Ä‘áº·c trÆ°ng" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="metricsService" target="metrics">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="r9" value="Ä‘áº§u vÃ o vector" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="metrics" target="featureBuilder">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

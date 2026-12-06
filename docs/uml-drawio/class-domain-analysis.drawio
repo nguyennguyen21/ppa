@@ -1,0 +1,39 @@
+<?xml version="1.0" encoding="UTF-8"?><mxfile host="app.diagrams.net" agent="ChatGPT" version="24.7.17" type="device"><diagram id="class-domain-analysis" name="Class – Domain and analysis"><mxGraphModel page="1" pageWidth="1160" pageHeight="950" grid="1" gridSize="10"><root><mxCell id="0"/><mxCell id="1" parent="0"/><mxCell id="actor" value="Actor
+────────────
++ id: Long
++ name: String
++ actorType: String
++ assignmentId: String" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="60" y="110" width="230" height="160" as="geometry"/></mxCell><mxCell id="snippet" value="CodeSnippet
+────────────
++ id: Long
++ fileName: String
++ language: String
++ sourceCode: Text
++ status: ProcessingStatus" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="370" y="110" width="260" height="180" as="geometry"/></mxCell><mxCell id="metrics" value="CodeFeatureMetrics
+────────────
++ id: Long
++ structural metrics
++ token / stylometry features" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="760" y="110" width="260" height="150" as="geometry"/></mxCell><mxCell id="job" value="AnalysisJob
+────────────
++ jobId: UUID
++ type: JobType
++ status: JobStatus
++ progress: Integer" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="60" y="430" width="230" height="160" as="geometry"/></mxCell><mxCell id="sim" value="SimilarityResult
+────────────
++ overallScore: Double
++ winnowingScore
++ cosineScore
++ structuralScore" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="370" y="430" width="260" height="160" as="geometry"/></mxCell><mxCell id="match" value="MatchedSegment
+────────────
++ startLineA / B
++ tokenCount: Integer
++ segmentType: String" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="760" y="430" width="260" height="160" as="geometry"/></mxCell><mxCell id="ai" value="AiOriginResult
+────────────
++ label: OriginLabel
++ probabilityAI: Double
++ modelVersion: String" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="370" y="740" width="260" height="150" as="geometry"/></mxCell><mxCell id="model" value="MlModelMetadata
+────────────
++ version: String
++ featureSchema
++ threshold: Double
++ evaluationMetrics" style="swimlane;html=1;rounded=0;startSize=28;horizontal=1;fillColor=#e1d5e7;strokeColor=#9673a6;fontSize=14;" vertex="1" parent="1"><mxGeometry x="760" y="740" width="260" height="150" as="geometry"/></mxCell><mxCell id="e0" value="1 owns/submits" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="actor" target="snippet"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e1" value="has metrics" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="snippet" target="metrics"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e2" value="targets *" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="job" target="snippet"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e3" value="produces 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="job" target="sim"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e4" value="contains 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="sim" target="match"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e5" value="classified 0..1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="snippet" target="ai"><mxGeometry relative="1" as="geometry"/></mxCell><mxCell id="e6" value="predicted by 1" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;endArrow=block;endFill=1;" edge="1" parent="1" source="ai" target="model"><mxGeometry relative="1" as="geometry"/></mxCell></root></mxGraphModel></diagram></mxfile>

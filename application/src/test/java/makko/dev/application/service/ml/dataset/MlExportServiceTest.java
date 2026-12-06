@@ -65,4 +65,23 @@ class MlExportServiceTest {
             assertFalse(testAssign.contains(a), "assignment leaked: " + a);
         }
     }
+    @Test
+    void splitByGroupExplainsLabelCountsWhenAssignmentsCannotFormValidSplit() {
+        List<Map<String, Object>> records = new ArrayList<>();
+        Map<String, Object> human = new LinkedHashMap<>();
+        human.put("codeId", 1);
+        human.put("assignmentId", "ASSIGNMENT_HUMAN_ONLY");
+        human.put("label", 0);
+        records.add(human);
+        Map<String, Object> ai = new LinkedHashMap<>();
+        ai.put("codeId", 2);
+        ai.put("assignmentId", "ASSIGNMENT_AI_ONLY");
+        ai.put("label", 1);
+        records.add(ai);
+        IllegalStateException error = assertThrows(IllegalStateException.class,
+                () -> MlExportService.splitByGroup(records, 0.2));
+        assertTrue(error.getMessage().contains("ASSIGNMENT_HUMAN_ONLY{Human=1, AI=0}"));
+        assertTrue(error.getMessage().contains("ASSIGNMENT_AI_ONLY{Human=0, AI=1}"));
+        assertTrue(error.getMessage().contains("không chia ngẫu nhiên từng snippet"));
+    }
 }

@@ -1,0 +1,21 @@
+flowchart TD
+    A([Người vận hành chạy ML Pipeline]) --> B[Export dữ liệu có nhãn Human / AI]
+    B --> C[Loại unknown, loại bản ghi trùng và chia nhóm assignment / actor]
+    C --> D[Kiểm tra rò rỉ assignment giữa train và test]
+    D --> E{Có dữ liệu train hợp lệ?}
+    E -- Không --> X[Dừng pipeline và báo lỗi dữ liệu]
+    E -- Có --> F[Tách train thành fit và validation theo nhóm]
+    F --> G[Loại feature phương sai bằng 0 trên fit]
+    G --> H{Đủ mẫu cho chọn feature?}
+    H -- Có --> I[Train tạm và permutation importance trên validation]
+    H -- Không --> J[Dùng toàn bộ feature candidate]
+    I --> K[Chọn tối đa 20 feature]
+    J --> K
+    K --> L[Train tạm trên fit và hiệu chỉnh threshold bằng validation với FPR mục tiêu]
+    L --> M[Train mô hình cuối trên toàn bộ train]
+    M --> N[Group-aware Cross Validation trên train]
+    N --> O[Đánh giá một lần trên test độc lập]
+    O --> P[Tính Accuracy, Precision, Recall, F1, AUC, FPR và Confusion Matrix]
+    P --> Q[Lưu model và model metadata]
+    Q --> R[Phân loại lại các snippet có nhãn]
+    R --> S([Hoàn tất])

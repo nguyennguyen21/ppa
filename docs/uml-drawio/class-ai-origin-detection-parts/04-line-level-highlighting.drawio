@@ -1,0 +1,30 @@
+<mxfile host="app.diagrams.net" agent="ChatGPT" version="24.7.17" type="device">
+  <diagram id="04-line-level-highlighting" name="04 – Phân tích và đánh dấu dòng mã">
+    <mxGraphModel page="1" pageWidth="1000" pageHeight="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="part-title" value="04 – Phân tích và đánh dấu dòng mã" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontColor=#000000;fontSize=22;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="25" width="840" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="snippet" value="&lt;&lt;Entity&gt;&gt;&#xA;CodeSnippet&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ id: Long&#xA;+ language: String&#xA;+ sourceCode: Text&#xA;+ assignmentId: String&#xA;+ status: String" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="120" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="highlightService" value="&lt;&lt;Service&gt;&gt;&#xA;AiHighlightService&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ highlightSnippet(codeId, threshold)&#xA;+ highlightCode(code, language, threshold)&#xA;+ highlightSnippets(codeIds, threshold)" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="540" y="120" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="lineService" value="&lt;&lt;Service&gt;&gt;&#xA;AiLineDetectionService&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ detectLines(code, threshold)&#xA;Heuristic Ä‘Ã¡nh dáº¥u dÃ²ng cáº§n chÃº Ã½" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="390" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="r6" value="dÃ¹ng Ä‘á»ƒ phÃ¢n tÃ­ch dÃ²ng" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="highlightService" target="lineService">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="r13" value="mÃ£ nguá»“n Ä‘á»ƒ Ä‘Ã¡nh giÃ¡ dÃ²ng" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="snippet" target="lineService">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

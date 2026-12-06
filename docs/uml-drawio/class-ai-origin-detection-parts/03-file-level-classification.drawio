@@ -1,0 +1,55 @@
+<mxfile host="app.diagrams.net" agent="ChatGPT" version="24.7.17" type="device">
+  <diagram id="03-file-level-classification" name="03 – Phân loại nguồn gốc ở cấp tệp">
+    <mxGraphModel page="1" pageWidth="1000" pageHeight="760" grid="1" gridSize="10" guides="1" tooltips="1" connect="1" arrows="1" fold="1" math="0" shadow="0">
+      <root>
+        <mxCell id="0" />
+        <mxCell id="1" parent="0" />
+        <mxCell id="part-title" value="03 – Phân loại nguồn gốc ở cấp tệp" style="text;html=1;align=center;verticalAlign=middle;whiteSpace=wrap;fillColor=none;strokeColor=none;fontColor=#000000;fontSize=22;fontStyle=1;" vertex="1" parent="1">
+          <mxGeometry x="80" y="25" width="840" height="45" as="geometry" />
+        </mxCell>
+        <mxCell id="snippet" value="&lt;&lt;Entity&gt;&gt;&#xA;CodeSnippet&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ id: Long&#xA;+ language: String&#xA;+ sourceCode: Text&#xA;+ assignmentId: String&#xA;+ status: String" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="120" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="metrics" value="&lt;&lt;Entity&gt;&gt;&#xA;CodeFeatureMetrics&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ id: Long&#xA;+ feature values: 78 numeric features&#xA;+ featureVersion: String" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="540" y="120" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="originService" value="&lt;&lt;Service&gt;&gt;&#xA;AiOriginClassificationService&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ predict(metrics)&#xA;+ classifyAndSave(snippet, metrics)&#xA;+ classifyAndSaveById(codeId)" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="390" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="featureBuilder" value="&lt;&lt;Component&gt;&gt;&#xA;MlFeatureVectorBuilder&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ toVector(metrics, featureService)&#xA;Chuyá»ƒn metrics thÃ nh vector Ä‘áº§u vÃ o" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="540" y="390" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="wekaService" value="&lt;&lt;Service&gt;&gt;&#xA;WekaClassificationService&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ predictFull(vector)&#xA;+ train(samples, featureNames)&#xA;+ evaluate(samples)&#xA;Weka / Random Forest" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="660" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="classification" value="&lt;&lt;Entity&gt;&gt;&#xA;CodeOriginClassification&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ id: Long&#xA;+ predictedOrigin: String&#xA;+ probabilityAI: Double&#xA;+ modelVersion: String&#xA;+ inferenceTimeMs: Double" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="540" y="660" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="modelMetadata" value="&lt;&lt;Model metadata&gt;&gt;&#xA;MlModelMetadata&#xA;â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€â”€&#xA;+ modelVersion: String&#xA;+ featureSchema: String&#xA;+ threshold: Double&#xA;+ evaluationMetrics: String" style="swimlane;html=1;rounded=0;startSize=32;horizontal=1;fillColor=#ffffff;strokeColor=#000000;fontColor=#000000;fontSize=13;" vertex="1" parent="1">
+          <mxGeometry x="100" y="930" width="360" height="190" as="geometry" />
+        </mxCell>
+        <mxCell id="r4" value="táº¡o vector" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="originService" target="featureBuilder">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="r5" value="dá»± Ä‘oÃ¡n" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="originService" target="wekaService">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r9" value="Ä‘áº§u vÃ o vector" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="metrics" target="featureBuilder">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r10" value="lÆ°u káº¿t quáº£ 0..*" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="snippet" target="classification">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+        <mxCell id="r11" value="káº¿t quáº£ theo phiÃªn báº£n" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="classification" target="modelMetadata">
+          <mxGeometry relative="1" as="geometry" />
+        </mxCell>
+        <mxCell id="r12" value="mÃ´ hÃ¬nh Ä‘Æ°á»£c náº¡p" style="edgeStyle=orthogonalEdgeStyle;rounded=0;html=1;jettySize=auto;orthogonalLoop=1;endArrow=open;endFill=0;strokeColor=#000000;fontColor=#000000;" edge="1" parent="1" source="wekaService" target="modelMetadata">
+          <mxGeometry relative="1" as="geometry">
+          </mxGeometry>
+        </mxCell>
+      </root>
+    </mxGraphModel>
+  </diagram>
+</mxfile>

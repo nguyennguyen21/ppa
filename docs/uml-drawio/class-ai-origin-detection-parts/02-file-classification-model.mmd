@@ -1,0 +1,76 @@
+classDiagram
+direction TB
+class AiOriginClassificationService {
+  -WekaClassificationService mlService
+  -FeatureEngineeringService featureEngineeringService
+  -CodeOriginClassificationRepository originRepo
+  -CodeFeatureMetricsRepository metricsRepo
+  -CodeSnippetRepository snippetRepo
+  -TransactionTemplate requiresNewTx
+  -boolean backfillEnabled
+  -int backfillBatchSize
+  +predict(CodeFeatureMetrics metrics) ClassificationResult
+  +classifyAndSave(CodeSnippet snippet, CodeFeatureMetrics metrics) Optional
+  +classifyAndSaveById(Integer codeId) Optional
+  +reclassifyAssignment(String assignmentId) int
+  +backfillMissingClassifications() void
+  +runBackfillOnce() int
+  +logPredictionDistribution() void
+  +isReady() boolean
+  +getModelVersion() String
+}
+class WekaClassificationService {
+  -RandomForest baselineModel
+  -RandomForest finalModel
+  -RandomForest ensembleModel
+  -String[] featureNames
+  -Instances header
+  -String modelVersion
+  -double aiThreshold
+  -double uncertainLow
+  -double uncertainHigh
+  +init() void
+  +resolveModelFile() File
+  +train(List samples, String[] featureNames) void
+  +predict(double[] features) Prediction
+  +predictFull(double[] fullFeatures) Prediction
+  +toModelSpace(double[] fullFeatures) double[]
+  +evaluate(List samples) EvaluationReport
+  +calibrateThreshold(List samples) double
+  +calibrateThresholdByFpr(List samples, double maxFpr) double
+  +save(File file) void
+  +load(File file) void
+  +isTrained() boolean
+  +getModelVersion() String
+  +getAiThreshold() double
+  +setThresholds(double aiThreshold, double uncertainLow, double uncertainHigh) void
+}
+class ClassificationResult {
+  +String label
+  +double aiProbability
+  +double humanProbability
+  +String modelVersion
+  +double inferenceTimeMs
+  +boolean uncertain
+  +boolean unknown
+  +unknownResult(String modelVersion) ClassificationResult
+}
+class Prediction {
+  +String label
+  +double probAi
+  +double probHuman
+  +unknown() Prediction
+  +isUnknown() boolean
+  +isUncertain() boolean
+  +confidence() double
+}
+AiOriginClassificationService --> WekaClassificationService : predicts
+AiOriginClassificationService --> FeatureEngineeringService : derives features
+AiOriginClassificationService ..> MlFeatureVectorBuilder : builds vector
+AiOriginClassificationService --> CodeOriginClassificationRepository : persists prediction
+AiOriginClassificationService --> CodeFeatureMetricsRepository : reads metrics
+AiOriginClassificationService --> CodeSnippetRepository : reads snippet
+AiOriginClassificationService ..> ClassificationResult : returns
+WekaClassificationService ..> Prediction : returns
+classDef bw fill:#ffffff,stroke:#000000,color:#000000;
+class AiOriginClassificationService,WekaClassificationService,ClassificationResult,Prediction bw;

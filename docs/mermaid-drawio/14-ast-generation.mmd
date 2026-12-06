@@ -1,0 +1,21 @@
+flowchart TD
+    A([Snippet đã có nội dung chuẩn hóa]) --> B{Có AstParserService?}
+    B -- Có --> C[Gọi parser C/C++ có kiểm soát]
+    C --> D{Tạo được AST?}
+    D -- Có --> E[Lưu AST JSON và thông tin parser]
+    D -- Không --> F{Ngôn ngữ không được hỗ trợ?}
+    F -- Có --> X[Bỏ qua fallback]
+    F -- Không --> G[Thử parser C++ thực thi ngoài]
+    B -- Không --> G
+    G --> H{Có executable parser?}
+    H -- Không --> I[Tạo Pseudo-AST bằng Java Regex]
+    H -- Có --> J[Ghi mã nguồn tạm và chạy parser]
+    J --> K{Exit code thành công và có JSON?}
+    K -- Có --> L[Đọc JSON và dựng AstNode]
+    K -- Không --> I
+    E --> M[Tính số node, độ sâu, node nhánh và node lá]
+    L --> M
+    I --> M
+    M --> N[Lưu AstAnalysis và quan hệ cha-con AstNode]
+    N --> O([AST sẵn sàng cho bước so sánh])
+    X --> P([Không tạo AST cho snippet])

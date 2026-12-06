@@ -1,0 +1,24 @@
+flowchart LR
+    Lecturer(["Giảng viên / Người vận hành"])
+    subgraph PPA["Hệ thống PPA – Phân tích mã nguồn C/C++"]
+        UC01(["Tải lên tệp mã nguồn"])
+        UC02(["Ghi nhận thông tin bài nộp"])
+        UC03(["Theo dõi tiến trình xử lý"])
+        UC04(["Tiền xử lý mã nguồn"])
+        UC05(["Trích xuất token và đặc trưng"])
+        UC06(["Phân loại nguồn gốc khi mô hình sẵn sàng"])
+    end
+    Lecturer --- UC01
+    Lecturer --- UC02
+    Lecturer --- UC03
+    Lecturer --- UC04
+    Lecturer --- UC05
+    Lecturer --- UC06
+    UC01 -. "«include»" .-> UC02
+    UC02 -. "«include»" .-> UC04
+    UC04 -. "«include»" .-> UC05
+    UC05 -. "«extend»" .-> UC06
+
+    Student(["Sinh viên – chủ thể dữ liệu bài nộp"])
+    StudentScope["Chưa có chức năng tương tác trực tiếp dành cho sinh viên"]
+    Student -.-> StudentScope

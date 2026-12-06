@@ -44,3 +44,10 @@ out/
 /backups/
 # Database backups
 /backups/
+
+### Model & dataset backups (auto-generated) ###
+*.bak.*
+*_bak_*
+/presentation/Data/bak_*/
+/presentation/ml/*.bak.*
+/ml/*.bak.*

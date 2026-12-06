@@ -1,0 +1,84 @@
+classDiagram
+direction TB
+class CodeSnippet {
+  -Integer codeId
+  -String language
+  -String fileName
+  -String rawContent
+  -String normalizedContent
+  -String assignmentId
+  -String digest
+  -SnippetStatus status
+  -CodeFeatureMetrics featureMetrics
+  -List~CodeOriginClassification~ originClassifications
+  +getCodeId() Integer
+  +getLanguage() String
+  +getRawContent() String
+  +getNormalizedContent() String
+  +getFeatureMetrics() CodeFeatureMetrics
+  +getOriginClassifications() List~CodeOriginClassification~
+}
+class CodeFeatureMetrics {
+  -Integer featureId
+  -CodeSnippet codeSnippet
+  -Integer statementCount
+  -Integer lineCount
+  -Integer functionCountFeat
+  -Integer variableCountFeat
+  -Integer parameterCount
+  -Integer loopCountFeat
+  -Integer conditionalCount
+  -BigDecimal averageLineLength
+  -BigDecimal functionLengthAvg
+  -BigDecimal nestingDepthAvg
+  -Integer cyclomaticComplexityFeat
+  -BigDecimal commentRatio
+  -BigDecimal indentationConsistency
+  -BigDecimal functionNamingConsistency
+  -BigDecimal variableNamingConsistency
+  -BigDecimal identifierEntropy
+  -BigDecimal uniqueTokenRatio
+  -BigDecimal indentationVariance
+  -BigDecimal magicNumberRatio
+  -String featureVersion
+  +getFeatureId() Integer
+  +getCodeSnippet() CodeSnippet
+  +getFeatureVersion() String
+}
+class CodeOriginClassification {
+  -Integer classificationId
+  -CodeSnippet codeSnippet
+  -String predictedOrigin
+  -BigDecimal confidenceScore
+  -String modelUsed
+  -String modelVersion
+  -BigDecimal inferenceTimeMs
+  -BigDecimal accuracy
+  -BigDecimal precisionMacro
+  -BigDecimal precisionMicro
+  -BigDecimal recall
+  -BigDecimal f1Score
+  -LocalDateTime createdAt
+  +getPredictedOrigin() String
+  +getConfidenceScore() BigDecimal
+  +getModelVersion() String
+}
+class CodeSnippetRepository {
+  <<interface>>
+  +findById(Integer id) Optional~CodeSnippet~
+}
+class CodeFeatureMetricsRepository {
+  <<interface>>
+  +findByCodeSnippetId(Integer codeId) Optional~CodeFeatureMetrics~
+}
+class CodeOriginClassificationRepository {
+  <<interface>>
+  +findLatestByCodeSnippetId(Integer codeId) Optional~CodeOriginClassification~
+}
+CodeSnippet "1" *-- "0..1" CodeFeatureMetrics : metrics
+CodeSnippet "1" *-- "0..*" CodeOriginClassification : classification history
+CodeFeatureMetricsRepository ..> CodeFeatureMetrics : queries
+CodeOriginClassificationRepository ..> CodeOriginClassification : queries
+CodeSnippetRepository ..> CodeSnippet : queries
+classDef bw fill:#ffffff,stroke:#000000,color:#000000;
+class CodeSnippet,CodeFeatureMetrics,CodeOriginClassification,CodeSnippetRepository,CodeFeatureMetricsRepository,CodeOriginClassificationRepository bw;

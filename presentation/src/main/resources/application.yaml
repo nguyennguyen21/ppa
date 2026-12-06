@@ -7,6 +7,10 @@ spring:
     virtual:
       enabled: true
 
+  mvc:
+    async:
+      request-timeout: 120s
+
   datasource:
     url: jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
     username: root
