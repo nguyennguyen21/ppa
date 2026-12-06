@@ -1,0 +1,18 @@
+flowchart TD
+    A([Yêu cầu phân loại snippet]) --> B{Model đã train và nạp?}
+    B -- Không --> C[Trả unknown, không tự gán nhãn]
+    B -- Có --> D{Có CodeFeatureMetrics?}
+    D -- Không --> C
+    D -- Có --> E[Tạo vector bằng MlFeatureVectorBuilder]
+    E --> F[Chọn đúng feature theo schema của model]
+    F --> G[Random Forest dự đoán phân phối xác suất]
+    G --> H[Lấy P(AI) và P(Human)]
+    H --> I{P(AI) nằm trong vùng không chắc chắn?}
+    I -- Có --> J[Gán nhãn trung gian]
+    I -- Không --> K{P(AI) >= threshold?}
+    K -- Có --> L[Gán nhãn AI]
+    K -- Không --> M[Gán nhãn Human]
+    J --> N[Lưu nhãn, P(AI), model version và inference time]
+    L --> N
+    M --> N
+    N --> O([Trả kết quả cho ứng dụng])

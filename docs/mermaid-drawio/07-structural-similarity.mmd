@@ -1,0 +1,13 @@
+flowchart TD
+    A([Metrics của hai snippet]) --> B{Có đủ cả hai bộ metrics?}
+    B -- Không --> Z[Trả 0]
+    B -- Có --> C[Đọc 6 thuộc tính cấu trúc]
+    C --> D[So sánh số dòng]
+    D --> E[So sánh số hàm]
+    E --> F[So sánh số vòng lặp]
+    F --> G[So sánh số điều kiện]
+    G --> H[So sánh Cyclomatic Complexity]
+    H --> I[So sánh số định danh duy nhất]
+    I --> J[Tính min / max cho từng thuộc tính]
+    J --> K[Lấy trung bình 6 điểm]
+    K --> L([Structural Similarity])

@@ -4,6 +4,7 @@
 
 PPA là dự án được phát triển bằng Java và Spring Boot, sử dụng Gradle để quản lý quá trình biên dịch, kiểm thử và đóng gói ứng dụng.
 
+**Ghi chú tên viết tắt:** PPA là tên viết tắt của hệ thống/ứng dụng được kiểm thử ở cả giao diện frontend và backend (PPA – Hệ thống phân tích mã nguồn C/C++). Trong các hình minh họa, "PPA" chỉ là tên ứng dụng được đánh giá, không phải tên mô hình học máy hay tên thuật toán.
 Dự án áp dụng **Clean Architecture kết hợp Gradle Multi-modules** nhằm phân chia trách nhiệm giữa các thành phần, giảm sự phụ thuộc giữa các lớp và giúp việc bảo trì, mở rộng hệ thống thuận tiện hơn.
 
 ## 2. Cấu trúc dự án

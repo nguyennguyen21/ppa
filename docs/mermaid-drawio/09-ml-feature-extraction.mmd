@@ -1,0 +1,12 @@
+flowchart TD
+    A([Mã nguồn / CodeFeatureMetrics]) --> B[Phân tích metrics cơ bản]
+    B --> C[Đặc trưng cấu trúc: dòng, hàm, vòng lặp, điều kiện, độ phức tạp]
+    B --> D[Đặc trưng phong cách: comment, naming, indentation, token]
+    B --> E[Đặc trưng lexical / stylometry]
+    C --> F[Tính derived features]
+    D --> F
+    E --> G[StylometryFeatureExtractor]
+    F --> H[Chuẩn hóa giá trị thiếu và ghép vector]
+    G --> H
+    H --> I[Ánh xạ theo FEATURE_NAMES và model schema]
+    I --> J([Vector đặc trưng đầu vào ML])

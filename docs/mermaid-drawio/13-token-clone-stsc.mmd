@@ -1,0 +1,23 @@
+flowchart TD
+    A([Hai snippet cùng ngôn ngữ tương thích]) --> B[Tokenize bằng CLexerParse]
+    B --> C[Loại TOKEN_EOF và PREPROCESSOR]
+    C --> D[Chuẩn hóa identifier / number / string / char thành placeholder]
+    D --> E{Danh sách token hai bên đều có dữ liệu?}
+    E -- Không --> Z[Không có clone]
+    E -- Có --> F[Tạo index hash token của snippet 2 theo vị trí]
+    F --> G[Duyệt từng token của snippet 1]
+    G --> H[Tìm vị trí ứng viên cùng hash trong snippet 2]
+    H --> I[So sánh token thực tế để xác nhận]
+    I --> J[Mở rộng hai dãy token liên tiếp giống nhau]
+    J --> K{Độ dài đoạn >= 20 token?}
+    K -- Có --> L[Lưu vị trí dòng, độ dài và preview đoạn clone]
+    K -- Không --> M[Bỏ qua đoạn ngắn]
+    L --> N{Còn ứng viên / token?}
+    M --> N
+    N -- Có --> G
+    N -- Không --> O[Tính maxMatch và tổng số token khớp]
+    O --> P[Tính điểm STSC bằng Dice với maxMatch]
+    P --> Q[Tính điểm tổng PlagiarismMatch bằng Dice với tổng token khớp]
+    Q --> R[Lưu kết quả cặp và từng MatchedSegment]
+    R --> S([Báo cáo đoạn token trùng])
+    Z --> S

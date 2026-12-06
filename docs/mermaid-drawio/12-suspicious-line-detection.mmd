@@ -1,0 +1,20 @@
+flowchart TD
+    A([Mã nguồn và P(AI) cấp file nếu có]) --> B[Tách mã thành các dòng và trích đặc trưng dòng]
+    B --> C{Dòng rỗng?}
+    C -- Có --> D[Bỏ qua khi lập danh sách nghi vấn]
+    C -- Không --> E[Tính điểm heuristic: identifier, naming, indentation, comment, literal và cấu trúc dòng]
+    E --> F{Line model được bật và dự đoán hợp lệ?}
+    F -- Có --> G[Điểm = 0.7 x P(AI dòng) + 0.3 x heuristic]
+    F -- Không --> H{Có P(AI) cấp file?}
+    H -- Có --> I[Điểm = 0.3 x P(AI file) + 0.7 x heuristic]
+    H -- Không --> J[Điểm = heuristic]
+    G --> K{Điểm >= threshold?}
+    I --> K
+    J --> K
+    K -- Có --> L[Thêm dòng, điểm và lý do vào danh sách]
+    K -- Không --> M[Không đưa vào danh sách nghi vấn]
+    L --> N{Còn dòng?}
+    M --> N
+    D --> N
+    N -- Có --> B
+    N -- Không --> O([Trả danh sách dòng nghi vấn])

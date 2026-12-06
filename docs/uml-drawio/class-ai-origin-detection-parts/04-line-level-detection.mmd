@@ -1,0 +1,56 @@
+classDiagram
+direction TB
+class AiLineDetectionService {
+  -LineLevelClassifierService lineModel
+  -boolean lineModelEnabled
+  +detectSuspiciousLines(String code, String language) List~LineSuspicion~
+  +detectSuspiciousLines(String code, String language, double threshold) List~LineSuspicion~
+  +detectSuspiciousLines(String code, String language, double threshold, double fileAiProbability) List~LineSuspicion~
+  -scoreAllLines(String code, double fileAiProbability) List~ScoredLine~
+  +scoreSnippet(String code) double
+  +scoreSnippet(String code, double fileAiProbability) double
+  +scoreSnippet(String code, String language) double
+  +isModelBased() boolean
+  -heuristicScore(String trimmed, String line) HeuristicScore
+}
+class LineSuspicion {
+  +int lineNumber
+  +double score
+  +String reason
+  +String lineText
+}
+class LineLevelClassifierService {
+  -Logistic classifier
+  -String[] featureNames
+  -Instances header
+  -String modelVersion
+  -LocalDateTime trainedAt
+  -String configuredModelPath
+  +init() void
+  +resolveModelFile() File
+  +train(List~LineSample~ samples, String[] featureNames) void
+  +predictAiProbability(double[] features) double
+  +evaluate(List~LineSample~ samples) String
+  +save(File file) void
+  +load(File file) void
+  +isTrained() boolean
+  +getModelVersion() String
+  +getFeatureNames() String[]
+}
+class LineFeatureExtractor {
+  +extract(String line, double relativeIndex, int nestingDepth)$ double[]
+  +extractFile(String code)$ List~double[]~
+  +extractFileWithNumbers(String code)$ List~LabelledLine~
+}
+class LabelledLine {
+  +int lineNumber
+  +String text
+  +double[] features
+  +boolean blank
+}
+AiLineDetectionService --> LineLevelClassifierService : model when enabled
+AiLineDetectionService ..> LineFeatureExtractor : static utility
+AiLineDetectionService ..> LineSuspicion : returns
+LineFeatureExtractor ..> LabelledLine : creates
+classDef bw fill:#ffffff,stroke:#000000,color:#000000;
+class AiLineDetectionService,LineSuspicion,LineLevelClassifierService,LineFeatureExtractor,LabelledLine bw;

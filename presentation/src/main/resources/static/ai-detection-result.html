@@ -1,0 +1,183 @@
+<!DOCTYPE html>
+<html lang="vi">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>PPA - Kết quả nhận diện AI/Con người</title>
+  <style>
+    :root { --bg:#f6f8fb; --card:#ffffff; --text:#17212b; --muted:#536170; --accent:#2878b5; --border:#d9e2ec; }
+    * { box-sizing: border-box; }
+    body { margin:0; font-family:Arial,sans-serif; background:var(--bg); color:var(--text); }
+    .wrap { max-width:980px; margin:32px auto; padding:0 16px; }
+    .card { background:var(--card); border:1px solid var(--border); border-radius:12px; padding:20px; margin-bottom:16px; box-shadow:0 2px 8px rgba(0,0,0,.04); }
+    h1 { margin:0 0 8px; font-size:24px; }
+    h2 { margin:0 0 12px; font-size:18px; }
+    p { margin:0 0 10px; line-height:1.5; }
+    .muted { color:var(--muted); font-size:14px; }
+    textarea { width:100%; min-height:180px; padding:12px; border:1px solid var(--border); border-radius:8px; font-family:Consolas,monospace; font-size:13px; resize:vertical; }
+    .row { display:flex; gap:12px; flex-wrap:wrap; align-items:center; }
+    input, select { padding:10px; border:1px solid var(--border); border-radius:8px; }
+    button { padding:10px 16px; border:none; border-radius:8px; background:var(--accent); color:#fff; font-weight:700; cursor:pointer; }
+    button:disabled { opacity:.6; cursor:not-allowed; }
+    .result { display:grid; grid-template-columns:repeat(auto-fit,minmax(180px,1fr)); gap:12px; }
+    .metric { background:#f8fafc; border:1px solid var(--border); border-radius:8px; padding:12px; }
+    .metric .label { font-size:12px; color:var(--muted); text-transform:uppercase; letter-spacing:.04em; }
+    .metric .value { font-size:20px; font-weight:700; margin-top:4px; }
+    .tag { display:inline-block; padding:4px 8px; border-radius:999px; background:#eef4fb; color:#1e3a8a; font-size:12px; margin-right:6px; }
+    .note { font-size:13px; color:var(--muted); }
+    .line { font-family:Consolas,monospace; font-size:12px; padding:6px 8px; border-bottom:1px solid #edf2f7; white-space:pre-wrap; }
+    .error { color:#b91c1c; }
+  </style>
+</head>
+<body>
+  <div class="wrap">
+    <div class="card">
+      <h1>PPA - Kết quả nhận diện AI / Con người</h1>
+      <p class="muted">
+        PPA là tên ứng dụng được kiểm thử ở cả giao diện frontend và backend. Kết quả chỉ hỗ trợ giảng viên xem xét, không phải bằng chứng tuyệt đối.
+      </p>
+      <p class="note">
+        Mô hình hiện tại sử dụng <strong id="featureCountText">đang tải...</strong> đặc trưng (lấy theo mô hình backend). Con số 34 là số mẫu kiểm tra, không phải số đặc trưng mô hình.
+      </p>
+    </div>
+
+    <div class="card">
+      <h2>Nhập mã nguồn để kiểm tra</h2>
+      <textarea id="code" placeholder="Dán mã C/C++ vào đây..."></textarea>
+      <div class="row" style="margin-top:12px;">
+        <select id="language">
+          <option value="cpp">C/C++</option>
+        </select>
+        <input id="threshold" type="number" step="0.01" min="0" max="1" value="0.5" placeholder="Ngưỡng">
+        <button id="runBtn" onclick="runHighlight()">Kiểm tra</button>
+      </div>
+      <p id="status" class="muted" style="margin-top:10px;"></p>
+    </div>
+
+    <div class="card" id="resultCard" style="display:none;">
+      <h2>Kết quả</h2>
+      <div class="result">
+        <div class="metric"><div class="label">Nhãn dự đoán</div><div class="value" id="prediction">-</div></div>
+        <div class="metric"><div class="label">Xác suất AI</div><div class="value" id="aiProb">-</div></div>
+        <div class="metric"><div class="label">Độ tin cậy</div><div class="value" id="confidence">-</div></div>
+        <div class="metric"><div class="label">Tổng số dòng</div><div class="value" id="totalLines">-</div></div>
+        <div class="metric"><div class="label">Dòng nghi vấn</div><div class="value" id="suspiciousCount">-</div></div>
+        <div class="metric"><div class="label">Phiên bản mô hình</div><div class="value" id="modelVersion" style="font-size:14px;">-</div></div>
+      </div>
+      <div style="margin-top:12px;">
+        <span class="tag" id="originSource">-</span>
+        <span class="tag" id="uncertainTag" style="display:none;">Không chắc chắn</span>
+        <span class="tag" id="lineModelTag" style="display:none;">Chấm dòng bằng model</span>
+      </div>
+      <h3 style="margin-top:16px;">Dòng cần chú ý</h3>
+      <div id="lines"></div>
+    </div>
+  </div>
+
+  <script>
+    async function runHighlight() {
+      const code = document.getElementById('code').value.trim();
+      const language = document.getElementById('language').value;
+      const threshold = parseFloat(document.getElementById('threshold').value || '0.5');
+      const status = document.getElementById('status');
+      const btn = document.getElementById('runBtn');
+
+      if (!code) {
+        status.textContent = 'Vui lòng nhập mã nguồn.';
+        status.className = 'muted error';
+        return;
+      }
+
+      btn.disabled = true;
+      status.textContent = 'Đang phân tích...';
+      status.className = 'muted';
+
+      try {
+        const resp = await fetch('/api/v1/ai/highlight', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ code, language, threshold })
+        });
+
+        if (!resp.ok) {
+          throw new Error('HTTP ' + resp.status);
+        }
+
+        const data = await resp.json();
+        renderResult(data);
+        status.textContent = 'Hoàn tất.';
+        status.className = 'muted';
+      } catch (e) {
+        status.textContent = 'Lỗi: ' + e.message;
+        status.className = 'muted error';
+      } finally {
+        btn.disabled = false;
+      }
+    }
+
+    function renderResult(data) {
+      document.getElementById('resultCard').style.display = 'block';
+      document.getElementById('prediction').textContent = data.overallPrediction || '-';
+      document.getElementById('aiProb').textContent = formatPercent(data.aiProbability);
+      document.getElementById('confidence').textContent = formatPercent(data.overallConfidence);
+      document.getElementById('totalLines').textContent = data.totalLines ?? '-';
+      document.getElementById('suspiciousCount').textContent = data.suspiciousLineCount ?? '-';
+      document.getElementById('modelVersion').textContent = data.modelVersion || 'chưa có';
+
+      document.getElementById('originSource').textContent = 'Nguồn: ' + (data.originSource || '-');
+
+      const uncertainTag = document.getElementById('uncertainTag');
+      uncertainTag.style.display = data.uncertain ? 'inline-block' : 'none';
+
+      const lineModelTag = document.getElementById('lineModelTag');
+      lineModelTag.style.display = data.lineModelUsed ? 'inline-block' : 'none';
+
+      const linesEl = document.getElementById('lines');
+      const lines = data.suspiciousLines || [];
+      if (lines.length === 0) {
+        linesEl.innerHTML = '<p class="muted">Không có dòng nghi vấn.</p>';
+      } else {
+        linesEl.innerHTML = lines.map(l =>
+          '<div class="line">Dòng ' + l.lineNumber + ' (điểm ' + Number(l.score).toFixed(4) + '): ' + escapeHtml(l.lineText || '') + '</div>'
+        ).join('');
+      }
+    }
+
+    function formatPercent(v) {
+      if (v === null || v === undefined || Number.isNaN(v)) return '-';
+      return (Number(v) * 100).toFixed(2) + '%';
+    }
+
+    function escapeHtml(s) {
+      return String(s).replace(/&/g,'&amp;').replace(/</g,'&lt;').replace(/>/g,'&gt;');
+    }
+
+    async function loadModelStatus() {
+      try {
+        const resp = await fetch('/api/v1/ml/status');
+        if (!resp.ok) return;
+        const data = await resp.json();
+        const count = data.featureCount;
+        const el = document.getElementById('featureCountText');
+        if (el && count !== undefined && count !== null) {
+          el.textContent = count;
+        } else if (el) {
+          el.textContent = 'không xác định';
+        }
+        const versionEl = document.getElementById('modelVersion');
+        if (versionEl && data.classificationModelVersion) {
+          // keep result version if already rendered; otherwise show current model version
+          if (versionEl.textContent === '-') {
+            versionEl.textContent = data.classificationModelVersion;
+          }
+        }
+      } catch (e) {
+        const el = document.getElementById('featureCountText');
+        if (el) el.textContent = 'không tải được';
+      }
+    }
+
+    document.addEventListener('DOMContentLoaded', loadModelStatus);
+  </script>
+</body>
+</html>

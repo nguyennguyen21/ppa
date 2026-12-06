@@ -1,0 +1,21 @@
+flowchart TD
+    A([Hai AST]) --> B{Cả hai AST null?}
+    B -- Có --> C[Điểm 100%]
+    B -- Không --> D{Một AST null?}
+    D -- Có --> E[Điểm 0%]
+    D -- Không --> F[Duyệt đệ quy từng cây]
+    F --> G[Tính subtree hash và subtree size]
+    G --> H[Đếm tần suất từng chữ ký hash + size]
+    H --> I[Hợp nhất tập chữ ký của hai cây]
+    I --> J[Tính intersection = tổng min(count1,count2)]
+    J --> K[Tính union = tổng max(count1,count2)]
+    K --> L[Thu thập subtree trùng có size >= 3]
+    L --> M[Sắp xếp giảm dần theo kích thước]
+    M --> N[Loại các kết quả con nằm trong subtree lớn đã chọn]
+    N --> O{Union > 0?}
+    O -- Có --> P[Similarity = intersection / union]
+    O -- Không --> Q[Giữ điểm mặc định 0]
+    P --> R([Điểm AST-CC và danh sách subtree khớp])
+    Q --> R
+    C --> R
+    E --> R

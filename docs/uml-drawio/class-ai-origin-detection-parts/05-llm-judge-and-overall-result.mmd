@@ -1,0 +1,40 @@
+classDiagram
+direction TB
+class AiOriginLlmJudgeService {
+  -ChatModel chatModel
+  -ObjectMapper objectMapper
+  -boolean enabled
+  -Map~String, JudgeResult~ cache
+  +isEnabled() boolean
+  +judge(String code, String language) JudgeResult
+  +parse(String raw) JudgeResult
+  -buildPrompt(String code, String language) String
+  -sha256(String input) String
+}
+class JudgeResult {
+  +String origin
+  +double confidence
+  +String reason
+  +boolean valid
+  +unavailable() JudgeResult
+}
+class Overall {
+  -String label
+  -Double aiProbability
+  -Double confidence
+  -String modelVersion
+  -String source
+  -boolean uncertain
+  +unknown() Overall
+}
+class AiHighlightService {
+  -AiOriginLlmJudgeService aiOriginLlmJudgeService
+  -AiOriginClassificationService aiOriginClassificationService
+  -applyJudgeIfNeeded(Overall overall, String code, String language) Overall
+  -fromPrediction(ClassificationResult result, String source) Overall
+}
+AiOriginLlmJudgeService ..> JudgeResult : returns
+AiHighlightService --> AiOriginLlmJudgeService : judge if uncertain
+AiHighlightService ..> Overall : updates result
+classDef bw fill:#ffffff,stroke:#000000,color:#000000;
+class AiOriginLlmJudgeService,JudgeResult,Overall,AiHighlightService bw;

@@ -1,0 +1,19 @@
+flowchart TD
+    A([Nhận assignmentId và threshold]) --> B[Lấy các snippet đã processed]
+    B --> C{Có ít nhất hai snippet?}
+    C -- Không --> Z[Trả báo cáo rỗng]
+    C -- Có --> D[Đọc AstAnalysis và dựng lại cây AstNode]
+    D --> E{Có ít nhất hai AST hợp lệ?}
+    E -- Không --> Z
+    E -- Có --> F[Sinh tất cả cặp AST i < j]
+    F --> G[AST-CC tính similarity và subtree khớp]
+    G --> H{Similarity >= threshold?}
+    H -- Có --> I[Chọn tối đa 5 subtree khớp lớn nhất]
+    I --> J[Thêm cặp vào báo cáo]
+    H -- Không --> K[Không đưa cặp vào danh sách kết quả]
+    J --> L{Còn cặp chưa so sánh?}
+    K --> L
+    L -- Có --> G
+    L -- Không --> M[Sắp xếp kết quả giảm dần theo similarity]
+    M --> N([Trả AST report])
+    Z --> N

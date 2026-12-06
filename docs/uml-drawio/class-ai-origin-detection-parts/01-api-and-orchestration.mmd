@@ -1,0 +1,64 @@
+classDiagram
+direction TB
+class AiHighlightController {
+  -AiHighlightService aiHighlightService
+  +highlightSnippet(Integer codeId, double threshold) ResponseEntity
+  +highlightSnippets(String codeIds, double threshold) ResponseEntity
+  +highlightCode(HighlightRequest req) ResponseEntity
+  -parseCodeIds(String raw) List~Integer~
+}
+class HighlightRequest {
+  +String code
+  +String language
+  +Double threshold
+}
+class AiHighlightService {
+  -AiLineDetectionService aiLineDetectionService
+  -CodeSnippetRepository codeSnippetRepository
+  -CodeOriginClassificationRepository originRepo
+  -AiOriginClassificationService aiOriginClassificationService
+  -AiOriginLlmJudgeService aiOriginLlmJudgeService
+  -SnippetMetricsService snippetMetricsService
+  +highlightSnippet(Integer codeId, double threshold) AiHighlightResponse
+  +highlightCode(String code, String language, double threshold) AiHighlightResponse
+  +highlightSnippets(List~Integer~ codeIds, double threshold) List~AiHighlightResponse~
+  -resolveOverallForSnippet(Integer codeId, CodeSnippet snippet, String code, String language) Overall
+  -resolveOverallForCode(String code, String language) Overall
+  -fromStored(CodeOriginClassification stored) Overall
+  -fromPrediction(ClassificationResult result, String source) Overall
+  -applyJudgeIfNeeded(Overall overall, String code, String language) Overall
+  -confidenceOf(String label, Double aiProbability) Double
+}
+class Overall {
+  -String label
+  -Double aiProbability
+  -Double confidence
+  -String modelVersion
+  -String source
+  -boolean uncertain
+  +unknown() Overall
+}
+class AiHighlightResponse {
+  +Integer codeId
+  +String overallPrediction
+  +Double overallConfidence
+  +Double heuristicScore
+  +int totalLines
+  +int suspiciousLineCount
+  +List~LineSuspicion~ suspiciousLines
+  +String originSource
+  +Double aiProbability
+  +String modelVersion
+  +boolean uncertain
+  +boolean lineModelUsed
+}
+AiHighlightController --> AiHighlightService : calls
+AiHighlightController ..> HighlightRequest : request body
+AiHighlightService ..> Overall : assembles
+AiHighlightService ..> AiHighlightResponse : returns
+AiHighlightService --> AiOriginClassificationService : file prediction
+AiHighlightService --> AiLineDetectionService : line scoring
+AiHighlightService --> AiOriginLlmJudgeService : judge if needed
+AiHighlightService --> SnippetMetricsService : metrics fallback
+classDef bw fill:#ffffff,stroke:#000000,color:#000000;
+class AiHighlightController,HighlightRequest,AiHighlightService,Overall,AiHighlightResponse bw;

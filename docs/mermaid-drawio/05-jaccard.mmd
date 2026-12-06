@@ -1,0 +1,20 @@
+flowchart TD
+    A([Hai tập fingerprint A, B]) --> B{A hoặc B null?}
+    B -- Có --> Z[Trả 0]
+    B -- Không --> C{Cả hai tập rỗng?}
+    C -- Có --> Y[Trả 100%]
+    C -- Không --> D{Một tập rỗng?}
+    D -- Có --> Z
+    D -- Không --> E[Sắp xếp hai tập hash]
+    E --> F[Khởi tạo i, j và intersection = 0]
+    F --> G{Còn phần tử ở cả hai tập?}
+    G -- Không --> H[Tính union = |A| + |B| - intersection]
+    G -- Có --> I[So sánh A[i] và B[j]]
+    I -- A[i] < B[j] --> J[Tăng i]
+    I -- A[i] > B[j] --> K[Tăng j]
+    I -- Bằng nhau --> L[Tăng intersection, i và j]
+    J --> G
+    K --> G
+    L --> G
+    H --> M[Tính intersection / union x 100%]
+    M --> N([Điểm Jaccard])

@@ -1,0 +1,16 @@
+flowchart TD
+    A([Nhận cặp CodeSnippet]) --> B[Đọc fingerprint và metrics của hai snippet]
+    B --> C[Tính Winnowing similarity bằng Jaccard]
+    B --> D[Tokenize nội dung chuẩn hóa và tính Cosine]
+    B --> E[So sánh 6 chỉ số cấu trúc]
+    C --> F[Tổng hợp điểm có trọng số]
+    D --> F
+    E --> F
+    F --> G[Truy vết các fingerprint trùng và dòng tương ứng]
+    G --> H[Phân mức severity]
+    H --> I{Điểm tổng >= threshold?}
+    I -- Có --> J[Đánh dấu cặp đạt ngưỡng]
+    I -- Không --> K[Đánh dấu cặp dưới ngưỡng]
+    J --> L[Lưu điểm, điểm thành phần, cấu hình và thời gian]
+    K --> L
+    L --> M([Trả kết quả cặp mã nguồn])

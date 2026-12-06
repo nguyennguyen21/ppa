@@ -1,0 +1,31 @@
+flowchart TD
+    A([Giảng viên tải mã nguồn]) --> B[Upload API tiếp nhận tệp và assignmentId]
+    B --> C{Tệp hợp lệ và lưu thành công?}
+    C -- Không --> C1[Trả trạng thái lỗi theo từng tệp]
+    C -- Có --> D[Lưu CodeSnippet và thông tin người nộp]
+    D --> E[Tiền xử lý và trích xuất metrics / token / fingerprint]
+    E --> F{Đã có model phân loại AI?}
+    F -- Có --> G[Tạo dự đoán nguồn gốc cấp snippet và lưu kết quả]
+    F -- Chưa --> G1[Giữ trạng thái unknown, không tự gán nhãn]
+    G --> H[Giảng viên tạo Analysis Job]
+    G1 --> H
+    H --> I[Worker lấy job từ hàng đợi]
+    I --> J{Loại tác vụ}
+    J -- SIMILARITY --> K[So sánh từng cặp snippet]
+    J -- TOKEN_CLONE --> L[Phát hiện đoạn token trùng]
+    J -- AST --> M[Phân tích AST và so sánh cấu trúc]
+    K --> N[Lưu kết quả và các đoạn trùng]
+    L --> N
+    M --> N
+    N --> O[Trả trạng thái / kết quả qua API và SSE]
+    O --> P[Giảng viên xem báo cáo tương đồng]
+    P --> Q[API AI Highlight truy xuất dự đoán và dòng nghi vấn]
+    Q --> R[Hiển thị nhãn, xác suất AI và vị trí dòng cần xem xét]
+    R --> S([Giảng viên tự đánh giá cuối cùng])
+
+    T([Người vận hành chạy ML Pipeline]) --> U[Export dữ liệu có nhãn Human / AI]
+    U --> V[Kiểm tra dữ liệu và chia train / test theo nhóm]
+    V --> W[Chọn đặc trưng và hiệu chỉnh threshold trên validation]
+    W --> X[Huấn luyện Random Forest và đánh giá trên test]
+    X --> Y[Lưu model, metadata và cập nhật phân loại]
+    Y -. Model mới dùng cho dự đoán tiếp theo .-> F

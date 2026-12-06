@@ -1,0 +1,45 @@
+classDiagram
+direction TB
+class FeatureEngineeringService {
+  +derive(CodeFeatureMetrics metrics) DerivedFeatures
+}
+class DerivedFeatures {
+  +BigDecimal commentDensity
+  +BigDecimal complexityDensity
+  +BigDecimal identifierDensity
+  +BigDecimal functionDensity
+  +BigDecimal variableDensity
+  +BigDecimal namingQualityScore
+  +BigDecimal aiStyleScore
+}
+class MlFeatureVectorBuilder {
+  +indexOf(String featureName)$ int
+  +toVector(CodeFeatureMetrics metrics, FeatureEngineeringService fe)$ double[]
+  +toModelVector(double[] fullVector, String[] featureNames)$ double[]
+  +toCandidateVector(double[] fullVector)$ double[]
+  +extractAstFeatures(AstNode root, boolean isValidAst)$ double[]
+}
+class SnippetMetricsService {
+  -FeatureMetricsCalculationService featureMetricsCalculationService
+  -AdvancedMetricsCalculationService advancedMetricsCalculationService
+  -SnippetMetricsQueryService snippetMetricsQueryService
+  -SnippetMetricsBackfillService snippetMetricsBackfillService
+  -TokenStopWordService tokenStopWordService
+  +calculateMetrics(String code, String language) CodeFeatureMetrics
+  +needsFunctionNameLength(CodeFeatureMetrics metrics) boolean
+  +calculateFunctionNameLengthAvg(String code) BigDecimal
+  +calculateAndSaveAdvancedMetrics(CodeSnippet snippet, CodeFeatureMetrics metrics) void
+  +recomputeFeatureMetrics(String assignmentId) int
+}
+class FeatureMetricsCalculationService {
+  +calculateMetrics(String code, String language) CodeFeatureMetrics
+  +needsFunctionNameLength(CodeFeatureMetrics metrics) boolean
+  +calculateFunctionNameLengthAvg(String code) BigDecimal
+}
+FeatureEngineeringService ..> DerivedFeatures : derives
+MlFeatureVectorBuilder ..> FeatureEngineeringService : calls
+MlFeatureVectorBuilder ..> CodeFeatureMetrics : reads
+SnippetMetricsService --> FeatureMetricsCalculationService : calculates basic metrics
+SnippetMetricsService ..> CodeFeatureMetrics : produces
+classDef bw fill:#ffffff,stroke:#000000,color:#000000;
+class FeatureEngineeringService,DerivedFeatures,MlFeatureVectorBuilder,SnippetMetricsService,FeatureMetricsCalculationService bw;

@@ -1,0 +1,17 @@
+flowchart TD
+    A([Mã nguồn]) --> B{Rỗng?}
+    B -- Có --> Z[Trả danh sách fingerprint rỗng]
+    B -- Không --> C[Xóa whitespace, lowercase và lưu line mapping]
+    C --> D{Độ dài sau tiền xử lý >= k?}
+    D -- Không --> Z
+    D -- Có --> E[Tạo các k-gram liên tiếp]
+    E --> F[Tính rolling hash Rabin-Karp cho từng k-gram]
+    F --> G[Đưa hash vào cửa sổ trượt kích thước w]
+    G --> H[Dùng monotonic deque tìm hash nhỏ nhất mỗi cửa sổ]
+    H --> I{Hash được chọn khác hash đã chọn trước?}
+    I -- Có --> J[Lưu fingerprint và số dòng gốc]
+    I -- Không --> K[Bỏ qua fingerprint lặp liên tiếp]
+    J --> L{Còn cửa sổ?}
+    K --> L
+    L -- Có --> G
+    L -- Không --> M([Danh sách fingerprint])

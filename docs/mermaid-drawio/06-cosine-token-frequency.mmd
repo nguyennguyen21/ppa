@@ -1,0 +1,15 @@
+flowchart TD
+    A([Hai đoạn mã đã chuẩn hóa]) --> B[Tokenize bằng CLexerParse]
+    B --> C[Loại COMMENT, EOF, PREPROCESSOR và WHITESPACE]
+    C --> D{Lexer lỗi hoặc không khả dụng?}
+    D -- Có --> E[Fallback tách token bằng biểu thức đơn giản]
+    D -- Không --> F[Giữ token hợp lệ và chuyển lowercase]
+    E --> G[Đếm tần suất từng token TF]
+    F --> G
+    G --> H[Tạo hợp từ vựng chung]
+    H --> I[Tạo hai vector tần suất trên cùng thứ tự từ vựng]
+    I --> J{Một vector có norm bằng 0?}
+    J -- Có --> K[Trả 0]
+    J -- Không --> L[Tính tích vô hướng và hai chuẩn vector]
+    L --> M[Cosine = dot / normA x normB]
+    M --> N([Điểm Cosine từ 0 đến 1])

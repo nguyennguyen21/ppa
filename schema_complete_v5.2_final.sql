@@ -2168,7 +2168,58 @@ UNION ALL
 SELECT 'duplicate classifications', COUNT(*)
 FROM (SELECT codesnippets_id FROM `code_origin_classification`
       GROUP BY codesnippets_id HAVING COUNT(*) > 1) d;
+-- 0. Tắt safe update mode cho session
+SET SQL_SAFE_UPDATES = 0;
 
+-- 1. Gán AI cho file bắt đầu bằng AI_ (hoặc gpt/claude/gemini/copilot/llm_)
+UPDATE `actor` a
+    JOIN `code_snippets` s ON s.actor_id = a.actor_id
+    SET a.actor_type = 'ai'
+WHERE (
+    SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'AI\_%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'gpt%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'claude%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'gemini%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'copilot%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'llm\_%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE '%\_ai'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE '%-ai'
+    )
+  AND a.actor_type <> 'ai';
+
+-- 2. Gán human cho file sinh viên
+UPDATE `actor` a
+    JOIN `code_snippets` s ON s.actor_id = a.actor_id
+    SET a.actor_type = 'human'
+WHERE (
+    SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'SV\_%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'SV-%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'human\_%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'human-%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'student\_%'
+   OR SUBSTRING_INDEX(SUBSTRING_INDEX(s.file_name, '/', -1), '\\', -1) LIKE 'student-%'
+    )
+  AND a.actor_type <> 'human';
+
+-- 3. Kiểm tra phân bố actor_type
+SELECT a.actor_type, COUNT(*) AS so_luong
+FROM actor a
+GROUP BY a.actor_type;
+
+-- 4. Kiểm tra theo assignment (thay EXAM_TRAIN_2026 bằng assignment của bạn)
+SELECT s.assignment_id, a.actor_type, COUNT(*) AS so_luong
+FROM code_snippets s
+         JOIN actor a ON a.actor_id = s.actor_id
+GROUP BY s.assignment_id, a.actor_type
+ORDER BY s.assignment_id, a.actor_type;
+
+-- 5. Kiểm tra snippet chưa có actor (actor_id NULL)
+SELECT COUNT(*) AS snippet_khong_co_actor
+FROM code_snippets
+WHERE actor_id IS NULL;
+
+-- 6. Bật lại safe mode (tùy chọn)
+SET SQL_SAFE_UPDATES = 1;
 -- ============================================================================
 --  KET THUC SCRIPT - schema_complete_v5.2_final.sql
 -- ============================================================================

@@ -1,0 +1,30 @@
+flowchart TD
+    A([Bắt đầu]) --> B[Nhận multipart files và assignmentId]
+    B --> C{Có tệp mã nguồn?}
+    C -- Không --> X[Trả lỗi yêu cầu]
+    C -- Có --> D[Lặp qua từng tệp]
+    D --> E[Kiểm tra tên, phần mở rộng và nội dung]
+    E --> F{Tệp hợp lệ?}
+    F -- Không --> G[Ghi nhận lỗi của tệp]
+    F -- Có --> H[Nhận diện ngôn ngữ và thông tin Actor]
+    H --> I[Lưu CodeSnippet]
+    I --> J[Đưa snippet vào quy trình xử lý / cập nhật trạng thái]
+    G --> K{Còn tệp khác?}
+    J --> K
+    K -- Có --> D
+    K -- Không --> L[Trả BatchUploadResponse]
+    L --> M([Kết thúc upload])
+
+    N([Yêu cầu phân tích]) --> O[Tạo AnalysisJob: QUEUED]
+    O --> P[Worker polling hàng đợi]
+    P --> Q{Có job và còn slot xử lý?}
+    Q -- Chưa --> P
+    Q -- Có --> R[Claim job và chuyển RUNNING]
+    R --> S{SIMILARITY / TOKEN_CLONE / AST}
+    S --> T[Chạy Use Case tương ứng]
+    T --> U{Thành công?}
+    U -- Có --> V[Lưu kết quả, COMPLETED]
+    U -- Không --> W[Ghi lỗi, FAILED hoặc retry theo chính sách]
+    V --> Z[Phát sự kiện trạng thái qua SSE]
+    W --> Z
+    Z --> AA([Kết thúc job])

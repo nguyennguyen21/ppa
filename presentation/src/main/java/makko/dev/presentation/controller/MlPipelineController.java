@@ -7,6 +7,7 @@ import makko.dev.application.service.ml.feature.MlFeatureImportanceService;
 import makko.dev.application.service.ml.scheduler.MlRetrainScheduler;
 import makko.dev.application.service.ml.model.WekaClassificationService;
 import makko.dev.application.usecase.ml.RunMlPipelineUseCase;
+import makko.dev.application.usecase.ml.RunSemiSupervisedExperimentUseCase;
 import makko.dev.application.service.snippet.analysis.SnippetMetricsService;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
@@ -26,6 +27,7 @@ public class MlPipelineController {
     private static final Logger log = LoggerFactory.getLogger(MlPipelineController.class);
 
     private final RunMlPipelineUseCase runMlPipelineUseCase;
+    private final RunSemiSupervisedExperimentUseCase runSemiSupervisedExperimentUseCase;
     private final WekaClassificationService classificationService;
     private final LineLevelClassifierService lineLevelClassifierService;
     private final AiLineDetectionService aiLineDetectionService;
@@ -34,6 +36,7 @@ public class MlPipelineController {
     private final AiOriginClassificationService aiOriginClassificationService;
 
     public MlPipelineController(RunMlPipelineUseCase runMlPipelineUseCase,
+                                RunSemiSupervisedExperimentUseCase runSemiSupervisedExperimentUseCase,
                                 WekaClassificationService classificationService,
                                 LineLevelClassifierService lineLevelClassifierService,
                                 AiLineDetectionService aiLineDetectionService,
@@ -41,6 +44,7 @@ public class MlPipelineController {
                                 SnippetMetricsService snippetMetricsService,
                                 AiOriginClassificationService aiOriginClassificationService) {
         this.runMlPipelineUseCase = runMlPipelineUseCase;
+        this.runSemiSupervisedExperimentUseCase = runSemiSupervisedExperimentUseCase;
         this.classificationService = classificationService;
         this.lineLevelClassifierService = lineLevelClassifierService;
         this.aiLineDetectionService = aiLineDetectionService;
@@ -78,6 +82,11 @@ public class MlPipelineController {
             body.put("lineMetrics", r.lineMetrics);
             body.put("classificationRowsUpserted", r.classificationRowsUpserted);
             body.put("topFeatures", describeImportances(r));
+            body.put("featureStability", r.featureStability);
+            body.put("featureSelectionFrequency", r.featureSelectionFrequency);
+            body.put("modelComparison", r.modelComparison);
+            body.put("modelComparisonResults", r.modelComparisonResults);
+            body.put("algorithmComparison", r.algorithmComparison);
             body.put("kmeansClusters", r.kmeansClusters);
             body.put("dbscanClusters", r.dbscanClusters);
             body.put("dbscanNoise", r.dbscanNoise);
@@ -98,6 +107,7 @@ public class MlPipelineController {
         body.put("classificationModel", classificationService.describe());
         body.put("classificationModelVersion", classificationService.getModelVersion());
         body.put("classificationReady", classificationService.isTrained());
+        body.put("featureCount", classificationService.getFeatureNames().length);
         body.put("aiThreshold", classificationService.getAiThreshold());
         body.put("uncertainLow", classificationService.getUncertainLow());
         body.put("uncertainHigh", classificationService.getUncertainHigh());
@@ -179,6 +189,35 @@ public class MlPipelineController {
         body.put("modelVersion", classificationService.getModelVersion());
         body.put("elapsedMs", System.currentTimeMillis() - start);
         return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Chay thuc nghiem semi-supervised (Pipeline 1 vs Pipeline 2) tren dataset
+     * hien co (train.json/test.json). Khong thay doi DB, khong ghi de model.
+     */
+    @PostMapping("/semisupervised/run")
+    public ResponseEntity<Map<String, Object>> runSemiSupervised(
+            @RequestParam(value = "dataDir", required = false) String dataDir,
+            @RequestParam(value = "confidenceThreshold", defaultValue = "0.9") double confidenceThreshold) {
+        try {
+            long start = System.currentTimeMillis();
+            makko.dev.application.service.ml.semisupervised.SemiSupervisedConfig cfg =
+                    new makko.dev.application.service.ml.semisupervised.SemiSupervisedConfig(
+                            confidenceThreshold, 0.5, 300, 42, 100);
+            RunSemiSupervisedExperimentUseCase.Result r =
+                    runSemiSupervisedExperimentUseCase.run(dataDir, cfg, null);
+            Map<String, Object> body = new LinkedHashMap<>();
+            body.put("dataDir", r.dataDir);
+            body.put("trainSize", r.trainSize);
+            body.put("testSize", r.testSize);
+            body.put("scenarios", r.summary.get("scenarios"));
+            body.put("elapsedMs", System.currentTimeMillis() - start);
+            return ResponseEntity.ok(body);
+        } catch (Exception e) {
+            Map<String, Object> err = new LinkedHashMap<>();
+            err.put("error", e.getMessage());
+            return ResponseEntity.internalServerError().body(err);
+        }
     }
 
     private List<Map<String, Object>> describeImportances(RunMlPipelineUseCase.Result r) {
