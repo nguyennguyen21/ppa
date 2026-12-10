@@ -1,4 +1,4 @@
-description = 'Infrastructure - Database, AI, ML và plagiarism'
+description = 'Infrastructure - Database, AI, ML v├á plagiarism'
 
 dependencies {
     implementation project(':domain')
@@ -13,6 +13,7 @@ dependencies {
 
     runtimeOnly 'com.mysql:mysql-connector-j'
     implementation 'org.antlr:antlr4-runtime:4.13.1'
+    implementation 'com.fasterxml.jackson.core:jackson-databind:2.15.4'
     compileOnly 'org.projectlombok:lombok:1.18.42'
     annotationProcessor 'org.projectlombok:lombok:1.18.42'
     implementation 'com.mysql:mysql-connector-j:8.3.0'
@@ -24,3 +25,4 @@ dependencies {
 
 
 }
+
