@@ -1,6 +1,7 @@
 package makko.dev.application.service.ml.model;
 import makko.dev.application.service.ml.feature.MlFeatureVectorBuilder;
 import makko.dev.application.service.ml.model.WekaClassificationService;
+import makko.dev.application.service.ml.evaluation.ClassificationDecision;
 import makko.dev.application.service.ml.evaluation.GroupFoldAssigner;
 
 import jakarta.annotation.PostConstruct;
@@ -18,6 +19,7 @@ import java.io.File;
 import java.io.IOException;
 import java.nio.file.Files;
 import java.nio.file.Path;
+import java.nio.file.AtomicMoveNotSupportedException;
 import java.nio.file.StandardCopyOption;
 import java.time.LocalDateTime;
 import java.time.format.DateTimeFormatter;
@@ -69,12 +71,22 @@ public class WekaClassificationService {
     private String[] featureNames;
     private Instances header;
     private String modelVersion = "untrained";
+    private String modelPath;
+    private String modelHash;
     private double aiThreshold = 0.50;
     private double uncertainLow = DEFAULT_UNCERTAIN_LOW;
     private double uncertainHigh = DEFAULT_UNCERTAIN_HIGH;
 
     private final String configuredModelPath;
     private final int staleModelDays;
+
+    /**
+     * Nguon nguong duy nhat. Field injection de khong doi constructor cua
+     * service (nhieu test tao truc tiep). Khi null (test/standalone), dung
+     * gia tri mac dinh cua service.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private makko.dev.application.service.classification.ClassificationPolicy classificationPolicy;
 
     public WekaClassificationService(
             @Value("${ppa.ml.model-path:ml/model_bundle.weka}") String configuredModelPath,
@@ -89,6 +101,9 @@ public class WekaClassificationService {
 
     @PostConstruct
     public void init() {
+        // Cau hinh la nguon su that: ap truoc khi load, va ap lai sau load de
+        // bundle cu khong keo nguong da luu de len cau hinh hanh chinh.
+        applyPolicyThresholds();
         File modelFile = resolveModelFile();
         if (modelFile == null || !modelFile.isFile()) {
             log.warn("ML model chua ton tai ({}). Cac API AI-origin se tra 'unknown' "
@@ -96,7 +111,10 @@ public class WekaClassificationService {
             return;
         }
         try {
+            log.info("Resolved classification model path: {} (configured='{}')",
+                    modelFile.getAbsolutePath(), configuredModelPath);
             load(modelFile);
+            applyPolicyThresholds();
             warnIfStale(modelFile);
             if (getModelVersion() != null && getModelVersion().startsWith("legacy")) {
                 log.warn("ML model {} is LEGACY (version={}). It was created before feature-schema versioning; "
@@ -124,24 +142,13 @@ public class WekaClassificationService {
     }
 
     /**
-     * Tim file model theo thu tu: duong dan cau hinh -> thu muc hien tai ->
-     * thu muc cha (truong hop chay tu module presentation).
+     * Tim file model theo mot vi tri duy nhat: duong dan cau hinh duoc neo vao
+     * project root (xem {@link ModelPathResolver}). Khong con fallback sang
+     * {@code presentation/ml} de tranh nap nham model cu khi chay tu module
+     * presentation.
      */
     public File resolveModelFile() {
-        List<File> candidates = new ArrayList<>();
-        if (configuredModelPath != null && !configuredModelPath.isBlank()) {
-            candidates.add(new File(configuredModelPath));
-            candidates.add(new File("..", configuredModelPath));
-        }
-        candidates.add(new File("ml/model_bundle.weka"));
-        candidates.add(new File("../ml/model_bundle.weka"));
-        candidates.add(new File("../../ml/model_bundle.weka"));
-        for (File f : candidates) {
-            if (f.isFile()) {
-                return f;
-            }
-        }
-        return candidates.isEmpty() ? null : candidates.get(0);
+        return ModelPathResolver.resolve(configuredModelPath, "ml/model_bundle.weka");
     }
 
     // =====================================================================
@@ -173,42 +180,50 @@ public class WekaClassificationService {
 
     /** Train baseline + final models. */
     public void train(List<TrainingSample> samples, String[] featureNames) throws Exception {
-        // Reset nguong de tranh phu thuoc model cu.
-        this.aiThreshold = 0.50;
-        this.uncertainLow = DEFAULT_UNCERTAIN_LOW;
-        this.uncertainHigh = DEFAULT_UNCERTAIN_HIGH;
         if (samples == null || samples.isEmpty()) {
             throw new IllegalArgumentException("Khong co mau training");
         }
         if (featureNames == null || featureNames.length == 0) {
             throw new IllegalArgumentException("Danh sach feature rong");
         }
-        this.featureNames = featureNames;
-        this.header = buildHeader(featureNames);
-        this.modelVersion = generateModelVersion();
-        this.aiThreshold = 0.50;
 
-        Instances data = buildInstances(samples, featureNames);
+        // Xay dung model vao bien cuc bo, chi publish khi CA BA model build
+        // thanh cong. Truoc day service bi ghi de truc tiep: neu build loi giua
+        // chung, isTrained() van true nhung model chua build / header lech
+        // feature -> moi predict() am tham tra "unknown" cho toi khi restart.
+        String[] nextFeatureNames = featureNames.clone();
+        Instances nextHeader = buildHeader(nextFeatureNames);
+        String nextVersion = generateModelVersion();
+        Instances data = buildInstances(samples, nextFeatureNames);
 
-        baselineModel = new RandomForest();
-        baselineModel.setNumIterations(100);
-        baselineModel.setSeed(42);
-        baselineModel.buildClassifier(data);
-        log.info("Baseline RF trained: {} iterations, featureCount={}",
-                baselineModel.getNumIterations(), featureNames.length);
+        RandomForest nextBaseline = new RandomForest();
+        nextBaseline.setNumIterations(100);
+        nextBaseline.setSeed(42);
+        nextBaseline.buildClassifier(data);
 
-        finalModel = new RandomForest();
-        finalModel.setNumIterations(300);
-        finalModel.setSeed(42);
-        finalModel.buildClassifier(data);
-        log.info("Final RF trained: {} iterations, featureCount={}",
-                finalModel.getNumIterations(), featureNames.length);
+        RandomForest nextFinal = new RandomForest();
+        nextFinal.setNumIterations(500);
+        nextFinal.setSeed(42);
+        nextFinal.buildClassifier(data);
 
-        ensembleModel = new RandomForest();
-        ensembleModel.setNumIterations(150);
-        ensembleModel.setSeed(7);
-        ensembleModel.buildClassifier(data);
-        log.info("Ensemble partner RF trained: {} iterations", ensembleModel.getNumIterations());
+        RandomForest nextEnsemble = new RandomForest();
+        nextEnsemble.setNumIterations(250);
+        nextEnsemble.setSeed(7);
+        nextEnsemble.buildClassifier(data);
+
+        // Commit trang thai moi sau khi da chac chan ca 3 model san sang.
+        this.featureNames = nextFeatureNames;
+        this.header = nextHeader;
+        this.modelVersion = nextVersion;
+        this.baselineModel = nextBaseline;
+        this.finalModel = nextFinal;
+        this.ensembleModel = nextEnsemble;
+        // Reset nguong de tranh phu thuoc model cu; ClassificationPolicy la
+        // nguon su that, neu khong co (test/standalone) thi dung mac dinh.
+        applyPolicyThresholds();
+        log.info("Trained models: baseline={} iters, final={} iters, ensemble={} iters, featureCount={}",
+                nextBaseline.getNumIterations(), nextFinal.getNumIterations(),
+                nextEnsemble.getNumIterations(), nextFeatureNames.length);
     }
 
     // =====================================================================
@@ -245,14 +260,10 @@ public class WekaClassificationService {
             }
             double probHuman = dist.length > 0 ? dist[0] : 0.0;
             double probAi = dist.length > 1 ? dist[1] : 0.0;
-            String label;
-            if (probAi >= uncertainHigh) {
-                label = "ai";
-            } else if (probAi <= uncertainLow) {
-                label = "human";
-            } else {
-                label = "trung gian";
-            }
+            // Dung chung mot quy tac voi ClassificationDecision:
+            // [0, low) = human, [low, aiThreshold) = trung gian, [aiThreshold, 1] = ai.
+            // aiThreshold la nguon duy nhat de API/bao cao va quyet dinh khop nhau.
+            String label = ClassificationDecision.decide(probAi, uncertainLow, aiThreshold);
             return new Prediction(label, probHuman, probAi);
         } catch (Exception e) {
             log.warn("Predict failed: {}", e.getMessage());
@@ -312,9 +323,11 @@ public class WekaClassificationService {
         public String toString() {
             return String.format(
                     "accuracy=%.4f, precisionMacro=%.4f, recallMacro=%.4f, f1Macro=%.4f, "
-                            + "precisionMicro=%.4f, recallMicro=%.4f, f1Micro=%.4f, AUC=%.4f, %s",
+                            + "precisionMicro=%.4f, recallMicro=%.4f, f1Micro=%.4f, AUC=%.4f, "
+                            + "coverage=%.4f, uncertain=%d/%d, %s",
                     accuracy, precisionMacro, recallMacro, f1Macro,
-                    precisionMicro, recallMicro, f1Micro, auc, confusionMatrix());
+                    precisionMicro, recallMicro, f1Micro, auc,
+                    coverage, uncertainCount, supportAi + supportHuman, confusionMatrix());
         }
     }
 
@@ -324,7 +337,7 @@ public class WekaClassificationService {
      */
     public EvaluationReport evaluate(List<TrainingSample> samples) {
         EvaluationReport r = new EvaluationReport();
-        r.threshold = uncertainHigh;
+        r.threshold = aiThreshold;
         if (samples == null || samples.isEmpty()) {
             return r;
         }
@@ -335,8 +348,11 @@ public class WekaClassificationService {
             Prediction p = predict(s.features);
             double pAi = p.probAi;
             boolean actualAi = s.label == 1;
-            boolean predAi = pAi >= uncertainHigh;
-            boolean isUncertain = pAi > uncertainLow && pAi < uncertainHigh;
+            // Dung cung quy tac bien voi predict(): low thuoc ve trung gian,
+            // aiThreshold la nguong AI duy nhat.
+            String decided = ClassificationDecision.decide(pAi, uncertainLow, aiThreshold);
+            boolean isUncertain = ClassificationDecision.isUncertain(decided);
+            boolean predAi = ClassificationDecision.AI.equals(decided);
             if (isUncertain) uncertain++;
             if (actualAi) {
                 r.supportAi++;
@@ -349,6 +365,10 @@ public class WekaClassificationService {
             }
         }
         int n = samples.size();
+        // Cac mau "trung gian" khong nam trong confusion matrix (tp/fp/tn/fn), nen
+        // accuracy/micro phai dung mau so la so mau da phan loai, neu khong chi so
+        // bi lech dung bang uncertain/n so voi ma tran da in.
+        int classified = tp + fp + tn + fn;
         double precisionAi = safeDiv(tp, tp + fp);
         double recallAi = safeDiv(tp, tp + fn);
         double f1Ai = safeF1(precisionAi, recallAi);
@@ -362,11 +382,11 @@ public class WekaClassificationService {
         r.falseNegative = fn;
         r.uncertainCount = uncertain;
         r.coverage = n == 0 ? 0.0 : (double) (n - uncertain) / n;
-        r.accuracy = safeDiv(tp + tn, n);
+        r.accuracy = safeDiv(tp + tn, classified);
         r.precisionMacro = (precisionAi + precisionHuman) / 2.0;
         r.recallMacro = (recallAi + recallHuman) / 2.0;
         r.f1Macro = (f1Ai + f1Human) / 2.0;
-        r.precisionMicro = safeDiv(tp + tn, n);
+        r.precisionMicro = safeDiv(tp + tn, classified);
         r.recallMicro = r.precisionMicro;
         r.f1Micro = r.precisionMicro;
         r.auc = auc(posScores, negScores);
@@ -462,7 +482,11 @@ public class WekaClassificationService {
                 bestThreshold = t;
             }
         }
-        this.aiThreshold = bestThreshold;
+        this.aiThreshold = clamp01(bestThreshold);
+        // Giu uncertainLow/High dong bo voi aiThreshold, neu khong predict() van
+        // dung nguong cu va gia tri calibrate bi mat khi save/load.
+        this.uncertainLow = clamp01(Math.max(0.05, bestThreshold - 0.1));
+        this.uncertainHigh = clamp01(bestThreshold);
         log.info("Calibrated AI threshold={} (validation F1={})", bestThreshold, bestF1);
         return bestThreshold;
     }
@@ -473,21 +497,32 @@ public class WekaClassificationService {
 
     public void save(File f) throws Exception {
         if (f == null) throw new IllegalArgumentException("Model file null");
-        f.getParentFile().mkdirs();
+        File parent = f.getParentFile();
+        if (parent != null) parent.mkdirs();
         backupExisting(f);
         File tmp = new File(f.getAbsolutePath() + ".tmp");
         SerializationHelper.write(tmp.getAbsolutePath(), new Object[] {
                 baselineModel, finalModel, ensembleModel, featureNames, header,
                 modelVersion, aiThreshold, uncertainLow, uncertainHigh
         });
-        // atomic replace
-        if (f.exists()) f.delete();
-        if (!tmp.renameTo(f)) {
-            java.nio.file.Files.copy(tmp.toPath(), f.toPath(), java.nio.file.StandardCopyOption.REPLACE_EXISTING);
-            tmp.delete();
+        // Replace atomically when the filesystem supports it. Never delete the
+        // last known-good bundle before the new bundle is ready to take its place.
+        Path temporaryPath = tmp.toPath();
+        Path targetPath = f.toPath();
+        try {
+            try {
+                Files.move(temporaryPath, targetPath,
+                        StandardCopyOption.ATOMIC_MOVE, StandardCopyOption.REPLACE_EXISTING);
+            } catch (AtomicMoveNotSupportedException unsupported) {
+                Files.move(temporaryPath, targetPath, StandardCopyOption.REPLACE_EXISTING);
+            }
+        } finally {
+            Files.deleteIfExists(temporaryPath);
         }
-        log.info("Saved classification model: {} (version={}, threshold={})",
-                f, modelVersion, aiThreshold);
+        this.modelPath = f.getAbsolutePath();
+        this.modelHash = ModelPathResolver.sha256(f);
+        log.info("Saved classification model: {} (version={}, threshold={}, sha256={})",
+                f, modelVersion, aiThreshold, abbreviateHash(modelHash));
     }
 
     @SuppressWarnings("unchecked")
@@ -496,33 +531,53 @@ public class WekaClassificationService {
         if (arr == null || arr.length < 5) {
             throw new IllegalStateException("Model bundle khong hop le: " + f);
         }
-        this.baselineModel = (RandomForest) arr[0];
-        this.finalModel = (RandomForest) arr[1];
-        this.ensembleModel = (RandomForest) arr[2];
-        this.featureNames = (String[]) arr[3];
-        this.header = (Instances) arr[4];
-        if (arr.length >= 6 && arr[5] instanceof String s) {
-            this.modelVersion = s;
-        } else {
-            this.modelVersion = "legacy-" + f.lastModified();
-        }
+        // Doc vao bien cuc bo truoc, chi commit khi bundle da qua validate.
+        // Neu gan truc tiep vao field roi validate that bai, service se o trang
+        // thai "nua vo": isTrained() tra true nhung header/featureNames lech,
+        // dan den du doan sai ma khong co exception.
+        RandomForest loadedBaseline = (RandomForest) arr[0];
+        RandomForest loadedFinal = (RandomForest) arr[1];
+        RandomForest loadedEnsemble = (RandomForest) arr[2];
+        String[] loadedFeatureNames = (String[]) arr[3];
+        Instances loadedHeader = (Instances) arr[4];
+        String loadedVersion = (arr.length >= 6 && arr[5] instanceof String s)
+                ? s : "legacy-" + f.lastModified();
+        // Giu nguong hien tai neu bundle cu khong luu nguong.
+        double loadedAiThreshold = aiThreshold;
+        double loadedUncertainLow = uncertainLow;
         if (arr.length >= 7 && arr[6] instanceof Number n) {
-            this.aiThreshold = n.doubleValue();
+            loadedAiThreshold = n.doubleValue();
         }
         if (arr.length >= 8 && arr[7] instanceof Number n) {
-            this.uncertainLow = n.doubleValue();
+            loadedUncertainLow = n.doubleValue();
         }
-        if (arr.length >= 9 && arr[8] instanceof Number n) {
-            this.uncertainHigh = n.doubleValue();
-        }
-        // Thong nhat aiThreshold voi uncertainHigh.
-        this.aiThreshold = this.uncertainHigh;
-        validateLoadedModel(f);
-        log.info("Loaded classification model: {} (version={}, features={}, threshold={})",
-                f, modelVersion, featureNames.length, aiThreshold);
+
+        validateLoadedModel(f, loadedFinal, loadedFeatureNames, loadedHeader);
+
+        this.baselineModel = loadedBaseline;
+        this.finalModel = loadedFinal;
+        this.ensembleModel = loadedEnsemble;
+        this.featureNames = loadedFeatureNames;
+        this.header = loadedHeader;
+        this.modelVersion = loadedVersion;
+        this.aiThreshold = clamp01(loadedAiThreshold);
+        this.uncertainLow = clamp01(loadedUncertainLow);
+        // aiThreshold la nguon su that duy nhat cho nguong AI; uncertainHigh chi
+        // la alias de giu tuong thich voi model/metadata cu.
+        this.uncertainHigh = this.aiThreshold;
+        this.modelPath = f.getAbsolutePath();
+        this.modelHash = ModelPathResolver.sha256(f);
+        log.info("Loaded classification model: {} (version={}, features={}, threshold={}, sha256={})",
+                f, modelVersion, featureNames.length, aiThreshold, abbreviateHash(modelHash));
     }
 
-    private void validateLoadedModel(File f) {
+    private static String abbreviateHash(String hash) {
+        if (hash == null) return "null";
+        return hash.length() <= 12 ? hash : hash.substring(0, 12);
+    }
+
+    private void validateLoadedModel(File f, RandomForest finalModel,
+                                     String[] featureNames, Instances header) {
         if (finalModel == null) {
             throw new IllegalStateException("Model bundle thieu finalModel: " + f);
         }
@@ -578,6 +633,55 @@ public class WekaClassificationService {
         }
     }
 
+    /**
+     * Ap nguong tu {@link ClassificationPolicy}. Neu khong co policy (test tao
+     * truc tiep), giu nguyen gia tri mac dinh cua service.
+     */
+    private void applyPolicyThresholds() {
+        if (classificationPolicy == null) {
+            this.uncertainHigh = this.aiThreshold;
+            return;
+        }
+        setThresholds(classificationPolicy.getAiThreshold(),
+                classificationPolicy.getUncertainLow(),
+                classificationPolicy.getAiThreshold());
+    }
+
+    /**
+     * Khoi phuc bundle model gan nhat tu file {@code .bak.*} va load lai.
+     *
+     * <p>Dung khi retrain xong nhung chat luong (F1) khong dat nguong: model
+     * moi da duoc ghi de, can quay ve bundle truoc do de khong dua mot model
+     * kem vao san xuat. Tra ve {@code true} neu khoi phuc thanh cong.</p>
+     */
+    public synchronized boolean restoreLatestBackup() {
+        File modelFile = resolveModelFile();
+        File parent = modelFile.getParentFile();
+        if (parent == null || !parent.isDirectory()) {
+            log.warn("Khong the khoi phuc model: thu muc {} khong ton tai.", parent);
+            return false;
+        }
+        File[] backups = parent.listFiles((dir, name) -> name.startsWith(modelFile.getName() + ".bak."));
+        if (backups == null || backups.length == 0) {
+            log.warn("Khong the khoi phuc model: khong co file backup cho {}.", modelFile);
+            return false;
+        }
+        Arrays.sort(backups, Comparator.comparingLong(File::lastModified).reversed());
+        File newest = backups[0];
+        try {
+            Files.copy(newest.toPath(), modelFile.toPath(),
+                    StandardCopyOption.REPLACE_EXISTING);
+            load(modelFile);
+            applyPolicyThresholds();
+            log.warn("Da khoi phuc model tu backup gan nhat: {} -> {}",
+                    newest, modelFile);
+            return true;
+        } catch (Exception e) {
+            log.error("Khong the khoi phuc model tu {}: {}", newest, e.getMessage(), e);
+            return false;
+        }
+    }
+
     // =====================================================================
     // GETTERS
     // =====================================================================
@@ -585,6 +689,8 @@ public class WekaClassificationService {
     public boolean isTrained() { return finalModel != null; }
     public boolean isModelLoaded() { return isTrained(); }
     public String getModelVersion() { return modelVersion; }
+    public String getModelPath() { return modelPath; }
+    public String getModelHash() { return modelHash; }
     public double getAiThreshold() { return aiThreshold; }
     public double getUncertainLow() { return uncertainLow; }
     public double getUncertainHigh() { return uncertainHigh; }
@@ -597,16 +703,22 @@ public class WekaClassificationService {
     }
 
     public void setThresholds(double aiThreshold, double uncertainLow, double uncertainHigh) {
+        // aiThreshold la nguon su that duy nhat cho nguong AI; uncertainHigh chi
+        // la alias de tuong thich nguoc. Neu caller truyen lech, aiThreshold thang
+        // va ta log canh bao de de phat hien cau hinh sai.
         this.aiThreshold = clamp01(aiThreshold);
         this.uncertainLow = clamp01(uncertainLow);
-        this.uncertainHigh = clamp01(uncertainHigh);
-        if (this.uncertainLow > this.uncertainHigh) {
-            double tmp = this.uncertainLow;
-            this.uncertainLow = this.uncertainHigh;
-            this.uncertainHigh = tmp;
+        double requestedHigh = clamp01(uncertainHigh);
+        if (Math.abs(requestedHigh - this.aiThreshold) > 1e-9) {
+            log.warn("setThresholds: uncertainHigh={} khac aiThreshold={}; dung aiThreshold lam nguong AI.",
+                    requestedHigh, this.aiThreshold);
         }
-        // Thong nhat: aiThreshold = uncertainHigh de tranh lech nguong.
-        this.aiThreshold = this.uncertainHigh;
+        this.uncertainHigh = this.aiThreshold;
+        if (this.uncertainLow > this.uncertainHigh) {
+            log.warn("setThresholds: uncertainLow={} vuot aiThreshold={}; gioi han uncertainLow ve aiThreshold.",
+                    this.uncertainLow, this.aiThreshold);
+            this.uncertainLow = this.aiThreshold;
+        }
     }
 
     // =====================================================================
@@ -670,11 +782,11 @@ public class WekaClassificationService {
                 Instances trainData = buildInstances(train, featureNames);
                 trainData.setClassIndex(trainData.numAttributes() - 1);
                 RandomForest rf1 = new RandomForest();
-                rf1.setNumIterations(300);
+                rf1.setNumIterations(500);
                 rf1.setSeed(42);
                 rf1.buildClassifier(trainData);
                 RandomForest rf2 = new RandomForest();
-                rf2.setNumIterations(150);
+                rf2.setNumIterations(250);
                 rf2.setSeed(7);
                 rf2.buildClassifier(trainData);
 
@@ -699,7 +811,7 @@ public class WekaClassificationService {
                     for (int i = 0; i < dist.length; i++) dist[i] = (d1[i] + d2[i]) / 2.0;
                     double pAi = dist.length > 1 ? dist[1] : 0.0;
                     boolean actualAi = s.label == 1;
-                    boolean predAi = pAi >= uncertainHigh;
+                    boolean predAi = pAi >= aiThreshold;
                     if (actualAi) {
                         if (predAi) tp++; else fn++;
                         pos.add(pAi);
@@ -882,11 +994,11 @@ public class WekaClassificationService {
                 Instances trainData = buildInstances(train, featureNames);
                 trainData.setClassIndex(trainData.numAttributes() - 1);
                 weka.classifiers.trees.RandomForest rf1 = new weka.classifiers.trees.RandomForest();
-                rf1.setNumIterations(300);
+                rf1.setNumIterations(500);
                 rf1.setSeed(42);
                 rf1.buildClassifier(trainData);
                 weka.classifiers.trees.RandomForest rf2 = new weka.classifiers.trees.RandomForest();
-                rf2.setNumIterations(150);
+                rf2.setNumIterations(250);
                 rf2.setSeed(7);
                 rf2.buildClassifier(trainData);
 
@@ -910,7 +1022,7 @@ public class WekaClassificationService {
                     for (int i = 0; i < dist.length; i++) dist[i] = (d1[i] + d2[i]) / 2.0;
                     double pAi = dist.length > 1 ? dist[1] : 0.0;
                     boolean actualAi = s.label == 1;
-                    boolean predAi = pAi >= uncertainHigh;
+                    boolean predAi = pAi >= aiThreshold;
                     if (actualAi) { if (predAi) tp++; else fn++; pos.add(pAi); }
                     else { if (predAi) fp++; else tn++; neg.add(pAi); }
                 }
@@ -936,8 +1048,9 @@ public class WekaClassificationService {
 
     public String describe() {
         return String.format(Locale.ROOT,
-                "trained=%s, version=%s, features=%d, threshold=%.2f, uncertain=[%.2f,%.2f]",
+                "trained=%s, version=%s, features=%d, threshold=%.2f, uncertain=[%.2f,%.2f], path=%s, sha256=%s",
                 isTrained(), modelVersion, featureNames == null ? 0 : featureNames.length,
-                aiThreshold, uncertainLow, uncertainHigh);
+                aiThreshold, uncertainLow, uncertainHigh,
+                modelPath == null ? "n/a" : modelPath, abbreviateHash(modelHash));
     }
 }
