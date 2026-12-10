@@ -141,3 +141,25 @@ logging:
       max-file-size: 10MB
       max-history: 7
       total-size-cap: 1GB
+  # Tim kiem ma nguon tren Internet (khong doi DB). Mac dinh TAT.
+  internet-search:
+    enabled: false
+    max-queries: 4
+    max-results-per-provider: 5
+    max-fetch: 8
+    min-score: 35.0
+    timeout-seconds: 15
+    max-bytes: 200000
+    github:
+      enabled: true
+      # Token GitHub (khuyen nghi de tranh rate limit). Khong hardcode.
+      token: ${PPA_GITHUB_TOKEN:}
+    gitlab:
+      enabled: true
+      base-url: ${PPA_GITLAB_BASE_URL:https://gitlab.com}
+      token: ${PPA_GITLAB_TOKEN:}
+    stackexchange:
+      enabled: true
+      site: ${PPA_STACKEXCHANGE_SITE:stackoverflow}
+      key: ${PPA_STACKEXCHANGE_KEY:}
+
