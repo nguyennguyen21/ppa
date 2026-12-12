@@ -27,5 +27,12 @@ public interface AnalysisJobRepository {
     /** Cac job dang RUNNING nhung da bat dau truoc moc thoi gian (de requeue). */
     List<AnalysisJob> findRunningStartedBefore(LocalDateTime before);
 
+    /**
+     * Claim nguyen tu mot job dang QUEUED (cap nhat co dieu kien status).
+     *
+     * @return {@code true} neu job duoc chuyen sang RUNNING boi loi goi nay
+     */
+    boolean claimQueued(String jobId, LocalDateTime startedAt);
+
     long countByStatus(AnalysisJobStatus status);
 }

@@ -70,6 +70,16 @@ public class AnalysisJobRepositoryImpl implements AnalysisJobRepository {
     }
 
     @Override
+    @Transactional
+    public boolean claimQueued(String jobId, LocalDateTime startedAt) {
+        if (jobId == null || startedAt == null) {
+            return false;
+        }
+        return jpa.claimQueued(jobId, startedAt,
+                AnalysisJobStatus.RUNNING, AnalysisJobStatus.QUEUED) == 1;
+    }
+
+    @Override
     @Transactional(readOnly = true)
     public long countByStatus(AnalysisJobStatus status) {
         return jpa.countByStatus(status);

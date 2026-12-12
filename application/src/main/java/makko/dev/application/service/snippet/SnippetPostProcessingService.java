@@ -130,11 +130,21 @@ public class SnippetPostProcessingService {
                 continue;
             }
             cloneDetector.execute(() -> {
+                if (shuttingDown) {
+                    return;
+                }
                 try {
                     detectTokenClonesUseCase.executeForAssignment(assignmentId);
                 } catch (Exception e) {
-                    log.error("Error running Token Clone Detection for assignment {}: {}",
-                            assignmentId, e.getMessage(), e);
+                    if (shuttingDown
+                            || e instanceof IllegalStateException
+                            || e instanceof org.springframework.beans.factory.BeanCreationException) {
+                        log.warn("Token clone detection for assignment {} stopped (application shutting down): {}",
+                                assignmentId, e.getMessage());
+                    } else {
+                        log.error("Error running Token Clone Detection for assignment {}: {}",
+                                assignmentId, e.getMessage(), e);
+                    }
                 } finally {
                     cloneQueued.remove(assignmentId);
                 }
@@ -176,9 +186,28 @@ public class SnippetPostProcessingService {
     }
 
     /** Dung executor hau xu ly khi ung dung tat de khong giu JVM song. */
+    private volatile boolean shuttingDown = false;
+
     @PreDestroy
     public void shutdownPostProcessor() {
-        postProcessor.shutdownNow();
-        cloneDetector.shutdownNow();
+        // Danh dau dang tat de cac task nen co the thoat som thay vi tiep tuc
+        // truy cap context/bean da dong.
+        shuttingDown = true;
+        postProcessor.shutdown();
+        cloneDetector.shutdown();
+        try {
+            // Cho cac task dang chay hoan tat (toi da 60s) de tranh race voi
+            // viec Spring dong context khi task van dang truy cap JPA/EntityManager.
+            if (!postProcessor.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS)) {
+                postProcessor.shutdownNow();
+            }
+            if (!cloneDetector.awaitTermination(60, java.util.concurrent.TimeUnit.SECONDS)) {
+                cloneDetector.shutdownNow();
+            }
+        } catch (InterruptedException e) {
+            postProcessor.shutdownNow();
+            cloneDetector.shutdownNow();
+            Thread.currentThread().interrupt();
+        }
     }
 }

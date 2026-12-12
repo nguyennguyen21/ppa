@@ -42,9 +42,10 @@ class RealDatasetResearchTrialTest {
     private record Rec(int codeId, int label, Map<String, Double> features) {}
 
     private static final String DB_URL =
-            "jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true";
-    private static final String DB_USER = "root";
-    private static final String DB_PASS = "1234";
+            System.getenv().getOrDefault("PPA_TEST_DB_URL",
+                    "jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true&connectTimeout=3000&socketTimeout=5000");
+    private static final String DB_USER = System.getenv().getOrDefault("DB_USERNAME", "root");
+    private static final String DB_PASS = System.getenv().getOrDefault("DB_PASSWORD", "");
 
     @Test
     void compareBaselineAndResearchModelsOnRealDataset() throws Exception {

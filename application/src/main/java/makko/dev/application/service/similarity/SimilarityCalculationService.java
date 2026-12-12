@@ -6,6 +6,7 @@ import makko.dev.domain.entity.KgramIndex;
 import makko.dev.domain.repository.KgramIndexRepository;
 import makko.dev.domain.repository.SimilarityResultRepository;
 import makko.dev.domain.enums.MethodType; // <-- THÊM IMPORT
+import jakarta.annotation.PostConstruct;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -15,7 +16,6 @@ import java.math.RoundingMode;
 import java.time.LocalDateTime; // <-- THÊM IMPORT
 import java.util.ArrayList;
 import java.util.HashMap;
-import java.util.concurrent.ConcurrentHashMap;
 import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
@@ -31,8 +31,18 @@ public class SimilarityCalculationService {
     private final SimilarityResultRepository similarityResultRepository;
     private final makko.dev.application.service.lexer.CodeLexerService codeLexer;
 
-    /** Lock per cặp snippet+method để tránh race condition khi chạy parallel. */
-    private final ConcurrentHashMap<String, Object> pairLocks = new ConcurrentHashMap<>();
+    /**
+     * Khoa theo dai (stripe) cho cap snippet+method, tranh race condition khi
+     * chay song song. Dung mang co dinh thay vi map tang dan: map se giu mot
+     * Object cho moi cap da tung xu ly -> ro ri bo nho khi chay lau.
+     */
+    private static final Object[] PAIR_LOCKS = new Object[128];
+
+    static {
+        for (int i = 0; i < PAIR_LOCKS.length; i++) {
+            PAIR_LOCKS[i] = new Object();
+        }
+    }
 
     @org.springframework.beans.factory.annotation.Value("${similarity.weights.winnowing:0.60}")
     private double wWinnowing = 0.60;
@@ -40,6 +50,20 @@ public class SimilarityCalculationService {
     private double wTfidf = 0.25;
     @org.springframework.beans.factory.annotation.Value("${similarity.weights.structural:0.15}")
     private double wStructural = 0.15;
+
+    /**
+     * Cong toi thieu de mot cap duoc coi la sao chep. Diem tong hop van duoc
+     * tinh nhu cu, nhung neu khong co du doan khop thuc su (winnowing) va
+     * khong du doan khop lien tiep thi severity bi ha ve NONE.
+     *
+     * <p>Mac dinh 0 trong ma de khong doi hanh vi unit test / standalone; cau
+     * hinh san xuat dat {@code similarity.gate.*} trong application.yaml.</p>
+     */
+    @org.springframework.beans.factory.annotation.Value("${similarity.gate.min-winnowing:0.0}")
+    private double minWinnowingSimilarity = 0.0;
+
+    @org.springframework.beans.factory.annotation.Value("${similarity.gate.min-matching-segments:0}")
+    private int minMatchingSegments = 0;
 
     public SimilarityCalculationService(WinnowingService winnowingService,
                                         KgramIndexRepository kgramIndexRepository,
@@ -50,6 +74,36 @@ public class SimilarityCalculationService {
         this.kgramIndexRepository = kgramIndexRepository;
         this.similarityResultRepository = similarityResultRepository;
         this.codeLexer = codeLexer;
+    }
+
+    /**
+     * Kiem tra trong so khi khoi dong: khong am, tong duong. Neu tong khac 1 thi
+     * chuan hoa de diem tong hop van nam trong [0,1] va khong bi lech thang do.
+     */
+    @PostConstruct
+    void validateWeights() {
+        if (wWinnowing < 0 || wTfidf < 0 || wStructural < 0) {
+            log.warn("Similarity weights must be non-negative (winnowing={}, tfidf={}, structural={}); "
+                            + "negative values are clamped to 0.",
+                    wWinnowing, wTfidf, wStructural);
+            wWinnowing = Math.max(0.0, wWinnowing);
+            wTfidf = Math.max(0.0, wTfidf);
+            wStructural = Math.max(0.0, wStructural);
+        }
+        double sum = wWinnowing + wTfidf + wStructural;
+        if (sum <= 0.0) {
+            log.warn("Similarity weights sum to 0; falling back to defaults 0.60/0.25/0.15.");
+            wWinnowing = 0.60;
+            wTfidf = 0.25;
+            wStructural = 0.15;
+            sum = 1.0;
+        }
+        if (Math.abs(sum - 1.0) > 1e-6) {
+            log.warn("Similarity weights sum to {} (expected 1.0); normalizing.", sum);
+            wWinnowing /= sum;
+            wTfidf /= sum;
+            wStructural /= sum;
+        }
     }
 
     /**
@@ -107,7 +161,17 @@ public class SimilarityCalculationService {
         List<WinnowingService.MatchSegment> matchingSegments =
                 winnowingService.findMatchingSegments(fingerprints1, fingerprints2);
 
-        String severity = determineSeverity(overallSimilarity);
+        // Cong toi thieu: khong the ket luan sao chep chi dua vao diem tong
+        // hop (TF-IDF/structural co the cao do cung bai toan, khong phai copy).
+        boolean gatePassed = passesPlagiarismGate(
+                winnowingSimilarity.doubleValue(), matchingSegments.size());
+        String severity = gatePassed ? determineSeverity(overallSimilarity) : "NONE";
+        if (!gatePassed) {
+            log.debug("Similarity gate failed for {} vs {}: winnowing={}, segments={} "
+                            + "(min winnowing={}, min segments={})",
+                    snippet1.getCodeId(), snippet2.getCodeId(), winnowingSimilarity,
+                    matchingSegments.size(), minWinnowingSimilarity, minMatchingSegments);
+        }
 
         long endTime = System.currentTimeMillis();
 
@@ -147,21 +211,42 @@ public class SimilarityCalculationService {
         long endTime = System.currentTimeMillis();
 
         // Map sang Entity (Dùng Fully Qualified Name để tránh trùng tên với record SimilarityResult ở cuối file)
+        // Chuan hoa thu tu cap: luon luu (id nho, id lon). Similarity la doi
+        // xung, nhung neu luu theo chieu "snippet dang xu ly truoc" thi khi
+        // reprocess se sinh them mot ban ghi (2,1) ben canh (1,2) va khong bi
+        // rang buoc UNIQUE (first, second, method) chan lai.
+        Integer id1 = snippet1.getCodeId();
+        Integer id2 = snippet2.getCodeId();
+        CodeSnippet firstSnippet = snippet1;
+        CodeSnippet secondSnippet = snippet2;
+        if (id1 != null && id2 != null && id1 > id2) {
+            firstSnippet = snippet2;
+            secondSnippet = snippet1;
+        }
+
         makko.dev.domain.entity.SimilarityResult entity = new makko.dev.domain.entity.SimilarityResult();
-        entity.setFirstSnippet(snippet1);
-        entity.setSecondSnippet(snippet2);
+        entity.setFirstSnippet(firstSnippet);
+        entity.setSecondSnippet(secondSnippet);
         entity.setMethodType(methodType != null ? methodType : MethodType.COMPOSITE);
         entity.setSimScore(calcResult.overallSimilarity());
-        entity.setThresholdPassed(calcResult.overallSimilarity().compareTo(threshold) >= 0);
+        // Chi vuot nguong khi diem tong hop dat VA cong winnowing/matching
+        // segment dat. Severity = NONE la dau hieu cong da truot.
+        boolean gatePassed = !"NONE".equalsIgnoreCase(calcResult.severity());
+        entity.setThresholdPassed(calcResult.overallSimilarity().compareTo(threshold) >= 0
+                && gatePassed);
         entity.setThresholdValue(threshold);
         entity.setWeightConfig(String.format("{\"winnowing\":%.2f,\"tfidf\":%.2f,\"structural\":%.2f}", wWinnowing, wTfidf, wStructural));
         entity.setExecutionTimeMs(BigDecimal.valueOf(endTime - startTime));
 
         // Đóng gói chi tiết vào JSON
         String detailJson = String.format(
-                "{\"winnowing\":%s,\"tfidf\":%s,\"structural\":%s,\"severity\":\"%s\",\"matches\":%d,\"fp1\":%d,\"fp2\":%d}",
+                "{\"winnowing\":%s,\"tfidf\":%s,\"structural\":%s,\"severity\":\"%s\",\"matches\":%d,"
+                        + "\"gatePassed\":%s,\"minWinnowing\":%s,\"minMatchingSegments\":%d,"
+                        + "\"fp1\":%d,\"fp2\":%d}",
                 calcResult.winnowingSimilarity(), calcResult.tfidfSimilarity(), calcResult.structuralSimilarity(),
-                calcResult.severity(), calcResult.matchingSegmentsCount(), calcResult.fingerprintCount1(), calcResult.fingerprintCount2()
+                calcResult.severity(), calcResult.matchingSegmentsCount(), gatePassed,
+                minWinnowingSimilarity, minMatchingSegments,
+                calcResult.fingerprintCount1(), calcResult.fingerprintCount2()
         );
         entity.setDetailJson(detailJson);
         entity.setCreatedAt(LocalDateTime.now());
@@ -172,15 +257,23 @@ public class SimilarityCalculationService {
         // => lỗi "Duplicate entry" độc hại transaction chứa nó (rollback-only).
         // Giờ: nếu cặp + method đã tồn tại thì UPDATE kết quả (tính lại, không mất logic).
         MethodType effectiveMethod = methodType != null ? methodType : MethodType.COMPOSITE;
-        String lockKey = Math.min(snippet1.getCodeId(), snippet2.getCodeId()) + "-"
-                + Math.max(snippet1.getCodeId(), snippet2.getCodeId()) + "-" + effectiveMethod;
-        Object lock = pairLocks.computeIfAbsent(lockKey, k -> new Object());
+        int lockKey = 31 * (31 * Math.min(snippet1.getCodeId(), snippet2.getCodeId())
+                + Math.max(snippet1.getCodeId(), snippet2.getCodeId()))
+                + effectiveMethod.ordinal();
+        Object lock = PAIR_LOCKS[Math.floorMod(lockKey, PAIR_LOCKS.length)];
 
         makko.dev.domain.entity.SimilarityResult savedEntity;
         synchronized (lock) {
             makko.dev.domain.entity.SimilarityResult existingResult = similarityResultRepository
-                    .findBySnippetPairAndMethod(snippet1.getCodeId(), snippet2.getCodeId(), effectiveMethod)
+                    .findBySnippetPairAndMethod(firstSnippet.getCodeId(), secondSnippet.getCodeId(), effectiveMethod)
                     .orElse(null);
+            if (existingResult == null) {
+                // Du lieu cu co the luu cap theo thu tu nguoc (2,1). Tai su dung ban
+                // ghi do thay vi chen them (1,2): tranh 2 dong cho cung mot cap.
+                existingResult = similarityResultRepository
+                        .findBySnippetPairAndMethod(secondSnippet.getCodeId(), firstSnippet.getCodeId(), effectiveMethod)
+                        .orElse(null);
+            }
             if (existingResult != null && existingResult.getResultId() != null) {
                 entity.setResultId(existingResult.getResultId());
             }
@@ -212,7 +305,7 @@ public class SimilarityCalculationService {
             }
 
             if (index.getPositions() != null && !index.getPositions().isBlank()) {
-                for (String pos : index.getPositions().split(",")) {
+                for (String pos : index.getPositions().split("[^0-9]+")) {
                     String trimmed = pos.trim();
                     if (!trimmed.isEmpty()) {
                         try {
@@ -250,13 +343,27 @@ public class SimilarityCalculationService {
             return BigDecimal.ZERO;
         }
 
+        // IDF thuc su tren 2 van ban: term xuat hien o ca hai van ban co IDF thap
+        // hon term chi xuat hien o mot van ban. Dung cong thuc lam tron
+        // log((N+1)/(df+1)) + 1 de tranh chia cho 0.
+        Map<String, Integer> documentFrequency = new HashMap<>();
+        for (String term : tf1.keySet()) {
+            documentFrequency.merge(term, 1, Integer::sum);
+        }
+        for (String term : tf2.keySet()) {
+            documentFrequency.merge(term, 1, Integer::sum);
+        }
+        final int documentCount = 2;
+
         double[] vector1 = new double[vocabulary.size()];
         double[] vector2 = new double[vocabulary.size()];
 
         int idx = 0;
         for (String term : vocabulary) {
-            vector1[idx] = tf1.getOrDefault(term, 0);
-            vector2[idx] = tf2.getOrDefault(term, 0);
+            int df = documentFrequency.getOrDefault(term, 1);
+            double idf = Math.log((documentCount + 1.0) / (df + 1.0)) + 1.0;
+            vector1[idx] = tf1.getOrDefault(term, 0) * idf;
+            vector2[idx] = tf2.getOrDefault(term, 0) * idf;
             idx++;
         }
 
@@ -284,7 +391,10 @@ public class SimilarityCalculationService {
      */
     private List<String> tokenizeForTfidf(String code) {
         List<String> terms = new ArrayList<>();
-        if (code == null || code.isBlank() || codeLexer == null) {
+        if (code == null || code.isBlank()) {
+            return terms;
+        }
+        if (codeLexer == null) {
             // Fallback to simple split if lexer unavailable
             for (String t : code.toLowerCase().split("\\W+")) {
                 if (!t.isEmpty()) terms.add(t);
@@ -376,6 +486,16 @@ public class SimilarityCalculationService {
         double max = Math.max(value1, value2);
         double min = Math.min(value1, value2);
         return min / max;
+    }
+
+    /**
+     * Cong toi thieu de coi mot cap la sao chep: phai co ca doan khop
+     * (winnowing) va so doan khop lien tiep toi thieu. Mac dinh 0/0 = tat
+     * (dung cho test); cau hinh san xuat bat bang {@code similarity.gate.*}.
+     */
+    public boolean passesPlagiarismGate(double winnowingSimilarity, int matchingSegments) {
+        return winnowingSimilarity + 1e-9 >= Math.max(0.0, minWinnowingSimilarity)
+                && matchingSegments >= Math.max(0, minMatchingSegments);
     }
 
     private String determineSeverity(BigDecimal similarity) {

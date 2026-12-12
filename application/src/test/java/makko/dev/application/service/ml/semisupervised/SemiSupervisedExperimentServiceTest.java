@@ -54,4 +54,25 @@ class SemiSupervisedExperimentServiceTest {
         org.junit.jupiter.api.Assertions.assertThrows(IllegalArgumentException.class,
                 () -> new SemiSupervisedConfig(0.3, 0.5, 10, 1, 10));
     }
+
+    @Test
+    void stratifiedSplitShufflesWithinClassInsteadOfTakingTail() {
+        // 100 mau nhan 0 co feature tang dan 0..99, sap theo thu tu.
+        List<WekaClassificationService.TrainingSample> data = new ArrayList<>();
+        for (int i = 0; i < 100; i++) {
+            data.add(new WekaClassificationService.TrainingSample(0, new double[]{i}));
+        }
+        SemiSupervisedExperimentService svc = new SemiSupervisedExperimentService();
+        var split = svc.stratifiedSplit(data, 0.5);
+
+        assertThat(split.labeled()).hasSize(50);
+        assertThat(split.unlabeled()).hasSize(50);
+        // Ban cu lay nguyen 50 phan tu cuoi (feature 50..99); sau khi xao tron
+        // tap unlabeled phai la tap con ngau nhien, khong trung khop duoi.
+        List<Double> unlabeledFeatures = split.unlabeled().stream()
+                .map(s -> s.features[0]).sorted().toList();
+        List<Double> tail = java.util.stream.IntStream.range(50, 100)
+                .mapToObj(i -> (double) i).toList();
+        assertThat(unlabeledFeatures).isNotEqualTo(tail);
+    }
 }

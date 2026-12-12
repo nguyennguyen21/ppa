@@ -10,7 +10,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.ArrayList;
 import java.util.List;
-import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/ai")
@@ -21,8 +20,8 @@ public class AiHighlightController {
     /** Gioi han so id trong mot lan goi batch de tranh request qua lon. */
     private static final int MAX_BATCH_SIZE = 200;
 
-    /** Ket qua highlight la du lieu doc, co the cache ngan o trinh duyet. */
-    private static final CacheControl READ_CACHE = CacheControl.maxAge(15, TimeUnit.SECONDS).cachePublic();
+    /** Ket qua phan tich ma nguon co the chua bai lam cua sinh vien. */
+    private static final CacheControl READ_CACHE = CacheControl.noStore();
 
     private final AiHighlightService aiHighlightService;
 

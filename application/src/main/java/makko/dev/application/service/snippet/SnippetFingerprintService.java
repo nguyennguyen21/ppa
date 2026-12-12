@@ -90,7 +90,9 @@ public class SnippetFingerprintService {
             kgramIndex.setKgramHash(hashHex);
             kgramIndex.setKgramValue(hashHex);
             kgramIndex.setKgramSize(KGRAM_SIZE);
-            kgramIndex.setPositions(positions);
+            String kgramPositionsJson = toJsonArrayString(positions);
+            log.info("DEBUG positions raw='{}' json='{}'", positions, kgramPositionsJson);
+            kgramIndex.setPositions(kgramPositionsJson);
             kgramIndex.setTokenSequence(hashHex);
             kgramIndex.setCreatedAt(now);
             kgramIndices.add(kgramIndex);
@@ -102,7 +104,7 @@ public class SnippetFingerprintService {
             ngramData.setNgramSize(KGRAM_SIZE);
             ngramData.setFrequency(occurrences.size());
             ngramData.setWordFrequency(BigDecimal.valueOf(occurrences.size()));
-            ngramData.setPositions(positions);
+            ngramData.setPositions(toJsonArrayString(positions));
             ngramData.setNgramHash(hashHex);
             ngramData.setCreatedAt(now);
             ngramDataList.add(ngramData);

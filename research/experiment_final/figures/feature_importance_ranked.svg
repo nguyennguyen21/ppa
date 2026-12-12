@@ -1,0 +1,31 @@
+﻿<svg xmlns="http://www.w3.org/2000/svg" width="1200" height="730" viewBox="0 0 1200 730">
+  <rect width="1200" height="730" fill="#ffffff"/>
+  <style>
+    text{font-family:Arial,sans-serif;fill:#17212b}
+    .title{font-size:27px;font-weight:700}.sub{font-size:15px;fill:#536170}
+    .label{font-size:17px}.rank{font-size:16px;font-weight:700;fill:#536170}
+    .value{font-size:16px;font-weight:700}.note{font-size:14px;fill:#536170}
+  </style>
+  <text x="600" y="42" text-anchor="middle" class="title">Xếp hạng độ quan trọng thực nghiệm của đặc trưng</text>
+  <text x="600" y="72" text-anchor="middle" class="sub">Permutation importance | Model 20261128185037 | Tập kiểm tra: 34 mẫu | 3 lần hoán vị/đặc trưng</text>
+  <text x="600" y="112" text-anchor="middle" class="note">Thanh biểu diễn mức thay đổi Accuracy theo cùng một tỷ lệ; đường dọc là mốc 0</text>
+  <line x1="800" y1="135" x2="800" y2="570" stroke="#64748b" stroke-width="1.5"/>
+  <text x="55" y="174" class="rank">1</text><text x="100" y="174" class="label">Số đặc trưng C++ hiện đại</text>
+  <rect x="800" y="145" width="300" height="42" rx="5" fill="#2878b5"/><text x="1110" y="173" class="value">+0,3137</text>
+  <text x="55" y="234" class="rank">2</text><text x="100" y="234" class="label">Số câu lệnh vào/ra</text>
+  <rect x="800" y="205" width="159" height="42" rx="5" fill="#2878b5"/><text x="969" y="233" class="value">+0,1667</text>
+  <rect x="55" y="270" width="1080" height="48" rx="5" fill="#f1f5f9"/>
+  <text x="75" y="300" class="rank">3–50</text><text x="155" y="300" class="label">48 đặc trưng đồng hạng: importance = 0</text>
+  <text x="55" y="374" class="rank">51</text><text x="100" y="374" class="label">Tỷ lệ dòng trống</text>
+  <rect x="790.6" y="345" width="9.4" height="42" rx="3" fill="#d97706"/><text x="780" y="373" text-anchor="end" class="value">−0,0098</text>
+  <text x="55" y="434" class="rank">52</text><text x="100" y="434" class="label">Entropy định danh</text>
+  <rect x="790.6" y="405" width="9.4" height="42" rx="3" fill="#d97706"/><text x="780" y="433" text-anchor="end" class="value">−0,0098</text>
+  <text x="55" y="494" class="rank">53</text><text x="100" y="494" class="label">Phương sai thụt lề</text>
+  <rect x="781.3" y="465" width="18.7" height="42" rx="3" fill="#d97706"/><text x="771" y="493" text-anchor="end" class="value">−0,0196</text>
+  <text x="55" y="554" class="rank">54</text><text x="100" y="554" class="label">Độ lệch chuẩn độ dài hàm</text>
+  <rect x="771.9" y="525" width="28.1" height="42" rx="3" fill="#d97706"/><text x="762" y="553" text-anchor="end" class="value">−0,0294</text>
+  <rect x="100" y="610" width="18" height="12" rx="2" fill="#2878b5"/><text x="126" y="621" class="note">Importance dương: Accuracy giảm sau hoán vị</text>
+  <rect x="535" y="610" width="18" height="12" rx="2" fill="#d97706"/><text x="561" y="621" class="note">Importance âm: Accuracy tăng sau hoán vị</text>
+  <text x="600" y="660" text-anchor="middle" class="note">Accuracy cơ sở của phép đo: 0,8235. 54 đặc trưng được đánh giá trên 34 mẫu Test.</text>
+  <text x="600" y="685" text-anchor="middle" class="note">Kết quả thăm dò sau huấn luyện, không dùng để lựa chọn đặc trưng; điểm âm có thể do biến động trên tập nhỏ.</text>
+</svg>

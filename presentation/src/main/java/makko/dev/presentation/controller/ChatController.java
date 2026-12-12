@@ -1,47 +1,46 @@
 package makko.dev.presentation.controller;
 
 import org.springframework.ai.chat.client.ChatClient;
+import org.springframework.http.HttpStatus;
 import org.springframework.web.bind.annotation.*;
+import org.springframework.web.server.ResponseStatusException;
 
 @RestController
-@RequestMapping("/api/ai") // ThÃªm prefix /api/ Ä‘á»ƒ khá»›p vá»›i cáº¥u hÃ¬nh SecurityConfig Ä‘Ã£ cho phÃ©p truy cáº­p
+@RequestMapping("/api/ai")
 public class ChatController {
+
+    private static final int MAX_PROMPT_CHARS = 4000;
 
     private final ChatClient chatClient;
 
-    // Spring AI tá»± Ä‘á»™ng inject ChatClient.Builder dá»±a trÃªn cáº¥u hÃ¬nh Ollama
+    // Spring AI tu dong inject ChatClient.Builder dua tren cau hinh Ollama
     public ChatController(ChatClient.Builder chatClientBuilder) {
         this.chatClient = chatClientBuilder.build();
     }
 
     /**
-     * CÃ¡ch 1: DÃ¹ng POST Ä‘á»ƒ nháº­n prompt tá»« JSON Body (KhuyÃªn dÃ¹ng)
-     * PhÃ¹ há»£p khi prompt dÃ i, cÃ³ nhiá»u dÃ²ng, hoáº·c tÃ­ch há»£p vá»›i Frontend/Postman
+     * Nhan prompt tu JSON body.
+     * Gioi han do dai prompt de giam nguy co lam dung tai nguyen AI.
      */
     @PostMapping("/chat")
     public String chatWithPrompt(@RequestBody ChatRequest request) {
+        String prompt = request == null ? null : request.prompt();
+        if (prompt == null || prompt.isBlank()) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST, "Prompt must not be blank");
+        }
+        if (prompt.length() > MAX_PROMPT_CHARS) {
+            throw new ResponseStatusException(HttpStatus.BAD_REQUEST,
+                    "Prompt is too long (max " + MAX_PROMPT_CHARS + " characters)");
+        }
         return this.chatClient.prompt()
-                .user(request.prompt())
+                .user(prompt)
                 .call()
                 .content();
     }
 
     /**
-     * CÃ¡ch 2: Giá»¯ láº¡i GET Ä‘á»ƒ test nhanh trá»±c tiáº¿p trÃªn thanh Ä‘á»‹a chá»‰ trÃ¬nh duyá»‡t
-     */
-    @GetMapping("/chat")
-    public String chatGet(@RequestParam(value = "message", defaultValue = "Xin chÃ o, báº¡n lÃ  ai?") String message) {
-        return this.chatClient.prompt()
-                .user(message)
-                .call()
-                .content();
-    }
-
-    /**
-     * Record dÃ¹ng Ä‘á»ƒ map dá»¯ liá»‡u tá»« JSON Body gá»­i lÃªn
-     * VÃ­ dá»¥ JSON: { "prompt": "HÃ£y giáº£i thÃ­ch vá» Spring Boot" }
+     * JSON body: { "prompt": "..." }
      */
     public record ChatRequest(String prompt) {
     }
 }
-

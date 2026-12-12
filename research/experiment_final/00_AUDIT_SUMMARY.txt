@@ -1,0 +1,11 @@
+﻿AUDIT SUMMARY - 2026-11-28
+Dataset: 239 total; AI=102; Human=137; Train=205 (AI=85, Human=120); Test=34 (AI=17, Human=17).
+Split: 2 assignment groups in Train, 2 in Test; no assignmentId/codeId/rawContentHash/contentHash overlap.
+Old snapshot comparison: current has 160 codeIds absent from 2026-11-19 backup; 97 old codeIds are absent from current; net +63. Provider provenance is not included in exported JSON.
+Model: 54 features from 78-vector; three RFs trained (100/42 baseline, 300/42 final, 150/7 partner); final probability is mean of 300 and 150; threshold=0.50; uncertain interval=(0.40,0.50).
+Prediction: 34 rows exported. Confusion with abstention: AI -> AI 11, Human 1, Uncertain 5; Human -> AI 0, Human 16, Uncertain 1.
+AI metrics recalculated on all 34: Precision=1.0000; Recall=0.6471; F1=0.7857; FPR=0.0000; AUC=0.9862; strict accuracy=0.7941; coverage=0.8235.
+CV: GroupCV cannot produce valid folds with two class-pure assignment groups; code falls back to random stratified 5-fold CV using single 100-tree RF. Stored CV=0.9268/0.9268/0.9890 is not group CV.
+Reproducibility: two isolated refits produced identical probabilities for all 34 test samples (max difference 0).
+Run logs confirm current model path ml/model_bundle.weka and model version 20261128185037. An older copy remains in presentation/ml; avoid launching with an ambiguous working directory.
+Unresolved: exact GPT/Claude provenance of current-only records requires read-only DB lookup of file_name and original collection records. SQL is supplied.

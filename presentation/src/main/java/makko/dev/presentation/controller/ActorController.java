@@ -12,7 +12,6 @@ import org.springframework.web.bind.annotation.*;
 
 import java.util.List;
 import java.util.Map;
-import java.util.concurrent.TimeUnit;
 
 @RestController
 @RequestMapping("/api/v1/actors")
@@ -20,11 +19,8 @@ public class ActorController {
 
     private static final Logger log = LoggerFactory.getLogger(ActorController.class);
 
-    /**
-     * Cache-Control cho du lieu doc it thay doi. Trinh duyet/CDN co the dung lai
-     * response trong 15 giay, giam so request thuc su gui len server.
-     */
-    private static final CacheControl READ_CACHE = CacheControl.maxAge(15, TimeUnit.SECONDS).cachePublic();
+    /** Du lieu actor co the chua thong tin sinh vien, khong cho cache cong khai. */
+    private static final CacheControl READ_CACHE = CacheControl.noStore();
 
     private final ActorService actorService;
 

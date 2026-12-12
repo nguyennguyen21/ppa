@@ -72,15 +72,24 @@ public final class NestedValidationSplitter {
 
         // distinct groups
         List<String> distinct = new ArrayList<>(new LinkedHashSet<>(groups));
+        if (distinct.size() < 2) {
+            throw new IllegalArgumentException(
+                    "NestedValidationSplitter: can it nhat 2 assignment doc lap de tach fit/validation.");
+        }
         Collections.shuffle(distinct, new Random(seed));
-        int targetVal = Math.max(1, (int) Math.round(groups.size() * validationRatio));
+        int targetVal = Math.max(1, Math.min(groups.size() - 1,
+                (int) Math.round(groups.size() * validationRatio)));
         Set<String> valGroups = new LinkedHashSet<>();
         int valCount = 0;
-        for (String g : distinct) {
+        // Luon de lai it nhat mot assignment cho fit. Neu khong gioi han
+        // distinct.size()-1, mot assignment lon o cuoi co the bi them vao
+        // validation va lam tap fit rong (dac biet khi kich thuoc group lech).
+        for (int i = 0; i < distinct.size() - 1 && valCount < targetVal; i++) {
+            String g = distinct.get(i);
             if (valCount < targetVal) {
                 valGroups.add(g);
-                // count samples in this group
-                for (String gg : groups) if (gg.equals(g)) valCount++;
+                // Count samples in this group.
+                for (String gg : groups) if (Objects.equals(gg, g)) valCount++;
             }
         }
         for (int i = 0; i < groups.size(); i++) {

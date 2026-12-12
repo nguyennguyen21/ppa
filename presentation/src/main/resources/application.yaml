@@ -1,5 +1,8 @@
-
+﻿
 spring:
+  config:
+    # Nạp file .env (Spring Boot không tự đọc .env). Không lỗi nếu file không tồn tại.
+    import: optional:file:.env[.properties],optional:file:../.env[.properties]
   application:
     name: ppa
 
@@ -11,10 +14,16 @@ spring:
     async:
       request-timeout: 120s
 
+  servlet:
+    multipart:
+      # Dong bo voi gioi han nghiep vu: ZIP toi da 50MB, file don toi da 5MB.
+      max-file-size: 50MB
+      max-request-size: 55MB
+
   datasource:
     url: jdbc:mysql://localhost:3306/code_plagiarism_db?useSSL=false&serverTimezone=Asia/Ho_Chi_Minh&allowPublicKeyRetrieval=true
-    username: root
-    password: 1234
+    username: ${DB_USERNAME:root}
+    password: ${DB_PASSWORD:}
     driver-class-name: com.mysql.cj.jdbc.Driver
     hikari:
       maximum-pool-size: 20
@@ -49,6 +58,8 @@ spring:
 server:
   port: 8080
   tomcat:
+    # Tu choi body qua lon som o tang connector.
+    max-swallow-size: 55MB
     threads:
       max: 50
       min-spare: 5
@@ -79,6 +90,21 @@ ppa:
     # So snippet toi da moi chu ky. Giu nho de assignment vua upload khong phai
     # cho mot hang doi cu qua lau.
     pending-batch-size: 20
+    # Lease ngan han de hai vong quet khong cung nhat mot snippet.
+    snippet-lease-ms: 120000
+
+  # Gan nhan nguon (AI/human) tu ten file: MAC DINH TAT.
+  # Chi bat khi co quy trinh gan nhan do con nguoi xac nhan; moi lan suy nhan
+  # deu duoc ghi audit log.
+  upload:
+    label-by-file-name-enabled: false
+    allow-auto-label-when-unconfirmed: false
+
+  # Mot nguon nguong phan loai duy nhat (dung boi AiLineDetection + Weka).
+  classification:
+    ai-threshold: 0.50
+    uncertain-low: 0.40
+    uncertain-high: 0.50
 
   # Thu vien code AI tham chieu de doi chieu tren trang So sanh.
   ai-reference:
@@ -93,6 +119,10 @@ ppa:
     model-path: ml/model_bundle.weka
     # Duong dan model line-level.
     line-model-path: ml/line_model.weka
+    # Tam tat line-level model: nhan hien tai la nhan cap FILE, khong du co so
+    # de ket luan tung dong do AI viet. Chi bat khi co du lieu nhan cap dong.
+    line-model-enabled: false
+    line-model-training-enabled: false
     # Canh bao khi file model cu hon N ngay.
     stale-model-days: 30
     # Backfill.
@@ -110,12 +140,37 @@ ppa:
     retrain-cron: "0 0 2 * * SUN"
     retrain-min-labeled: 200
     retrain-test-ratio: 0.2
+    # Chat luong toi thieu tren tap test. Neu F1 < nguong nay, model moi bi
+    # khoi phuc ve bundle truoc do. Dat 0 de tat quality gate.
+    retrain-min-f1: 0.0
+
+  # API bat buoc xac thuc. Phai dat PPA_SECURITY_PASSWORD truoc khi khoi dong.
+  # Khong dat mat khau mac dinh trong ma nguon.
+  security:
+    require-auth: true
+    username: ${PPA_SECURITY_USERNAME:admin}
+    password: ${PPA_SECURITY_PASSWORD:}
+    # H2 console mac dinh TAT va bi denyAll. Chi bat trong moi truong dev.
+    h2-console-enabled: false
+    # CSRF mac dinh TAT de khong pha vo client hien tai; bat khi client gui
+    # duoc X-CSRF-TOKEN / cookie XSRF-TOKEN.
+    csrf-enabled: false
 
 similarity:
+  # Nguong coi la "co dau hieu sao chep" (MEDIUM tro len).
+  # LUU Y: day la nguon duy nhat cua ung dung. DB threshold_config (0.75) duoc
+  # dong bo bang script docs/sql/align_similarity_threshold.sql, khong sua DB
+  # tu dong.
+  plagiarism-threshold: 0.60
   weights:
     winnowing: 0.60
     tfidf: 0.25
     structural: 0.15
+  # Cong toi thieu truoc khi ket luan sao chep: phai co doan khop that su
+  # (winnowing) va so doan khop lien tiep. 0 = tat (dung cho test).
+  gate:
+    min-winnowing: 0.15
+    min-matching-segments: 2
 
 plagiarism:
   stopwords:
@@ -141,3 +196,25 @@ logging:
       max-file-size: 10MB
       max-history: 7
       total-size-cap: 1GB
+  # Tim kiem ma nguon tren Internet (khong doi DB). Mac dinh TAT.
+  internet-search:
+    enabled: false
+    max-queries: 4
+    max-results-per-provider: 5
+    max-fetch: 8
+    min-score: 35.0
+    timeout-seconds: 15
+    max-bytes: 200000
+    github:
+      enabled: true
+      # Token GitHub (khuyen nghi de tranh rate limit). Khong hardcode.
+      token: ${PPA_GITHUB_TOKEN:}
+    gitlab:
+      enabled: true
+      base-url: ${PPA_GITLAB_BASE_URL:https://gitlab.com}
+      token: ${PPA_GITLAB_TOKEN:}
+    stackexchange:
+      enabled: true
+      site: ${PPA_STACKEXCHANGE_SITE:stackoverflow}
+      key: ${PPA_STACKEXCHANGE_KEY:}
+

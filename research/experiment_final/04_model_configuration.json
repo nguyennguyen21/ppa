@@ -1,0 +1,40 @@
+﻿{
+    "modelVersion":  "20261128185037",
+    "datasetHash":  "03311bad39b3896d3ca444be93908119a9cc7a10551f152302e0da12315b36ad",
+    "trainedAt":  "2026-11-28T18:50:38.371217300",
+    "trainSamples":  205,
+    "testSamples":  34,
+    "featureVectorCount":  78,
+    "candidateCount":  54,
+    "selectedFeatureCount":  54,
+    "featureSelectionActuallyPerformed":  false,
+    "featureSelectionReason":  "Only 2 assignment groups in Train; pipeline requires \u003e=4 groups for group-separated fit/validation; all 54 candidates retained.",
+    "models":  [
+                   {
+                       "usedInFinalPrediction":  false,
+                       "trees":  100,
+                       "seed":  42,
+                       "algorithm":  "RandomForest",
+                       "role":  "baseline"
+                   },
+                   {
+                       "usedInFinalPrediction":  true,
+                       "trees":  300,
+                       "seed":  42,
+                       "algorithm":  "RandomForest",
+                       "role":  "final"
+                   },
+                   {
+                       "usedInFinalPrediction":  true,
+                       "trees":  150,
+                       "seed":  7,
+                       "algorithm":  "RandomForest",
+                       "role":  "ensemblePartner"
+                   }
+               ],
+    "prediction":  "Mean probability from 300-tree and 150-tree RF",
+    "thresholdAI":  0.5,
+    "uncertainLow":  0.4,
+    "uncertainHigh":  0.5,
+    "otherWekaHyperparameters":  "Weka defaults; no explicit maxDepth/numFeatures override found."
+}

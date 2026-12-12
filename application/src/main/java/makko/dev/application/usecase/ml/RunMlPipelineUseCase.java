@@ -5,10 +5,15 @@ import com.fasterxml.jackson.databind.ObjectMapper;
 import com.fasterxml.jackson.databind.SerializationFeature;
 import makko.dev.application.service.classification.LineFeatureExtractor;
 import makko.dev.application.service.classification.LineLevelClassifierService;
+import makko.dev.application.service.classification.ClassificationWriteLock;
 import makko.dev.application.service.ml.dataset.MlExportService;
 import makko.dev.application.service.ml.feature.MlFeatureImportanceService;
+import makko.dev.application.service.ml.evaluation.FeatureSelectionStability;
+import makko.dev.application.service.ml.feature.LineLevelLabelPolicy;
 import makko.dev.application.service.ml.feature.MlFeatureVectorBuilder;
+import makko.dev.application.service.ml.model.ModelPathResolver;
 import makko.dev.application.service.ml.dataset.NestedValidationSplitter;
+import makko.dev.application.service.ml.model.ModelComparisonService;
 import makko.dev.application.service.ml.model.WekaClassificationService;
 import makko.dev.application.service.ml.model.WekaClusteringService;
 import makko.dev.domain.entity.CodeOriginClassification;
@@ -25,7 +30,6 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.scheduling.annotation.Async;
 import org.springframework.stereotype.Service;
-import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
 import java.math.BigDecimal;
@@ -69,8 +73,27 @@ public class RunMlPipelineUseCase {
     @org.springframework.beans.factory.annotation.Value("${ppa.ml.model-metadata-path:ml/model_metadata.json}")
     private String modelMetadataPath = "ml/model_metadata.json";
 
+    /**
+     * Chi train line-level model khi co bo du lieu nhan cap dong dang tin cay.
+     * Mac dinh TAT: nhan hien tai duoc lay tu ca file (AI/human), nen khong the
+     * dung de ket luan nguon goc tung dong. Xem {@link LineLevelLabelPolicy}.
+     */
+    @org.springframework.beans.factory.annotation.Value("${ppa.ml.line-model-training-enabled:false}")
+    private boolean lineModelTrainingEnabled = false;
+
+    /** So mau dong toi thieu moi lop neu bat train line-level. */
+    private static final int MIN_LINE_SAMPLES_PER_CLASS = 10;
+
     private static final int MAX_LINES_PER_FILE = 60;
     private static final int MAX_LINE_SAMPLES_PER_CLASS = 6_000;
+
+    /**
+     * Chong hai lan chay pipeline dong thoi (endpoint {@code /run} va scheduler
+     * retrain deu goi {@link #run(double)}). Neu khong co guard nay, hai lan
+     * train co the cung ghi model file va cung upsert classification.
+     */
+    private final java.util.concurrent.atomic.AtomicBoolean pipelineRunning =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
 
     private final MlExportService exportService;
     private final WekaClassificationService clsService;
@@ -103,9 +126,20 @@ public class RunMlPipelineUseCase {
         this.clusterMemberRepo = clusterMemberRepo;
     }
 
+    // Khong boc ca pipeline trong mot transaction: run() chay rat lau va ghi
+    // nhieu bang. Neu mot ban ghi loi, Spring danh dau transaction dung chung la
+    // rollback-only -> toan bo upsert bi huy du model file da ghi xong. Moi
+    // repository call tu mo transaction ngan rieng, loi tung dong chi mat dong do
+    // (da co try/catch trong upsertClassifications).
     @Async("mlTaskExecutor")
-    @Transactional
     public CompletableFuture<Result> run(double testRatio) {
+        if (!pipelineRunning.compareAndSet(false, true)) {
+            log.warn("ML pipeline skipped: another run is already in progress.");
+            CompletableFuture<Result> busy = new CompletableFuture<>();
+            busy.completeExceptionally(new IllegalStateException(
+                    "ML pipeline dang chay; hay doi lan chay hien tai ket thuc."));
+            return busy;
+        }
         try {
             Result result = runInternal(testRatio);
             return CompletableFuture.completedFuture(result);
@@ -114,6 +148,8 @@ public class RunMlPipelineUseCase {
             CompletableFuture<Result> f = new CompletableFuture<>();
             f.completeExceptionally(e);
             return f;
+        } finally {
+            pipelineRunning.set(false);
         }
     }
 
@@ -172,26 +208,56 @@ public class RunMlPipelineUseCase {
         // Tach validation thanh hai tap rieng: mot cho chon dac trung, mot cho hieu chinh nguong.
         List<Map<String, Object>> validationForSelection = validationRecords;
         List<Map<String, Object>> validationForThreshold = validationRecords;
+        String nestedValidationSkipReason = null;
         if (validationRecords.size() >= 4) {
             List<String> valGroups = new ArrayList<>();
             for (Map<String, Object> r : validationRecords) {
                 valGroups.add(String.valueOf(r.getOrDefault("assignmentId", "")));
             }
-            NestedValidationSplitter.Split valSplit =
-                    NestedValidationSplitter.splitByGroup(valGroups, 0.5, 42L);
-            validationForSelection = new ArrayList<>();
-            validationForThreshold = new ArrayList<>();
-            for (int idx : valSplit.fitIndices) validationForSelection.add(validationRecords.get(idx));
-            for (int idx : valSplit.validationIndices) validationForThreshold.add(validationRecords.get(idx));
-            log.info("Validation split for feature selection={} / threshold={}",
-                    validationForSelection.size(), validationForThreshold.size());
+            long independentGroups = valGroups.stream().distinct().count();
+            if (independentGroups >= 2) {
+                NestedValidationSplitter.Split valSplit =
+                        NestedValidationSplitter.splitByGroup(valGroups, 0.5, 42L);
+                validationForSelection = new ArrayList<>();
+                validationForThreshold = new ArrayList<>();
+                for (int idx : valSplit.fitIndices) validationForSelection.add(validationRecords.get(idx));
+                for (int idx : valSplit.validationIndices) validationForThreshold.add(validationRecords.get(idx));
+                log.info("Validation split for feature selection={} / threshold={}",
+                        validationForSelection.size(), validationForThreshold.size());
+            } else {
+                // Khong dung lai cung mot assignment cho ca feature selection va
+                // threshold calibration. Pipeline van chay, nhung calibration
+                // duoc bo qua thay vi lam that bai toan bo qua trinh retrain.
+                validationForThreshold = List.of();
+                nestedValidationSkipReason = "validation has fewer than 2 independent assignments";
+                log.warn("Threshold calibration skipped: {}.", nestedValidationSkipReason);
+            }
         }
 
         // 3. Chon feature chi tren fit/validation, tu danh sach candidate
         //    (da loai size proxies).
-        FeatureSelection selection = selectFeatures(fitRecords, validationForSelection);
+        FeatureSelection selection = selectFeatures(fitRecords, validationForSelection, 42L);
+        // Kiem tra tinh on dinh cua feature selection qua nhieu seed.
+        try {
+            List<List<String>> stabilitySets = new ArrayList<>();
+            stabilitySets.add(Arrays.asList(selection.names()));
+            for (long seed : new long[] {7L, 11L, 19L, 23L}) {
+                FeatureSelection alt = selectFeatures(fitRecords, validationForSelection, seed);
+                stabilitySets.add(Arrays.asList(alt.names()));
+            }
+            // Khoi phuc selection chinh (seed 42) sau cac lan chay phu.
+            selection = selectFeatures(fitRecords, validationForSelection, 42L);
+            result.featureStability = FeatureSelectionStability.averageStability(
+                    stabilitySets, MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES.length);
+            result.featureSelectionFrequency = FeatureSelectionStability.selectionFrequency(stabilitySets);
+            log.info("Feature selection stability (Kuncheva avg) = {}", result.featureStability);
+        } catch (Exception e) {
+            log.warn("Feature stability check skipped: {}", e.getMessage());
+        }
         result.selectedFeatures = selection.names();
-        log.info("Selected {} features: {}", selection.names().length, Arrays.toString(selection.names()));
+        result.featureSelectionStatus = selection.status();
+        log.info("Selected {} features: {} ({})", selection.names().length, Arrays.toString(selection.names()),
+                selection.status());
 
         // 4. Train tam tren fit voi feature da chon de calibrate threshold tren validation.
         double calibratedThreshold = 0.5;
@@ -226,7 +292,9 @@ public class RunMlPipelineUseCase {
                 }
             }
         } else {
-            result.calibrationStatus = "skipped: insufficient validation data";
+            result.calibrationStatus = nestedValidationSkipReason == null
+                    ? "skipped: insufficient validation data"
+                    : "skipped: " + nestedValidationSkipReason;
         }
 
         // 5. Train final tren toan bo train voi feature da chon.
@@ -262,8 +330,11 @@ public class RunMlPipelineUseCase {
             result.cvMetrics = clsService.crossValidateGroupedBalanced(
                     cvSamples, cvGroups, selection.names(), 5);
             if (result.cvMetrics.contains("skipped") || result.cvMetrics.contains("not enough")) {
-                log.warn("GroupCV skipped, fallback to standard CV: {}", result.cvMetrics);
-                result.cvMetrics = clsService.crossValidate(cvSamples, selection.names(), 5);
+                String groupCvReason = result.cvMetrics;
+                log.warn("GroupCV skipped, fallback to standard CV (not group-aware): {}", groupCvReason);
+                result.cvMetrics = "Standard CV fallback (not group-aware; khong dung de ket luan kha nang "
+                        + "tong quat theo assignment): "
+                        + clsService.crossValidate(cvSamples, selection.names(), 5);
             }
             log.info("Group CV: {}", result.cvMetrics);
         } catch (Exception e) {
@@ -283,7 +354,23 @@ public class RunMlPipelineUseCase {
         result.testConfusionMatrix = report.confusionMatrix();
         result.testSupportAi = report.supportAi;
         result.testSupportHuman = report.supportHuman;
-        log.info("Test metrics: {} | {}", report, report.confusionMatrix());
+        result.testUncertainCount = report.uncertainCount;
+        result.testCoverage = report.coverage;
+        result.testClassifiedCount = report.supportAi + report.supportHuman - report.uncertainCount;
+        log.info("Test metrics: {} | {} (uncertain={}, coverage={})",
+                report, report.confusionMatrix(), report.uncertainCount, report.coverage);
+
+        // So sanh cac thuat toan phan loai tren cung tap test (RF/SVM/Logistic).
+        try {
+            List<ModelComparisonService.ModelResult> comparison =
+                    ModelComparisonService.compare(trainSamples, testSamples, selection.names());
+            result.modelComparison = comparison;
+            result.modelComparisonResults = comparison;
+            result.algorithmComparison = comparison;
+            log.info("Model comparison: {}", comparison);
+        } catch (Exception e) {
+            log.warn("Model comparison skipped: {}", e.getMessage());
+        }
 
         // 8. Permutation importance tren test (chi de bao cao, khong chon feature).
         if (!testSamples.isEmpty()) {
@@ -300,14 +387,23 @@ public class RunMlPipelineUseCase {
             }
         }
 
-        // 9. Train line-level model tren nhan file (AI=1, human=0).
+        // 9. Line-level model: chi train khi co nhan cap dong dang tin cay.
+        //    Mac dinh bi tat de khong dung nhan ca file de ket luan tung dong.
         result.lineMetrics = trainLineModel(train, test);
-        result.lineModelVersion = lineModelService.getModelVersion();
+        result.lineModelVersion = lineModelTrainingEnabled
+                ? lineModelService.getModelVersion() : "disabled";
+        result.lineModelEnabled = lineModelTrainingEnabled && lineModelService.isTrained();
+        log.info("Line-level model status: enabled={}, reason={}",
+                result.lineModelEnabled,
+                lineModelTrainingEnabled
+                        ? (result.lineModelEnabled ? "du dieu kien" : "train that bai")
+                        : "khong co du lieu nhan cap dong dang tin cay");
 
         // 10. Luu model file + metadata.
         // Resolve model path robustly (support both working dirs).
         File modelFile = resolveModelFile(classificationModelPath);
-        modelFile.getParentFile().mkdirs();
+        File modelParent = modelFile.getParentFile();
+        if (modelParent != null) modelParent.mkdirs();
         clsService.save(modelFile);
         result.modelPath = modelFile.getAbsolutePath();
         saveModelMetadata(result, datasetMeta);
@@ -334,7 +430,11 @@ public class RunMlPipelineUseCase {
     private record TrainSplit(List<Map<String, Object>> fit,
                               List<Map<String, Object>> validation) {}
 
-    private record FeatureSelection(String[] names) {}
+    private record FeatureSelection(String[] names, String status) {
+        FeatureSelection(String[] names) {
+            this(names, "selected on validation");
+        }
+    }
 
     /**
      * Tach train thanh fit/validation theo NHOM assignment, tranh ro ri cung bai
@@ -417,7 +517,8 @@ public class RunMlPipelineUseCase {
     }
 
     private FeatureSelection selectFeatures(List<Map<String, Object>> fitRecords,
-                                            List<Map<String, Object>> validationRecords) {
+                                            List<Map<String, Object>> validationRecords,
+                                            long seed) {
         // Loai feature phuong sai bang 0 tren tap fit (khong co thong tin phan biet).
         List<String> nonzero = new ArrayList<>();
         for (String name : MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES) {
@@ -430,7 +531,9 @@ public class RunMlPipelineUseCase {
             log.info("Not enough samples for feature selection (fit={}, validation={}); "
                             + "using all {} candidates.",
                     fitRecords.size(), validationRecords.size(), candidates.length);
-            return new FeatureSelection(candidates);
+            return new FeatureSelection(candidates,
+                    "skipped: insufficient fit/validation samples (fit=" + fitRecords.size()
+                            + ", validation=" + validationRecords.size() + ")");
         }
         try {
             List<WekaClassificationService.TrainingSample> fitSamples = toSamples(fitRecords, candidates);
@@ -439,25 +542,48 @@ public class RunMlPipelineUseCase {
             // Train tam tren fit (khong phai test).
             clsService.train(fitSamples, candidates);
 
-            double[][] Xval = valSamples.stream().map(s -> s.features).toArray(double[][]::new);
-            int[] yval = valSamples.stream().mapToInt(s -> s.label).toArray();
-
-            List<MlFeatureImportanceService.Importance> importances =
-                    importanceService.permutationImportance(
-                            candidates, Xval, yval, X -> predictLabels(X), 3);
+            // Danh gia do quan trong tren nhieu bootstrap cua validation de giam phuong sai,
+            // tu do chon feature on dinh hon (khong phu thuoc mot lan chia duy nhat).
+            Map<String, Double> aggregate = new LinkedHashMap<>();
+            for (String c : candidates) aggregate.put(c, 0.0);
+            int bootstrapRounds = Math.max(1, Math.min(5, valSamples.size() / 4));
+            java.util.Random bootstrapRandom = new java.util.Random(97);
+            for (int round = 0; round < bootstrapRounds; round++) {
+                int n = valSamples.size();
+                double[][] Xb = new double[n][];
+                int[] yb = new int[n];
+                for (int i = 0; i < n; i++) {
+                    int idx = bootstrapRandom.nextInt(n);
+                    Xb[i] = valSamples.get(idx).features;
+                    yb[i] = valSamples.get(idx).label;
+                }
+                List<MlFeatureImportanceService.Importance> roundImportances =
+                        importanceService.permutationImportance(
+                                candidates, Xb, yb, X -> predictLabels(X), 2);
+                for (MlFeatureImportanceService.Importance imp : roundImportances) {
+                    aggregate.merge(imp.feature, imp.score, Double::sum);
+                }
+            }
+            // Trung binh diem va sap xep giam dan.
+            List<String> ordered = new ArrayList<>(Arrays.asList(candidates));
+            ordered.sort((a, b) -> Double.compare(
+                    aggregate.getOrDefault(b, 0.0) / bootstrapRounds,
+                    aggregate.getOrDefault(a, 0.0) / bootstrapRounds));
 
             int k = Math.min(20, candidates.length);
             k = Math.max(4, k);
             List<String> selected = new ArrayList<>(k);
-            for (int i = 0; i < k && i < importances.size(); i++) {
-                selected.add(importances.get(i).feature);
+            for (int i = 0; i < k && i < ordered.size(); i++) {
+                selected.add(ordered.get(i));
             }
             // Bao dam thu tu on dinh theo FEATURE_NAMES de de doc/log.
             selected.sort(Comparator.comparingInt(MlFeatureVectorBuilder::indexOf));
-            return new FeatureSelection(selected.toArray(new String[0]));
+            return new FeatureSelection(selected.toArray(new String[0]),
+                    "selected " + selected.size() + " of " + candidates.length
+                            + " candidates on validation");
         } catch (Exception e) {
             log.warn("Feature selection failed, using all candidates: {}", e.getMessage());
-            return new FeatureSelection(candidates);
+            return new FeatureSelection(candidates, "skipped: feature selection failed (" + e.getMessage() + ")");
         }
     }
 
@@ -498,12 +624,76 @@ public class RunMlPipelineUseCase {
 
     private String trainLineModel(List<Map<String, Object>> trainRecords,
                                   List<Map<String, Object>> testRecords) {
-        // Line-level model truoc day duoc train bang nhan yeu (nhan file), khong
-        // con duoc phep tuyen bo la model kiem chung. Tam dung cho den khi co
-        // du lieu nhan tung dong.
-        log.info("Line-level model bi vo hieu hoa: can du lieu nhan tung dong. "
-                + "He thong se dung heuristic cho line detection.");
-        return "line model disabled: requires line-level labeled data";
+        // Line-level model hien tai se duoc train tu nhan cap FILE (moi dong cua
+        // file AI = 1, file human = 0). Day KHONG phai nhan cap dong, nen khong
+        // du co so de ket luan tung dong do AI viet. Vi vay mac dinh khong train;
+        // chi train khi da co bo du lieu nhan cap dong dang tin cay.
+        if (!LineLevelLabelPolicy.shouldEnableModel(lineModelTrainingEnabled, 0, 0)) {
+            log.warn("Line-level model skipped: {}. Set ppa.ml.line-model-training-enabled=true "
+                            + "only after providing reliable line-level labels.",
+                    LineLevelLabelPolicy.reason(lineModelTrainingEnabled, 0, 0));
+            return "line model disabled: requires line-level labeled data";
+        }
+        try {
+            List<LineLevelClassifierService.LineSample> aiLines = new ArrayList<>();
+            List<LineLevelClassifierService.LineSample> humanLines = new ArrayList<>();
+            Map<Integer, CodeSnippet> snippetCache = new HashMap<>();
+
+            for (Map<String, Object> rec : trainRecords) {
+                Integer codeId = asInt(rec.get("codeId"));
+                int label = asInt(rec.get("label"), -1);
+                if (codeId == null || (label != 0 && label != 1)) continue;
+
+                CodeSnippet snippet = snippetCache.computeIfAbsent(codeId,
+                        id -> snippetRepo.findById(id).orElse(null));
+                if (snippet == null) continue;
+                String code = snippet.getNormalizedContent() != null
+                        ? snippet.getNormalizedContent() : snippet.getRawContent();
+                if (code == null || code.isBlank()) continue;
+
+                List<LineFeatureExtractor.LabelledLine> lines =
+                        LineFeatureExtractor.extractFileWithNumbers(code);
+                int used = 0;
+                for (LineFeatureExtractor.LabelledLine line : lines) {
+                    if (line.blank()) continue;
+                    if (used >= MAX_LINES_PER_FILE) break;
+                    LineLevelClassifierService.LineSample sample =
+                            new LineLevelClassifierService.LineSample(label, line.features());
+                    if (label == 1) aiLines.add(sample); else humanLines.add(sample);
+                    used++;
+                }
+            }
+
+            if (aiLines.size() < 10 || humanLines.size() < 10) {
+                log.warn("Line-level model skipped: not enough lines (ai={}, human={})",
+                        aiLines.size(), humanLines.size());
+                return "line model skipped: ai=" + aiLines.size() + ", human=" + humanLines.size();
+            }
+
+            Collections.shuffle(aiLines, new Random(31));
+            Collections.shuffle(humanLines, new Random(37));
+            int perClass = Math.min(MAX_LINE_SAMPLES_PER_CLASS,
+                    Math.min(aiLines.size(), humanLines.size()));
+
+            List<LineLevelClassifierService.LineSample> samples =
+                    new ArrayList<>(perClass * 2);
+            samples.addAll(aiLines.subList(0, perClass));
+            samples.addAll(humanLines.subList(0, perClass));
+            Collections.shuffle(samples, new Random(41));
+
+            lineModelService.train(samples, LineFeatureExtractor.FEATURE_NAMES);
+            String evaluation = evaluateLineModel(testRecords);
+            File lineModelFile = resolveModelFile(lineModelPath);
+            File lineParent = lineModelFile.getParentFile();
+            if (lineParent != null) lineParent.mkdirs();
+            lineModelService.save(lineModelFile);
+            log.info("Line-level model: samples={} (ai={}, human={}), eval={}",
+                    samples.size(), perClass, perClass, evaluation);
+            return "samples=" + samples.size() + ", perClass=" + perClass + ", " + evaluation;
+        } catch (Exception e) {
+            log.warn("Line-level model training failed: {}", e.getMessage());
+            return "line model failed: " + e.getMessage();
+        }
     }
 
     @SuppressWarnings("unused")
@@ -555,24 +745,29 @@ public class RunMlPipelineUseCase {
                 double elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
 
                 // Upsert: cap nhat ban ghi moi nhat neu da co (tranh delete+insert
-                // sinh ban ghi trung khi Hibernate doi thu tu flush).
-                CodeOriginClassification entity = originRepo
-                        .findLatestByCodeSnippetId(codeId)
-                        .orElseGet(CodeOriginClassification::new);
-                entity.setCodeSnippet(snippet);
-                entity.setPredictedOrigin(prediction.label);
-                // P(AI) - khong phai max(prob).
-                entity.setConfidenceScore(scale(prediction.probAi, 4));
-                entity.setModelUsed("Weka-RandomForest");
-                entity.setModelVersion(truncate(clsService.getModelVersion(), 20));
-                entity.setInferenceTimeMs(scale(elapsedMs, 2));
-                entity.setAccuracy(scale(report.accuracy, 4));
-                entity.setPrecisionMacro(scale(report.precisionMacro, 4));
-                entity.setPrecisionMicro(scale(report.precisionMicro, 4));
-                entity.setRecall(scale(report.recallMacro, 4));
-                entity.setF1Score(scale(report.f1Macro, 4));
-                entity.setCreatedAt(LocalDateTime.now());
-                originRepo.save(entity);
+                // sinh ban ghi trung khi Hibernate doi thu tu flush). Dung chung
+                // khoa voi AiOriginClassificationService de backfill/highlight
+                // khong chen them mot ban ghi thu hai.
+                CodeOriginClassification entity;
+                synchronized (ClassificationWriteLock.forCodeId(codeId)) {
+                    entity = originRepo
+                            .findLatestByCodeSnippetId(codeId)
+                            .orElseGet(CodeOriginClassification::new);
+                    entity.setCodeSnippet(snippet);
+                    entity.setPredictedOrigin(prediction.label);
+                    // P(AI) - khong phai max(prob).
+                    entity.setConfidenceScore(scale(prediction.probAi, 4));
+                    entity.setModelUsed("Weka-RandomForest");
+                    entity.setModelVersion(truncate(clsService.getModelVersion(), 20));
+                    entity.setInferenceTimeMs(scale(elapsedMs, 2));
+                    entity.setAccuracy(scale(report.accuracy, 4));
+                    entity.setPrecisionMacro(scale(report.precisionMacro, 4));
+                    entity.setPrecisionMicro(scale(report.precisionMicro, 4));
+                    entity.setRecall(scale(report.recallMacro, 4));
+                    entity.setF1Score(scale(report.f1Macro, 4));
+                    entity.setCreatedAt(LocalDateTime.now());
+                    originRepo.save(entity);
+                }
                 upserted++;
             } catch (Exception e) {
                 log.warn("Could not upsert classification for snippet {}: {}", codeId, e.getMessage());
@@ -636,14 +831,10 @@ public class RunMlPipelineUseCase {
     // =====================================================================
 
     private static File resolveModelFile(String path) {
-        if (path == null || path.isBlank()) path = "ml/model_bundle.weka";
-        File f = new File(path);
-        if (f.exists()) return f;
-        File alt = new File("presentation", path);
-        if (alt.exists()) return alt;
-        // default to presentation/ if that dir exists
-        if (new File("presentation").isDirectory()) return new File("presentation", path);
-        return f;
+        // Cung mot quy tac voi WekaClassificationService de train va predict
+        // luon doc/ghi cung mot file (project root/ml/...), khong phu thuoc
+        // working directory.
+        return ModelPathResolver.resolve(path, "ml/model_bundle.weka");
     }
 
     private void saveModelMetadata(Result result, Map<String, Object> datasetMeta) {
@@ -657,6 +848,11 @@ public class RunMlPipelineUseCase {
             meta.put("trainedSamples", result.trainedSamples);
             meta.put("selectedFeatures", result.selectedFeatures);
             meta.put("featureCount", result.selectedFeatures == null ? 0 : result.selectedFeatures.length);
+            meta.put("featureSelectionStatus", result.featureSelectionStatus);
+            meta.put("candidateFeatureCount", MlFeatureVectorBuilder.MODEL_CANDIDATE_NAMES.length);
+            meta.put("featureSelectionPerformed",
+                    result.featureSelectionStatus != null
+                            && result.featureSelectionStatus.startsWith("selected"));
             meta.put("aiThreshold", result.aiThreshold);
             meta.put("uncertainLow", clsService.getUncertainLow());
             meta.put("uncertainHigh", clsService.getUncertainHigh());
@@ -668,14 +864,27 @@ public class RunMlPipelineUseCase {
             meta.put("testConfusionMatrix", result.testConfusionMatrix);
             meta.put("testSupportAi", result.testSupportAi);
             meta.put("testSupportHuman", result.testSupportHuman);
+            // Bao cao ro so mau "trung gian" va coverage de khong trinh bay
+            // confusion matrix cua 28 mau nhu the la cua ca 34 mau.
+            meta.put("testUncertainCount", result.testUncertainCount);
+            meta.put("testClassifiedCount", result.testClassifiedCount);
+            meta.put("testCoverage", result.testCoverage);
             meta.put("testMetrics", result.testMetrics);
             meta.put("cvMetrics", result.cvMetrics);
             meta.put("lineModelVersion", result.lineModelVersion);
+            meta.put("lineModelEnabled", result.lineModelEnabled);
+            meta.put("lineModelTrainingEnabled", lineModelTrainingEnabled);
+            meta.put("lineScoreSource", result.lineModelEnabled ? "model" : "heuristic");
             meta.put("lineMetrics", result.lineMetrics);
+            // Ghi lai dung file model da dung de co the doi chieu train/predict.
+            meta.put("modelPath", clsService.getModelPath());
+            meta.put("modelHash", clsService.getModelHash());
+            meta.put("modelFeatureCount", clsService.getFeatureNames().length);
             meta.put("dataset", datasetMeta);
 
-            File metaFile = new File(modelMetadataPath);
-            metaFile.getParentFile().mkdirs();
+            File metaFile = ModelPathResolver.resolve(modelMetadataPath, "ml/model_metadata.json");
+            File metaParent = metaFile.getParentFile();
+            if (metaParent != null) metaParent.mkdirs();
             mapper.writeValue(metaFile, meta);
             log.info("Saved model metadata: {}", metaFile.getAbsolutePath());
         } catch (Exception e) {
@@ -783,6 +992,8 @@ public class RunMlPipelineUseCase {
         public double testF1Macro;
         public String testConfusionMatrix;
         public int testSupportAi, testSupportHuman;
+        public int testUncertainCount, testClassifiedCount;
+        public double testCoverage;
         public String testMetrics;
         public String cvMetrics;
         public String calibrationStatus;
@@ -790,11 +1001,18 @@ public class RunMlPipelineUseCase {
         public String modelVersion;
         public double aiThreshold;
         public String[] selectedFeatures;
+        public String featureSelectionStatus;
+        public boolean lineModelEnabled;
         public int kmeansClusters, dbscanClusters, dbscanNoise;
         public String modelPath;
         public String lineModelVersion;
         public String lineMetrics;
         public int classificationRowsUpserted;
         public List<MlFeatureImportanceService.Importance> topFeatures;
+        public double featureStability;
+        public Map<String, Double> featureSelectionFrequency;
+        public List<ModelComparisonService.ModelResult> modelComparison;
+        public List<ModelComparisonService.ModelResult> modelComparisonResults;
+        public List<ModelComparisonService.ModelResult> algorithmComparison;
     }
 }

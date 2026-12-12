@@ -32,6 +32,7 @@ public class SnippetMetricsBackfillService {
     private final CodeSnippetRepository snippetRepo;
     private final CodeFeatureMetricsRepository metricsRepo;
     private final CodeAdvancedMetricsRepository advancedMetricsRepo;
+    private final makko.dev.domain.repository.CodeOriginClassificationRepository originClassificationRepo;
     private final TransactionTemplate transactionTemplate;
     private final FeatureMetricsCalculationService featureMetricsCalculationService;
     private final AdvancedMetricsCalculationService advancedMetricsCalculationService;
@@ -42,6 +43,7 @@ public class SnippetMetricsBackfillService {
     public SnippetMetricsBackfillService(CodeSnippetRepository snippetRepo,
                                          CodeFeatureMetricsRepository metricsRepo,
                                          CodeAdvancedMetricsRepository advancedMetricsRepo,
+                                         makko.dev.domain.repository.CodeOriginClassificationRepository originClassificationRepo,
                                          TransactionTemplate transactionTemplate,
                                          FeatureMetricsCalculationService featureMetricsCalculationService,
                                          AdvancedMetricsCalculationService advancedMetricsCalculationService,
@@ -49,6 +51,7 @@ public class SnippetMetricsBackfillService {
         this.snippetRepo = snippetRepo;
         this.metricsRepo = metricsRepo;
         this.advancedMetricsRepo = advancedMetricsRepo;
+        this.originClassificationRepo = originClassificationRepo;
         this.transactionTemplate = transactionTemplate;
         this.featureMetricsCalculationService = featureMetricsCalculationService;
         this.advancedMetricsCalculationService = advancedMetricsCalculationService;
@@ -205,6 +208,11 @@ public class SnippetMetricsBackfillService {
                     metricsRepo.findByCodeSnippetId(snippet.getCodeId())
                             .ifPresent(existing -> fresh.setFeatureId(existing.getFeatureId()));
                     metricsRepo.save(fresh);
+                    // Metrics da doi -> nhan AI-origin cu khong con dung. Xoa de
+                    // backfill phan loai lai bang feature moi (xem javadoc #3).
+                    if (originClassificationRepo != null) {
+                        originClassificationRepo.deleteByCodeSnippetId(snippet.getCodeId());
+                    }
                     return Boolean.TRUE;
                 });
                 if (Boolean.TRUE.equals(ok)) {

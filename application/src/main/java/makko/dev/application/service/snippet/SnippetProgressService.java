@@ -59,6 +59,14 @@ public class SnippetProgressService {
     private final SimilarityResultRepository similarityResultRepository;
     private final SnippetProgressPublisher progressPublisher;
     private static final long SNAPSHOT_CACHE_TTL_MS = 300L;
+
+    /**
+     * Nguong dem "co dau hieu sao chep" tren UI. Phai cung key voi
+     * {@code CalculateSimilarityUseCase} va {@code SnippetSimilarityAnalysisService}
+     * de so lieu khong lech nhau.
+     */
+    @org.springframework.beans.factory.annotation.Value("${similarity.plagiarism-threshold:0.60}")
+    private double plagiarismThreshold = 0.60;
     private final ConcurrentHashMap<String, CachedSnapshot> snapshotCache = new ConcurrentHashMap<>();
 
     private record CachedSnapshot(SnippetProgressResponse value, long expiresAt) {}
@@ -247,7 +255,7 @@ public class SnippetProgressService {
         int plagiarismDetected = 0;
         for (SimilarityCalculationResponse.SimilarityPair pair : pairs) {
             if (pair.overallSimilarity() != null
-                    && pair.overallSimilarity().doubleValue() >= 0.60) {
+                    && pair.overallSimilarity().doubleValue() >= plagiarismThreshold) {
                 plagiarismDetected++;
             }
         }

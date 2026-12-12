@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.io.File;
+import java.io.InputStream;
 import java.math.BigDecimal;
 import java.nio.charset.StandardCharsets;
 import java.security.MessageDigest;
@@ -24,6 +25,7 @@ import java.util.ArrayList;
 import java.util.IdentityHashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.TimeUnit;
 import java.util.regex.Matcher;
 import java.util.regex.Pattern;
 
@@ -54,6 +56,12 @@ public class AstProcessingService {
     private static final Pattern TEMPLATE_PATTERN = Pattern.compile("\\btemplate\\s*<[^>]*>");
     private static final Pattern CONTROL_FLOW_PATTERN = Pattern.compile("\\b(if|else|for|while|do|switch|return|case|break|continue)\\b");
     private static final Pattern DECLARATION_PATTERN = Pattern.compile("\\b(int|float|double|char|long|short|void|unsigned|signed|bool|string|auto|size_t)\\s+[a-zA-Z_]\\w*");
+
+    // Gioi han an toan cho parser C++ de tranh treo worker / qua tai bo nho.
+    private static final long PARSER_TIMEOUT_SECONDS = 30;
+    private static final long MAX_AST_JSON_BYTES = 2L * 1024 * 1024; // 2MB
+    private static final int MAX_AST_DEPTH = 500;
+    private static final int MAX_PARSER_OUTPUT_BYTES = 64 * 1024;
 
     // ✅ FIX LỖI THREAD-SAFETY: Đóng gói vào class local để mỗi luồng xử lý có bộ đếm riêng biệt
     private static class AstMetrics {
@@ -188,8 +196,19 @@ public class AstProcessingService {
             );
             pb.redirectErrorStream(true);
             Process process = pb.start();
+            // Doc/xa output de tranh day pipe lam process bi block.
+            drainProcessOutput(process);
 
-            int exitCode = process.waitFor();
+            boolean finished = process.waitFor(PARSER_TIMEOUT_SECONDS, TimeUnit.SECONDS);
+            if (!finished) {
+                process.destroyForcibly();
+                log.error("C++ Parser timed out after {}s for snippet {}. Fallback to Pseudo-AST.",
+                        PARSER_TIMEOUT_SECONDS, snippet.getCodeId());
+                generateJavaBasedPseudoAst(snippet, codeHash, startTime);
+                return;
+            }
+
+            int exitCode = process.exitValue();
             if (exitCode != 0) {
                 log.error("C++ Parser failed with exit code {} for snippet {}. Fallback to Pseudo-AST.", exitCode, snippet.getCodeId());
                 generateJavaBasedPseudoAst(snippet, codeHash, startTime);
@@ -198,6 +217,12 @@ public class AstProcessingService {
 
             // 3. Đọc JSON output từ C++
             if (tempJsonFile.exists() && tempJsonFile.length() > 0) {
+                if (tempJsonFile.length() > MAX_AST_JSON_BYTES) {
+                    log.error("C++ Parser produced oversized AST JSON ({} bytes) for snippet {}. Fallback to Pseudo-AST.",
+                            tempJsonFile.length(), snippet.getCodeId());
+                    generateJavaBasedPseudoAst(snippet, codeHash, startTime);
+                    return;
+                }
                 JsonNode rootNode = objectMapper.readTree(tempJsonFile);
                 String jsonContent = java.nio.file.Files.readString(tempJsonFile.toPath());
 
@@ -537,6 +562,13 @@ public class AstProcessingService {
     private AstNode buildAndFlattenAst(JsonNode jsonNode, AstNode parentNode, int depth, AstAnalysis analysis, List<AstNode> flatNodes, AstMetrics metrics) {
         if (jsonNode == null || jsonNode.isNull()) return null;
 
+        if (depth > MAX_AST_DEPTH) {
+            log.warn("AST depth exceeds limit {} for snippet analysis {}, truncating subtree", MAX_AST_DEPTH,
+                    analysis.getCodeSnippet() != null ? analysis.getCodeSnippet().getCodeId() : "unknown");
+            metrics.leafCount++;
+            return null;
+        }
+
         if (depth > metrics.maxDepth) metrics.maxDepth = depth;
 
         AstNode node = new AstNode();
@@ -603,6 +635,12 @@ public class AstProcessingService {
     private AstNode flattenAstNode(AstNode sourceNode, AstNode parentNode, int depth,
                                   AstAnalysis analysis, List<AstNode> flatNodes, AstMetrics metrics) {
         if (sourceNode == null) return null;
+        if (depth > MAX_AST_DEPTH) {
+            log.warn("AST depth exceeds limit {} for snippet analysis {}, truncating subtree", MAX_AST_DEPTH,
+                    analysis.getCodeSnippet() != null ? analysis.getCodeSnippet().getCodeId() : "unknown");
+            metrics.leafCount++;
+            return null;
+        }
         if (depth > metrics.maxDepth) metrics.maxDepth = depth;
         AstNode node = new AstNode();
         node.setAstAnalysis(analysis);
@@ -625,6 +663,31 @@ public class AstProcessingService {
             metrics.leafCount++;
         }
         return node;
+    }
+
+    /**
+     * Doc va xa output cua process parser de tranh day bo dem pipe.
+     * Khong luu noi dung output (chi can exit code/timeout), nhung phai drain
+     * vi redirectErrorStream(true) da gom stderr vao stdout.
+     */
+    private void drainProcessOutput(Process process) {
+        Thread t = new Thread(() -> {
+            try (InputStream is = process.getInputStream()) {
+                byte[] buf = new byte[1024];
+                int readTotal = 0;
+                while (is.read(buf) != -1) {
+                    readTotal += buf.length;
+                    if (readTotal >= MAX_PARSER_OUTPUT_BYTES) {
+                        // Tiep tuc drain nhung khong luu them de gioi han bo nho.
+                        readTotal = MAX_PARSER_OUTPUT_BYTES;
+                    }
+                }
+            } catch (Exception ignored) {
+                // Process co the bi destroy/close trong luc drain.
+            }
+        }, "ast-parser-drain");
+        t.setDaemon(true);
+        t.start();
     }
 
     /**

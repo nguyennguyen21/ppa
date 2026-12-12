@@ -33,8 +33,17 @@ public class StscIlcsResultMapper {
         if (d == null) return null;
         makko.dev.infrastructure.persistence.model.StscIlcsResult jpa = new makko.dev.infrastructure.persistence.model.StscIlcsResult();
         jpa.setStscIlcsId(d.getStscIlcsId());
-        if (d.getFirstSnippet() != null) jpa.setFirstSnippet(codeSnippetMapper.toEntity(d.getFirstSnippet()));
-        if (d.getSecondSnippet() != null) jpa.setSecondSnippet(codeSnippetMapper.toEntity(d.getSecondSnippet()));
+        // Chỉ set tham chiếu ID để tránh map cả graph detached (actor/...) vào persistence context.
+        if (d.getFirstSnippet() != null && d.getFirstSnippet().getCodeId() != null) {
+            makko.dev.infrastructure.persistence.model.CodeSnippet ref = new makko.dev.infrastructure.persistence.model.CodeSnippet();
+            ref.setCodeId(d.getFirstSnippet().getCodeId());
+            jpa.setFirstSnippet(ref);
+        }
+        if (d.getSecondSnippet() != null && d.getSecondSnippet().getCodeId() != null) {
+            makko.dev.infrastructure.persistence.model.CodeSnippet ref = new makko.dev.infrastructure.persistence.model.CodeSnippet();
+            ref.setCodeId(d.getSecondSnippet().getCodeId());
+            jpa.setSecondSnippet(ref);
+        }
         jpa.setAlgorithmUsed(d.getAlgorithmUsed());
         jpa.setLongestCommonSubstring(d.getLongestCommonSubstring());
         jpa.setLcsLength(d.getLcsLength());

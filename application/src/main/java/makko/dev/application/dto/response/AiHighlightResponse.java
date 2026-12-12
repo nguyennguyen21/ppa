@@ -30,5 +30,11 @@ public record AiHighlightResponse(
         boolean uncertain,
         boolean lineModelUsed
 ) {
-    public record LineSuspicion(int lineNumber, double score, String reason, String lineText) {}
+    public record LineSuspicion(int lineNumber, double score, String reason, String lineText,
+                                String scoreSource) {
+        /** Tuong thich nguoc cho client/test chi biet 4 truong. */
+        public LineSuspicion(int lineNumber, double score, String reason, String lineText) {
+            this(lineNumber, score, reason, lineText, "heuristic");
+        }
+    }
 }

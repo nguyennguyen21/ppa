@@ -53,7 +53,7 @@ class AiHighlightControllerTest {
 
         mvc.perform(get("/api/v1/ai/highlights").param("codeIds", "101,102"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "max-age=15, public"))
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.length()").value(2))
                 .andExpect(jsonPath("$[0].codeId").value(101))
                 .andExpect(jsonPath("$[1].codeId").value(102));
@@ -140,7 +140,7 @@ class AiHighlightControllerTest {
 
         mvc.perform(get("/api/v1/ai/snippets/101/highlight"))
                 .andExpect(status().isOk())
-                .andExpect(header().string("Cache-Control", "max-age=15, public"))
+                .andExpect(header().string("Cache-Control", "no-store"))
                 .andExpect(jsonPath("$.codeId").value(101));
     }
 

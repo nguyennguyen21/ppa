@@ -38,6 +38,17 @@ public class SnippetPendingQueryService {
 
     private final ConcurrentHashMap<String, CachedPending> pendingCache = new ConcurrentHashMap<>();
 
+    /**
+     * Lease ngan han theo codeId de hai vong quet (hoac hai instance) khong
+     * cung nhat mot snippet. Khong can doi schema DB: lease chi nam trong bo
+     * nho va tu het sau {@code ppa.pipeline.snippet-lease-ms}; snippet van duoc
+     * danh dau processed/failed trong DB nhu cu.
+     */
+    private final ConcurrentHashMap<Integer, Long> leases = new ConcurrentHashMap<>();
+
+    @Value("${ppa.pipeline.snippet-lease-ms:120000}")
+    private long leaseMs = 120_000L;
+
     private record CachedPending(boolean value, long expiresAt) {}
 
     public SnippetPendingQueryService(CodeSnippetRepository snippetRepo,
@@ -63,9 +74,21 @@ public class SnippetPendingQueryService {
             return all;
         }
 
+        // Bo qua snippet dang duoc mot vong quet khac giu lease.
+        List<CodeSnippet> available = new ArrayList<>();
+        for (CodeSnippet snippet : all) {
+            if (snippet.getCodeId() != null && isLeased(snippet.getCodeId())) {
+                continue;
+            }
+            available.add(snippet);
+        }
+        if (available.isEmpty()) {
+            return available;
+        }
+
         // Rank assignment theo codeId lon nhat (upload moi => id lon hon).
         Map<String, Integer> assignmentRank = new HashMap<>();
-        for (CodeSnippet snippet : all) {
+        for (CodeSnippet snippet : available) {
             String assignmentId = snippet.getAssignmentId();
             if (assignmentId == null || snippet.getCodeId() == null) {
                 continue;
@@ -73,7 +96,7 @@ public class SnippetPendingQueryService {
             assignmentRank.merge(assignmentId, snippet.getCodeId(), Math::max);
         }
 
-        List<CodeSnippet> ordered = new ArrayList<>(all);
+        List<CodeSnippet> ordered = new ArrayList<>(available);
         ordered.sort(Comparator
                 .comparingInt((CodeSnippet snippet) ->
                         assignmentRank.getOrDefault(snippet.getAssignmentId(), 0)).reversed()
@@ -81,10 +104,50 @@ public class SnippetPendingQueryService {
                         snippet.getCodeId() == null ? 0 : snippet.getCodeId()));
 
         int limit = Math.max(1, pendingBatchSize);
-        if (ordered.size() > limit) {
-            return new ArrayList<>(ordered.subList(0, limit));
+        List<CodeSnippet> batch = ordered.size() > limit
+                ? new ArrayList<>(ordered.subList(0, limit))
+                : ordered;
+        for (CodeSnippet snippet : batch) {
+            lease(snippet.getCodeId());
         }
-        return ordered;
+        return batch;
+    }
+
+    private boolean isLeased(Integer codeId) {
+        if (codeId == null) {
+            return false;
+        }
+        Long until = leases.get(codeId);
+        if (until == null) {
+            return false;
+        }
+        if (until <= System.currentTimeMillis()) {
+            leases.remove(codeId, until);
+            return false;
+        }
+        return true;
+    }
+
+    private void lease(Integer codeId) {
+        if (codeId == null) {
+            return;
+        }
+        long duration = Math.max(1_000L, leaseMs);
+        leases.put(codeId, System.currentTimeMillis() + duration);
+    }
+
+    /** Nha lease sau khi snippet da xu ly xong (thanh cong hay loi). */
+    public void release(Integer codeId) {
+        if (codeId != null) {
+            leases.remove(codeId);
+        }
+    }
+
+    /** Xoa cache "con pending" de vong doan assignment dung du lieu DB moi. */
+    public void invalidatePendingCache(String assignmentId) {
+        if (assignmentId != null) {
+            pendingCache.remove(assignmentId);
+        }
     }
 
     /**

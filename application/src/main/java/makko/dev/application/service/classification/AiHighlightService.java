@@ -86,7 +86,7 @@ public class AiHighlightService {
 
         List<AiHighlightResponse.LineSuspicion> lines = susp.stream()
                 .map(ls -> new AiHighlightResponse.LineSuspicion(
-                        ls.lineNumber(), ls.score(), ls.reason(), ls.lineText()))
+                        ls.lineNumber(), ls.score(), ls.reason(), ls.lineText(), ls.scoreSource()))
                 .toList();
 
         int totalLines = code.split("\\r?\\n", -1).length;
@@ -113,17 +113,18 @@ public class AiHighlightService {
         String lang = (language != null && !language.isBlank()) ? language : "cpp";
 
         Overall overall = resolveOverallForCode(code, lang);
+        double fileAiProb = overall.aiProbability() == null ? 0.0 : overall.aiProbability();
 
         List<AiLineDetectionService.LineSuspicion> susp =
-                aiLineDetectionService.detectSuspiciousLines(code, lang, threshold);
+                aiLineDetectionService.detectSuspiciousLines(code, lang, threshold, fileAiProb);
 
         List<AiHighlightResponse.LineSuspicion> lines = susp.stream()
                 .map(ls -> new AiHighlightResponse.LineSuspicion(
-                        ls.lineNumber(), ls.score(), ls.reason(), ls.lineText()))
+                        ls.lineNumber(), ls.score(), ls.reason(), ls.lineText(), ls.scoreSource()))
                 .toList();
 
         int totalLines = code.split("\\r?\\n", -1).length;
-        double heuristic = aiLineDetectionService.scoreSnippet(code, lang);
+        double heuristic = aiLineDetectionService.scoreSnippet(code, lang, fileAiProb);
 
         return new AiHighlightResponse(
                 null,
@@ -180,7 +181,12 @@ public class AiHighlightService {
                 CodeOriginClassification stored = latest.get();
                 String currentVersion = aiOriginClassificationService.getModelVersion();
                 String storedVersion = stored.getModelVersion();
-                boolean stale = currentVersion != null && !currentVersion.equals(storedVersion);
+                // Chi coi la stale khi model hien tai da san sang va khac version.
+                // Neu model chua load duoc (version "untrained"), khong duoc bien
+                // toan bo ket qua da luu thanh "unknown" - nhan cu van la nhan tot
+                // nhat dang co.
+                boolean stale = aiOriginClassificationService.isReady()
+                        && currentVersion != null && !currentVersion.equals(storedVersion);
                 if (!stale) {
                     return fromStored(stored);
                 }
@@ -292,6 +298,7 @@ public class AiHighlightService {
         if ("human".equalsIgnoreCase(label)) {
             return 1.0 - aiProbability;
         }
-        return null;
+        // Nhan "trung gian": do tin cay la xac suat cua lop gan hon.
+        return Math.max(aiProbability, 1.0 - aiProbability);
     }
 }
