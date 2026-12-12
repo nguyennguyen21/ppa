@@ -164,7 +164,9 @@ public class FindAiReferenceMatchUseCase {
                 bestResult.structuralSimilarity(),
                 bestResult.severity(),
                 bestResult.matchingSegmentsCount(),
-                overall.doubleValue() >= threshold,
+                overall.doubleValue() >= threshold
+                        && (bestResult.severity() == null
+                        || !"NONE".equalsIgnoreCase(bestResult.severity())),
                 threshold
         );
     }

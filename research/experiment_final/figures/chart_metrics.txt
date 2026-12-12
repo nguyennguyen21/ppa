@@ -1,0 +1,10 @@
+Samples: 34
+AI positives: 17
+Human negatives: 17
+Confusion matrix rows [Human, AI], columns [Human, AI, Uncertain]: [[16,0,1],[1,11,5]]
+ROC AUC (computed from all pAI scores): 0.986159169550
+ROC AUC (recorded in metrics CSV): 0.986159169550173
+ROC uses the continuous pAI score for every test sample; it does not use the uncertain label.
+Permutation importance baseline accuracy: 0.823529411765
+Permutation importance counts: positive=2, zero=48, negative=4
+Top permutation importance: modernCppFeatureCount=0.313725490196; ioStatementCount=0.166666666667

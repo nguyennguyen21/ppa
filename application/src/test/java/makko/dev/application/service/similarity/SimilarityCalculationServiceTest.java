@@ -3,11 +3,14 @@ package makko.dev.application.service.similarity;
 import makko.dev.domain.entity.CodeFeatureMetrics;
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.entity.KgramIndex;
+import makko.dev.domain.enums.MethodType;
 import makko.dev.domain.repository.KgramIndexRepository;
+import makko.dev.domain.repository.SimilarityResultRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
 import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.ArgumentCaptor;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
@@ -15,6 +18,7 @@ import org.mockito.junit.jupiter.MockitoExtension;
 import java.math.BigDecimal;
 import java.util.Collections;
 import java.util.List;
+import java.util.Optional;
 
 import static org.assertj.core.api.Assertions.*;
 import static org.mockito.Mockito.*;
@@ -30,6 +34,9 @@ class SimilarityCalculationServiceTest {
 
     @Mock
     private KgramIndexRepository kgramIndexRepository;
+
+    @Mock
+    private SimilarityResultRepository similarityResultRepository;
 
     @InjectMocks
     private SimilarityCalculationService similarityCalculationService;
@@ -115,6 +122,24 @@ class SimilarityCalculationServiceTest {
         assertThat(result.tfidfSimilarity()).isNotNull();
         assertThat(result.tfidfSimilarity()).isGreaterThanOrEqualTo(BigDecimal.ZERO);
         assertThat(result.tfidfSimilarity()).isLessThanOrEqualTo(BigDecimal.ONE);
+    }
+
+    @Test
+    @DisplayName("Should treat null normalized content as empty TF-IDF input")
+    void calculateSimilarity_NullNormalizedContent_DoesNotThrow() {
+        snippet1.setNormalizedContent(null);
+        snippet2.setNormalizedContent("int value = 10;");
+
+        when(kgramIndexRepository.findByCodeSnippetId(anyInt())).thenReturn(Collections.emptyList());
+        when(winnowingService.calculateSimilarity(anyList(), anyList()))
+                .thenReturn(BigDecimal.ZERO);
+        when(winnowingService.findMatchingSegments(anyList(), anyList()))
+                .thenReturn(Collections.emptyList());
+
+        SimilarityCalculationService.SimilarityResult result =
+                similarityCalculationService.calculateSimilarity(snippet1, metrics1, snippet2, metrics2);
+
+        assertThat(result.tfidfSimilarity()).isEqualByComparingTo(BigDecimal.ZERO);
     }
 
     @Test
@@ -247,6 +272,31 @@ class SimilarityCalculationServiceTest {
 
         // Then - Should not throw exception
         assertThat(result).isNotNull();
+    }
+
+    @Test
+    @DisplayName("calculateAndSave chuan hoa thu tu cap de reprocess khong tao ban ghi nguoc")
+    void calculateAndSave_CanonicalisesPairOrder() {
+        when(kgramIndexRepository.findByCodeSnippetId(anyInt())).thenReturn(Collections.emptyList());
+        when(winnowingService.calculateSimilarity(anyList(), anyList())).thenReturn(BigDecimal.ZERO);
+        when(winnowingService.findMatchingSegments(anyList(), anyList())).thenReturn(Collections.emptyList());
+        when(similarityResultRepository.findBySnippetPairAndMethod(1, 2, MethodType.COMPOSITE))
+                .thenReturn(Optional.empty());
+        when(similarityResultRepository.save(any())).thenAnswer(inv -> inv.getArgument(0));
+
+        // Truyen cap theo thu tu nguoc (2, 1) giong khi reprocess snippet 2.
+        similarityCalculationService.calculateAndSave(
+                snippet2, metrics2, snippet1, metrics1,
+                MethodType.COMPOSITE, new BigDecimal("0.60"));
+
+        // Phai tra cuu/dung dung cap (1, 2) da chuan hoa, khong phai (2, 1).
+        verify(similarityResultRepository)
+                .findBySnippetPairAndMethod(1, 2, MethodType.COMPOSITE);
+        ArgumentCaptor<makko.dev.domain.entity.SimilarityResult> captor =
+                ArgumentCaptor.forClass(makko.dev.domain.entity.SimilarityResult.class);
+        verify(similarityResultRepository).save(captor.capture());
+        assertThat(captor.getValue().getFirstSnippet().getCodeId()).isEqualTo(1);
+        assertThat(captor.getValue().getSecondSnippet().getCodeId()).isEqualTo(2);
     }
 
     // Helper methods

@@ -1,5 +1,4 @@
 package makko.dev.application.service.ml.evaluation;
-import makko.dev.application.service.ml.evaluation.ClassificationDecision;
 
 /**
  * Quy tac phan loai ba trang thai (M3.5): AI, Human, chua du can cu.
@@ -18,10 +17,15 @@ public final class ClassificationDecision {
     /**
      * Quyet dinh nhan dua tren xac suat AI va cac nguong.
      *
+     * <p>{@code aiThreshold} la nguon su that duy nhat cho nguong AI: mot mau
+     * duoc coi la AI khi {@code probAi >= aiThreshold}. {@code uncertainHigh}
+     * duoc giu de tuong thich nguoc va chi dung lam fallback khi
+     * {@code aiThreshold} khong hop le; binh thuong hai gia tri bang nhau.</p>
+     *
      * @param probAi          xac suat AI (da hieu chuan neu co)
-     * @param aiThreshold     nguong phan loai AI
+     * @param aiThreshold     nguong phan loai AI (nguon chinh)
      * @param uncertainLow    nguong duoi (duoi muc nay -> Human)
-     * @param uncertainHigh   nguong tren (tren muc nay -> AI)
+     * @param uncertainHigh   nguong tren (alias cua aiThreshold, giu tuong thich)
      * @param hasModel        co model khong
      * @param dataValid       du lieu/feature hop le khong
      */
@@ -29,18 +33,36 @@ public final class ClassificationDecision {
                                 double uncertainHigh, boolean hasModel, boolean dataValid) {
         if (!dataValid) return INSUFFICIENT_DATA;
         if (!hasModel) return UNKNOWN;
-        if (probAi >= Math.max(aiThreshold, uncertainHigh)) return AI;
-        if (probAi <= Math.min(aiThreshold, uncertainLow)) return HUMAN;
-        if (probAi >= uncertainHigh) return AI;
-        if (probAi <= uncertainLow) return HUMAN;
+        if (!Double.isFinite(probAi) || probAi < 0.0 || probAi > 1.0) return INSUFFICIENT_DATA;
+        // Mot quy tac duy nhat cho moi noi: [0, low) = human, [low, aiThreshold) = trung gian,
+        // [aiThreshold, 1] = ai. Bien low thuoc ve "trung gian" (dung quy uoc nghien cuu),
+        // nen dung '<' cho human va '>=' cho ai.
+        double aiBoundary = Double.isFinite(aiThreshold) ? aiThreshold : uncertainHigh;
+        if (!Double.isFinite(aiBoundary)) return INSUFFICIENT_DATA;
+        aiBoundary = clamp01(aiBoundary);
+        double lowBoundary = Math.min(clamp01(uncertainLow), aiBoundary);
+        if (probAi >= aiBoundary) return AI;
+        if (probAi < lowBoundary) return HUMAN;
         return UNCERTAIN;
     }
 
-    /** Don gian: chi dua vao xac suat + 2 nguong uncertain. */
-    public static String decide(double probAi, double uncertainLow, double uncertainHigh) {
-        if (probAi >= uncertainHigh) return AI;
-        if (probAi <= uncertainLow) return HUMAN;
+    /**
+     * Don gian: chi dua vao xac suat + nguong AI + nguong duoi.
+     * Tham so thu ba la nguong AI (dong thoi la upper bound cua dai "trung gian").
+     */
+    public static String decide(double probAi, double uncertainLow, double aiThreshold) {
+        if (!Double.isFinite(probAi) || probAi < 0.0 || probAi > 1.0
+                || !Double.isFinite(aiThreshold)) return INSUFFICIENT_DATA;
+        double aiBoundary = clamp01(aiThreshold);
+        double lowBoundary = Math.min(clamp01(uncertainLow), aiBoundary);
+        if (probAi >= aiBoundary) return AI;
+        if (probAi < lowBoundary) return HUMAN;
         return UNCERTAIN;
+    }
+
+    private static double clamp01(double value) {
+        if (Double.isNaN(value)) return 0.0;
+        return Math.max(0.0, Math.min(1.0, value));
     }
 
     public static boolean isUncertain(String label) {

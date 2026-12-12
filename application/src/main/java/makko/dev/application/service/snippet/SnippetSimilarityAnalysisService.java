@@ -22,7 +22,18 @@ import java.util.concurrent.ConcurrentHashMap;
 public class SnippetSimilarityAnalysisService {
     private static final Logger log = LoggerFactory.getLogger(SnippetSimilarityAnalysisService.class);
     private static final long ASSIGNMENT_CACHE_TTL_MS = 2000L;
-    private static final java.math.BigDecimal SIMILARITY_THRESHOLD = new java.math.BigDecimal("0.70");
+
+    /**
+     * Nguong coi la "co dau hieu sao chep" khi luu {@code thresholdPassed}.
+     *
+     * <p>Dung chung key cau hinh voi {@link makko.dev.application.usecase.similarity.CalculateSimilarityUseCase}
+     * va {@link SnippetProgressService} de co cung mot ket luan: truoc day noi
+     * nay hard-code 0.70 trong khi cac noi khac dung 0.60, nen cung mot cap
+     * snippet co the bi danh dau khong vuot nguong trong DB nhung van duoc dem
+     * la sao chep tren UI.</p>
+     */
+    @org.springframework.beans.factory.annotation.Value("${similarity.plagiarism-threshold:0.60}")
+    private java.math.BigDecimal similarityThreshold = new java.math.BigDecimal("0.60");
     private final java.util.concurrent.ConcurrentHashMap<String, CachedAssignmentSnippets> assignmentCache = new java.util.concurrent.ConcurrentHashMap<>();
     private record CachedAssignmentSnippets(java.util.List<CodeSnippet> value, long expiresAt) {}
 
@@ -112,7 +123,7 @@ public class SnippetSimilarityAnalysisService {
                         currentSnippet, currentMetrics,
                         otherSnippet, otherMetrics,
                         MethodType.COMPOSITE,
-                        SIMILARITY_THRESHOLD
+                        similarityThreshold
                 );
             } catch (Exception e) {
                 log.error("Error comparing snippet {} with {}: {}",

@@ -77,14 +77,10 @@ public class MlExportService {
         meta.put("featureCount", MlFeatureVectorBuilder.FEATURE_NAMES.length);
 
         if (records.isEmpty()) {
-            writeJson(dataDir.resolve("train.json"), List.of());
-            writeJson(dataDir.resolve("test.json"), List.of());
-            writeJson(dataDir.resolve("data.json"), List.of());
-            meta.put("total", 0);
-            meta.put("datasetHash", sha256("empty"));
-            writeJson(dataDir.resolve("dataset_meta.json"), meta);
-            log.warn("Exported 0 labelled records. Kiem tra nhan actor_type (unknown bi loai).");
-            return dataDir.toAbsolutePath().toString();
+            // Do not replace a previously valid dataset with empty files when DB
+            // access, actor mapping, or feature extraction unexpectedly yields 0.
+            throw new IllegalStateException("Export dataset trả về 0 mẫu hợp lệ; giữ nguyên dataset hiện có. "
+                    + "Kiểm tra DB, trạng thái processed, actor_type, assignmentId và feature metrics.");
         }
 
         // 0) Phat hien xung dot nhan: cung noi dung code nhung khac label.
@@ -179,8 +175,8 @@ public class MlExportService {
             // actorType (findAll() map ngoai transaction -> actor la proxy detached).
             snippets = snippetRepo.findAllWithActor();
         } catch (Exception e) {
-            log.warn("snippetRepo.findAllWithActor failed: {}", e.getMessage());
-            snippets = List.of();
+            log.error("snippetRepo.findAllWithActor failed; refusing to export an empty dataset", e);
+            throw new IllegalStateException("Không truy xuất được snippets để export dataset: " + e.getMessage(), e);
         }
         for (CodeSnippet sn : snippets) {
             if (sn == null || sn.getCodeId() == null) continue;
@@ -197,7 +193,7 @@ public class MlExportService {
             String language = sn.getLanguage();
             if (language == null) continue;
             String lang = language.toLowerCase();
-            boolean isC = lang.equals("c") || lang.contains("c++") || lang.matches(".*\\bc\\b.*");
+            boolean isC = lang.equals("c") || lang.equals("cpp") || lang.contains("c++") || lang.matches(".*\\bc\\b.*");
             if (!isC) continue;
 
             String code = sn.getNormalizedContent() != null ? sn.getNormalizedContent() : sn.getRawContent();
@@ -315,14 +311,7 @@ public class MlExportService {
                          List<Map<String, Object>> test,
                          int groupCount) {}
 
-    /**
-     * Chia theo nhom {@code assignmentId|actorId}; moi nhom chi nam o train hoac
-     * test (khong ro ri cung mot sinh vien sang ca hai tap).
-     *
-     * <p>Cach lam: xao tron deterministic cac nhom, them vao test cho den khi
-     * dat ty le; sau do bao dam test co ca hai lop neu du lieu cho phep. Ban cu
-     * dung dieu kien can bang qua chat nen test thuong chi con 1 mau.</p>
-     */
+    /** Split by assignment only. A whole assignment must stay in one partition. */
     static Split splitByGroup(List<Map<String, Object>> records, double testRatio) {
         // Gom theo assignmentId (khong gom theo actor; kiem tra actor leakage rieng trong validateSplit).
         Map<String, List<Map<String, Object>>> groups = new LinkedHashMap<>();
@@ -331,43 +320,113 @@ public class MlExportService {
             groups.computeIfAbsent(assignment, k -> new ArrayList<>()).add(rec);
         }
         List<String> groupKeys = new ArrayList<>(groups.keySet());
-        // Sap xep nhom theo kich thuoc tang dan de phan bo can bang hon.
-        groupKeys.sort(Comparator.comparingInt(a -> groups.get(a).size()));
-
-        int total = records.size();
-        int targetTest = Math.max(1, (int) Math.round(total * testRatio));
-
-        Set<String> testGroups = new LinkedHashSet<>();
-        Set<String> trainGroups = new LinkedHashSet<>(groupKeys);
-        int testSize = 0;
-        for (String key : groupKeys) {
-            if (testSize >= targetTest) break;
-            // Chi chuyen nhom neu train con du ca hai nhan sau khi chuyen.
-            List<Map<String, Object>> group = groups.get(key);
-            List<Map<String, Object>> trainAfter = new ArrayList<>();
-            for (String k : trainGroups) if (!k.equals(key)) trainAfter.addAll(groups.get(k));
-            if (countLabel(trainAfter, 0) == 0 || countLabel(trainAfter, 1) == 0) continue;
-            testGroups.add(key);
-            trainGroups.remove(key);
-            testSize += group.size();
+        int groupCount = groupKeys.size();
+        if (groupCount < 2) {
+            throw new IllegalStateException("Cần ít nhất 2 assignment độc lập để chia train/test mà không leakage.");
         }
 
-        // Kiem tra ca hai tap deu co du hai nhan.
-        List<Map<String, Object>> train = new ArrayList<>();
-        List<Map<String, Object>> test = new ArrayList<>();
-        for (String key : groupKeys) {
-            if (testGroups.contains(key)) test.addAll(groups.get(key));
-            else train.addAll(groups.get(key));
+        int targetTest = Math.max(1, (int) Math.round(records.size() * testRatio));
+        Set<String> bestTestGroups = null;
+        long bestScore = Long.MAX_VALUE;
+
+        // Enumerate assignment subsets for typical research datasets (<=20 groups).
+        // The score first requires both labels in both partitions, then minimizes
+        // distance from the requested test size. This avoids selecting a small
+        // Human-only assignment simply because it sorts first by size.
+        if (groupCount <= 20) {
+            long limit = 1L << groupCount;
+            for (long mask = 1; mask < limit - 1; mask++) {
+                List<Map<String, Object>> candidateTest = new ArrayList<>();
+                List<Map<String, Object>> candidateTrain = new ArrayList<>();
+                Set<String> candidateKeys = new LinkedHashSet<>();
+                for (int i = 0; i < groupCount; i++) {
+                    String key = groupKeys.get(i);
+                    if ((mask & (1L << i)) != 0) {
+                        candidateKeys.add(key);
+                        candidateTest.addAll(groups.get(key));
+                    } else {
+                        candidateTrain.addAll(groups.get(key));
+                    }
+                }
+                if (!hasBothLabels(candidateTest) || !hasBothLabels(candidateTrain)) continue;
+                long score = Math.abs(candidateTest.size() - targetTest);
+                // Tie-break toward a smaller test partition, then stable group order.
+                score = score * 2L + (candidateTest.size() > targetTest ? 1L : 0L);
+                if (score < bestScore) {
+                    bestScore = score;
+                    bestTestGroups = candidateKeys;
+                }
+            }
+        } else {
+            // For unusually many assignments, evaluate each seed and greedily
+            // add the group that most improves the target while retaining valid
+            // Human/AI support in both partitions.
+            for (String seed : groupKeys) {
+                Set<String> candidateKeys = new LinkedHashSet<>();
+                candidateKeys.add(seed);
+                for (int pass = 0; pass < groupCount; pass++) {
+                    List<Map<String, Object>> t = collectGroups(groups, groupKeys, candidateKeys, true);
+                    List<Map<String, Object>> tr = collectGroups(groups, groupKeys, candidateKeys, false);
+                    if (hasBothLabels(t) && hasBothLabels(tr)) {
+                        long score = Math.abs(t.size() - targetTest) * 2L + (t.size() > targetTest ? 1L : 0L);
+                        if (score < bestScore) { bestScore = score; bestTestGroups = new LinkedHashSet<>(candidateKeys); }
+                    }
+                    String next = null;
+                    long nextDistance = Long.MAX_VALUE;
+                    for (String key : groupKeys) {
+                        if (candidateKeys.contains(key)) continue;
+                        int size = t.size() + groups.get(key).size();
+                        long distance = Math.abs(size - targetTest);
+                        if (distance < nextDistance) { nextDistance = distance; next = key; }
+                    }
+                    if (next == null) break;
+                    candidateKeys.add(next);
+                }
+            }
         }
-        if (train.isEmpty() || test.isEmpty()
-                || countLabel(train, 0) == 0 || countLabel(train, 1) == 0
-                || countLabel(test, 0) == 0 || countLabel(test, 1) == 0) {
-            throw new IllegalStateException("Khong the chia du lieu theo assignment ma van dam bao ca hai tap co du "
-                    + "nhan Human va AI. Can bo sung them bai tap doc lap co ca hai nhan.");
+
+        if (bestTestGroups == null) {
+            throw new IllegalStateException("Không thể chia theo assignment mà vẫn có Human và AI trong cả train/test. "
+                    + "Cần thêm assignment độc lập có nhãn phù hợp; không chia ngẫu nhiên từng snippet. "
+                    + "Thống kê nhãn theo assignment: " + describeAssignmentLabelCounts(groups, groupKeys)
+                    + ". Mỗi tập train/test cần có assignment chứa Human và assignment chứa AI; "
+                    + "các assignment phải độc lập và không được tách giữa hai tập.");
         }
+        List<Map<String, Object>> train = collectGroups(groups, groupKeys, bestTestGroups, false);
+        List<Map<String, Object>> test = collectGroups(groups, groupKeys, bestTestGroups, true);
         train.sort(Comparator.comparingInt(r -> asInt(r.get("codeId"), Integer.MAX_VALUE)));
         test.sort(Comparator.comparingInt(r -> asInt(r.get("codeId"), Integer.MAX_VALUE)));
         return new Split(train, test, groups.size());
+    }
+
+    /**
+     * Them thong ke Human/AI theo assignment vao loi chia du lieu de nguoi dung
+     * biet assignment nao dang thieu nhan. Chi doc records, khong sua du lieu.
+     */
+    private static String describeAssignmentLabelCounts(
+            Map<String, List<Map<String, Object>>> groups, List<String> groupKeys) {
+        StringJoiner summary = new StringJoiner("; ");
+        for (String assignmentId : groupKeys) {
+            List<Map<String, Object>> assignmentRecords = groups.get(assignmentId);
+            long human = countLabel(assignmentRecords, 0);
+            long ai = countLabel(assignmentRecords, 1);
+            summary.add(assignmentId + "{Human=" + human + ", AI=" + ai + "}");
+        }
+        return summary.toString();
+    }
+
+    private static boolean hasBothLabels(List<Map<String, Object>> records) {
+        return countLabel(records, 0) > 0 && countLabel(records, 1) > 0;
+    }
+
+    private static List<Map<String, Object>> collectGroups(
+            Map<String, List<Map<String, Object>>> groups, List<String> keys,
+            Set<String> selected, boolean includeSelected) {
+        List<Map<String, Object>> result = new ArrayList<>();
+        for (String key : keys) {
+            if (selected.contains(key) == includeSelected) result.addAll(groups.get(key));
+        }
+        return result;
     }
 
     /**

@@ -1,5 +1,6 @@
 package makko.dev.presentation.config;
 
+import makko.dev.application.service.ml.model.ModelPathResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.boot.context.event.ApplicationReadyEvent;
@@ -30,7 +31,12 @@ public class ModelDatasetSyncChecker {
     public void check() {
         try {
             File datasetMeta = resolve("Data/dataset_meta.json", "presentation/Data/dataset_meta.json");
-            File modelMeta = resolve("presentation/ml/model_metadata.json", "ml/model_metadata.json");
+            // Pipeline ghi metadata cung thu muc voi model bundle (project root/ml).
+            // Uu tien vi tri do de khong doc nham ban cu trong presentation/ml.
+            File modelMeta = ModelPathResolver.resolve("ml/model_metadata.json", "ml/model_metadata.json");
+            if (!modelMeta.exists()) {
+                modelMeta = resolve("presentation/ml/model_metadata.json", "ml/model_metadata.json");
+            }
             if (!datasetMeta.exists() || !modelMeta.exists()) {
                 log.warn("ModelDatasetSyncChecker: thieu file metadata (dataset={}, model={})",
                         datasetMeta.exists(), modelMeta.exists());

@@ -30,6 +30,10 @@ public class CalculateSimilarityUseCase {
     private final CodeFeatureMetricsRepository metricsRepository;
     private final SimilarityCalculationService similarityService;
 
+    /** Nguong coi la "co dau hieu sao chep" (mac dinh 0.60), lay tu cau hinh. */
+    @org.springframework.beans.factory.annotation.Value("${similarity.plagiarism-threshold:0.60}")
+    private double plagiarismThreshold = 0.60;
+
     public CalculateSimilarityUseCase(CodeSnippetRepository snippetRepository,
                                       CodeFeatureMetricsRepository metricsRepository,
                                       SimilarityCalculationService similarityService) {
@@ -84,8 +88,13 @@ public class CalculateSimilarityUseCase {
                         allPairs.add(pair);
                         totalComparisons++;
 
-                        // Count as plagiarism if similarity >= 60% (MEDIUM or higher)
-                        if (pair.overallSimilarity().doubleValue() >= 0.60) {
+                        // Count as plagiarism only when overall score >= configured
+                        // threshold AND the winnowing/matching-segment gate passed
+                        // (severity == NONE means the gate failed).
+                        boolean gatePassed = pair.severity() == null
+                                || !"NONE".equalsIgnoreCase(pair.severity());
+                        if (pair.overallSimilarity().doubleValue() >= plagiarismThreshold
+                                && gatePassed) {
                             plagiarismCount++;
                         }
                     }

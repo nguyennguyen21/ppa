@@ -31,6 +31,7 @@ public class ProcessSingleSnippetUseCase {
     private final CodeAdvancedMetricsRepository advancedMetricsRepo;
     private final KgramIndexRepository kgramIndexRepo;
     private final NgramDataRepository ngramDataRepository;
+    private final makko.dev.domain.repository.CodeOriginClassificationRepository originClassificationRepo;
     private final BaseFileDetectionService baseFileDetectionService;
     private final AstProcessingService astProcessingService;
     private final SnippetMetricsService snippetMetricsService;
@@ -45,6 +46,7 @@ public class ProcessSingleSnippetUseCase {
                                       CodeAdvancedMetricsRepository advancedMetricsRepo,
                                       KgramIndexRepository kgramIndexRepo,
                                       NgramDataRepository ngramDataRepository,
+                                      makko.dev.domain.repository.CodeOriginClassificationRepository originClassificationRepo,
                                       BaseFileDetectionService baseFileDetectionService,
                                       AstProcessingService astProcessingService,
                                       SnippetMetricsService snippetMetricsService,
@@ -58,6 +60,7 @@ public class ProcessSingleSnippetUseCase {
         this.advancedMetricsRepo = advancedMetricsRepo;
         this.kgramIndexRepo = kgramIndexRepo;
         this.ngramDataRepository = ngramDataRepository;
+        this.originClassificationRepo = originClassificationRepo;
         this.baseFileDetectionService = baseFileDetectionService;
         this.astProcessingService = astProcessingService;
         this.snippetMetricsService = snippetMetricsService;
@@ -97,6 +100,10 @@ public class ProcessSingleSnippetUseCase {
             metricsRepo.deleteByCodeSnippetId(codeId);
             kgramIndexRepo.deleteByCodeSnippetId(codeId);
             ngramDataRepository.deleteByCodeSnippetId(codeId);
+            // Nhan AI-origin cu duoc tinh tu metrics cu; neu giu lai thi API se
+            // phuc vu nhan sai mai mai (backfill chi tim snippet CHUA co ban ghi).
+            // Xoa de lan phan loai sau tinh lai tu metrics moi.
+            originClassificationRepo.deleteByCodeSnippetId(codeId);
         }
 
         CodeFeatureMetrics metrics = snippetMetricsService.calculateMetrics(snippet.getNormalizedContent(), snippet.getLanguage());

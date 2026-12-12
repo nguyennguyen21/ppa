@@ -32,7 +32,9 @@ import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.
  */
 class ActorControllerTest {
 
-    private static final String CACHE_CONTROL = "max-age=15, public";
+    // Du lieu actor co the chua thong tin sinh vien nen controller dung no-store
+    // (xem ActorController.READ_CACHE); test phai bam theo hanh vi bao mat nay.
+    private static final String CACHE_CONTROL = "no-store";
 
     private ActorService actorService;
     private MockMvc mvc;
@@ -44,7 +46,7 @@ class ActorControllerTest {
     }
 
     @Test
-    @DisplayName("GET /actors/page tra 200, metadata dung va Cache-Control 15s")
+    @DisplayName("GET /actors/page tra 200, metadata dung va Cache-Control no-store")
     void getPage_ok() throws Exception {
         List<ActorResponse> items = List.of(
                 actor(1, "SV_DE_02_1", "cau1_push.cpp"),

@@ -34,21 +34,27 @@ public class MlRetrainScheduler {
 
     private final RunMlPipelineUseCase runMlPipelineUseCase;
     private final CodeSnippetRepository snippetRepo;
+    private final WekaClassificationService classificationService;
     private final boolean enabled;
     private final long minLabeled;
     private final double testRatio;
+    private final double minF1;
     private final AtomicBoolean running = new AtomicBoolean(false);
 
     public MlRetrainScheduler(RunMlPipelineUseCase runMlPipelineUseCase,
                               CodeSnippetRepository snippetRepo,
+                              WekaClassificationService classificationService,
                               @Value("${ppa.ml.retrain-enabled:true}") boolean enabled,
                               @Value("${ppa.ml.retrain-min-labeled:200}") long minLabeled,
-                              @Value("${ppa.ml.retrain-test-ratio:0.2}") double testRatio) {
+                              @Value("${ppa.ml.retrain-test-ratio:0.2}") double testRatio,
+                              @Value("${ppa.ml.retrain-min-f1:0.0}") double minF1) {
         this.runMlPipelineUseCase = runMlPipelineUseCase;
         this.snippetRepo = snippetRepo;
+        this.classificationService = classificationService;
         this.enabled = enabled;
         this.minLabeled = Math.max(20, minLabeled);
         this.testRatio = Math.max(0.05, Math.min(0.5, testRatio));
+        this.minF1 = Double.isFinite(minF1) ? Math.max(0.0, Math.min(1.0, minF1)) : 0.0;
     }
 
     @Scheduled(cron = "${ppa.ml.retrain-cron:0 0 2 * * SUN}")
@@ -84,6 +90,7 @@ public class MlRetrainScheduler {
                     result == null ? "null" : result.modelVersion,
                     result == null ? null : result.testF1Macro,
                     result == null ? 0 : result.classificationRowsUpserted);
+            enforceQualityGate(result, "scheduled");
         } catch (InterruptedException e) {
             Thread.currentThread().interrupt();
             log.warn("Scheduled ML retrain interrupted: {}", e.getMessage());
@@ -91,6 +98,32 @@ public class MlRetrainScheduler {
             log.error("Scheduled ML retrain failed: {}", e.getMessage(), e);
         } finally {
             running.set(false);
+        }
+    }
+
+    /**
+     * Chat luong toi thieu: neu F1 tren tap test thap hon nguong, khoi phuc
+     * bundle model truoc do thay vi dua model kem vao san xuat.
+     */
+    private void enforceQualityGate(RunMlPipelineUseCase.Result result, String trigger) {
+        if (result == null || minF1 <= 0.0) {
+            return;
+        }
+        double f1 = result.testF1Macro;
+        if (!Double.isFinite(f1)) {
+            log.warn("ML retrain ({}): khong co test F1 hop le, bo qua quality gate.", trigger);
+            return;
+        }
+        if (f1 + 1e-9 >= minF1) {
+            log.info("ML retrain ({}): test F1={} dat nguong {}; giu model moi.",
+                    trigger, f1, minF1);
+            return;
+        }
+        log.error("ML retrain ({}): test F1={} duoi nguong {}; khoi phuc model truoc do.",
+                trigger, f1, minF1);
+        boolean restored = classificationService != null && classificationService.restoreLatestBackup();
+        if (!restored) {
+            log.error("ML retrain ({}): KHONG khoi phuc duoc model cu. Can can thiep thu cong!", trigger);
         }
     }
 
@@ -104,6 +137,9 @@ public class MlRetrainScheduler {
             if (labeled < minLabeled) {
                 log.info("Manual ML retrain rejected: only {} labeled snippets (need {}).",
                         labeled, minLabeled);
+                // Phai nha co de cac lan retrain sau (thu cong hoac scheduler)
+                // khong bi chan vinh vien boi mot lan tu choi.
+                running.set(false);
                 return false;
             }
             runMlPipelineUseCase.run(testRatio)
@@ -113,6 +149,7 @@ public class MlRetrainScheduler {
                         } else {
                             log.info("Manual ML retrain finished: modelVersion={}",
                                     r == null ? "null" : r.modelVersion);
+                            enforceQualityGate(r, "manual");
                         }
                         running.set(false);
                     });

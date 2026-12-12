@@ -1244,15 +1244,23 @@ public abstract class AbstractCLikeParser implements LanguageParser {
                             capture.getChildren().add(createNode("CaptureInitializer", init.getNodeValue()));
                         }
                     }
-                } else {
-                    // Handle capture with initializer: [x = 1]
-                    if (check("=") || check("ASSIGN")) {
-                        advance();
-                        AstNode init = parseExpression();
-                        if (init != null) {
-                            capture.getChildren().add(createNode("CaptureInitializer", init.getNodeValue()));
-                        }
+                } else if (check("IDENTIFIER") || check("KEYWORD")) {
+                    // Named capture: [value] or init-capture [value = expression].
+                    // Consume the identifier before parsing its optional initializer;
+                    // otherwise this loop remains on the same token indefinitely.
+                    String captureName = tokenText(current());
+                    advance();
+                    if (match("=") || match("ASSIGN")) {
+                        AstNode init = parseAssignment();
+                        AstNode initializer = createNode("CaptureInitializer", captureName);
+                        if (init != null) initializer.getChildren().add(init);
+                        capture.getChildren().add(initializer);
+                    } else {
+                        capture.getChildren().add(createNode("CaptureByValue", captureName));
                     }
+                } else {
+                    recordError("Unexpected token in lambda capture: " + tokenText(current()));
+                    advance();
                 }
             }
             expect("RSQBRACKET", EXPRESSION_RECOVERY_BOUNDARIES);

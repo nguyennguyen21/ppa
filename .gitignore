@@ -51,3 +51,9 @@ out/
 /presentation/Data/bak_*/
 /presentation/ml/*.bak.*
 /ml/*.bak.*
+# Environment files (local secrets)
+/.env
+/.env.*
+
+# Backup snapshots cua dataset (khong commit)
+/presentation/Data/*.bak_*

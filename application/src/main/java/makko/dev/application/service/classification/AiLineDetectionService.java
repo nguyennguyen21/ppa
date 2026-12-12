@@ -16,9 +16,12 @@ import java.util.regex.Pattern;
  * <p>Hai nguon tin hieu duoc ket hop:</p>
  * <ol>
  *   <li><b>Model line-level</b> ({@link LineLevelClassifierService}) tren cac
- *       dac trung token/format cua {@link LineFeatureExtractor}. Model duoc
- *       train tu nhan file (dong cua file AI = 1, file human = 0), nen day la
- *       "attribution" don gian thay cho tree-sitter.</li>
+ *       dac trung token/format cua {@link LineFeatureExtractor}. LUU Y: model
+ *       hien co duoc train tu nhan cap FILE (moi dong cua file AI = 1), khong
+ *       phai nhan cap dong. Vi vay ket qua chi la <b>dau hieu phong cach dang
+ *       chu y</b>, khong phai bang chung xac dinh mot dong do AI viet. Mac dinh
+ *       model bi tat ({@code ppa.ml.line-model-enabled=false}) va chi bat khi
+ *       co bo du lieu nhan cap dong dang tin cay.</li>
  *   <li><b>Heuristic da hieu chinh</b> (giu nguyen tu ban cu): ten dai, naming
  *       nhat quan, comment, thut le 4, type annotation, magic number...</li>
  * </ol>
@@ -37,17 +40,43 @@ public class AiLineDetectionService {
 
     private final LineLevelClassifierService lineModel;
 
+    /**
+     * Mac dinh TAT: model line-level hien tai duoc train tu nhan cap FILE
+     * (moi dong cua file AI = 1), khong phai nhan cap dong. Vi vay no khong du
+     * co so de ket luan mot dong cu the do AI viet. Chi bat khi da co bo du
+     * lieu nhan cap dong dang tin cay (xem LineLevelLabelPolicy).
+     */
     @org.springframework.beans.factory.annotation.Value("${ppa.ml.line-model-enabled:false}")
     private boolean lineModelEnabled = false;
+
+    /**
+     * Nguon nguong duy nhat cho diem dong. Duoc inject khi chay trong Spring;
+     * test/constructor truc tiep co the de null va se dung
+     * {@link #DEFAULT_THRESHOLD}.
+     */
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    private ClassificationPolicy classificationPolicy;
 
     public AiLineDetectionService(LineLevelClassifierService lineModel) {
         this.lineModel = lineModel;
     }
 
-    public record LineSuspicion(int lineNumber, double score, String reason, String lineText) {}
+    /** Nguong hien hanh (theo ClassificationPolicy neu co, nguoc lai 0.5). */
+    public double getThreshold() {
+        return classificationPolicy != null
+                ? classificationPolicy.getAiThreshold()
+                : DEFAULT_THRESHOLD;
+    }
+
+    public record LineSuspicion(int lineNumber, double score, String reason, String lineText,
+                               String scoreSource) {
+        public LineSuspicion(int lineNumber, double score, String reason, String lineText) {
+            this(lineNumber, score, reason, lineText, "heuristic");
+        }
+    }
 
     private record ScoredLine(int lineNumber, double score, String reason,
-                              String lineText, boolean blank) {}
+                              String lineText, boolean blank, String source) {}
 
     private static final Pattern IDENT_PATTERN = Pattern.compile("\\b[a-zA-Z_]\\w*\\b");
     private static final Pattern CAMEL_PATTERN = Pattern.compile("[a-z][a-zA-Z0-9]*");
@@ -58,11 +87,19 @@ public class AiLineDetectionService {
     private static final Pattern FUNCTION_SIGNATURE_PATTERN =
             Pattern.compile("\\b[a-zA-Z_]\\w*\\s+([a-zA-Z_]\\w*)\\s*\\(");
 
+    /** Tap tu khoa duoc tao mot lan thay vi moi lan phan tich identifier. */
+    private static final Set<String> KEYWORDS = Set.of(
+            "if", "else", "for", "while", "do", "switch", "case", "break",
+            "continue", "return", "int", "double", "float", "char", "boolean",
+            "long", "short", "byte", "void", "class", "struct", "public",
+            "private", "protected", "static", "final", "new", "null", "true",
+            "false", "const", "auto", "var", "let");
+
     /**
      * Score each line of code for AI suspicion.
      */
     public List<LineSuspicion> detectSuspiciousLines(String code, String language) {
-        return detectSuspiciousLines(code, language, DEFAULT_THRESHOLD);
+        return detectSuspiciousLines(code, language, getThreshold());
     }
 
     public List<LineSuspicion> detectSuspiciousLines(String code, String language, double threshold) {
@@ -75,11 +112,17 @@ public class AiLineDetectionService {
         List<LineSuspicion> result = new ArrayList<>();
         if (code == null || code.isBlank()) return result;
 
+        // Nguong do nguoi dung gui len co the nam ngoai [0,1]; clamp de tranh
+        // truong hop threshold > 1 (khong bao gio co dong) hoac < 0 (moi dong).
+        double safeThreshold = Double.isFinite(threshold)
+                ? Math.max(0.0, Math.min(1.0, threshold))
+                : DEFAULT_THRESHOLD;
+
         for (ScoredLine line : scoreAllLines(code, fileAiProbability)) {
             if (line.blank()) continue;
-            if (line.score() >= threshold) {
+            if (line.score() >= safeThreshold) {
                 result.add(new LineSuspicion(line.lineNumber(), round(line.score()),
-                        line.reason(), line.lineText()));
+                        line.reason(), line.lineText(), line.source()));
             }
         }
         log.debug("Detected {} suspicious lines out of {} (modelEnabled={})",
@@ -96,44 +139,70 @@ public class AiLineDetectionService {
 
     private List<ScoredLine> scoreAllLines(String code, double fileAiProbability) {
         List<ScoredLine> scored = new ArrayList<>();
+        // Xac suat cap file co the den tu DB/API; khong de NaN/Infinity hoac gia
+        // tri ngoai [0,1] lan vao feature vector hay lam diem dong vuot nguong.
+        double safeFileAiProbability = Double.isFinite(fileAiProbability)
+                ? Math.max(0.0, Math.min(1.0, fileAiProbability)) : 0.0;
         List<LineFeatureExtractor.LabelledLine> lines =
-                LineFeatureExtractor.extractFileWithNumbers(code, fileAiProbability);
-        // Line-level model chi bat khi co du lieu nhan cap dong dang tin cay (cau hinh).
-        boolean useModel = lineModelEnabled && lineModel != null;
+                LineFeatureExtractor.extractFileWithNumbers(code, safeFileAiProbability);
+        // Line-level model chi bat khi cau hinh bat va model da duoc train/kiem chung.
+        boolean useModel = lineModelEnabled && lineModel != null && lineModel.isTrained();
 
         for (LineFeatureExtractor.LabelledLine line : lines) {
             String trimmed = line.text() == null ? "" : line.text().trim();
             if (line.blank()) {
-                scored.add(new ScoredLine(line.lineNumber(), 0.0, "blank", trimmed, true));
+                scored.add(new ScoredLine(line.lineNumber(), 0.0, "blank", trimmed, true, "blank"));
                 continue;
             }
 
             HeuristicScore heuristic = heuristicScore(trimmed, line.text());
             double modelProbability = useModel
-                    ? lineModel.predictAiProbability(line.features()) : -1.0;
+                    ? lineModel.predictAiProbability(modelFeatures(line)) : -1.0;
 
             double score;
             String reason;
+            String source;
             if (modelProbability >= 0.0) {
                 score = 0.7 * modelProbability + 0.3 * heuristic.score();
                 reason = heuristic.reason().isEmpty()
                         ? String.format("ml=%.2f", modelProbability)
                         : String.format("ml=%.2f; %s", modelProbability, heuristic.reason());
+                source = "model";
             } else {
-                if (fileAiProbability > 0.0) {
-                    score = 0.3 * fileAiProbability + 0.7 * heuristic.score();
+                if (safeFileAiProbability > 0.0) {
+                    score = 0.3 * safeFileAiProbability + 0.7 * heuristic.score();
                     reason = heuristic.reason().isEmpty()
-                            ? String.format("file=%.2f", fileAiProbability)
-                            : String.format("file=%.2f; %s", fileAiProbability, heuristic.reason());
+                            ? String.format("file=%.2f", safeFileAiProbability)
+                            : String.format("file=%.2f; %s", safeFileAiProbability, heuristic.reason());
+                    source = "file+heuristic";
                 } else {
                     score = heuristic.score();
                     reason = heuristic.reason().isEmpty() ? "heuristic" : heuristic.reason();
+                    source = "heuristic";
                 }
             }
 
-            scored.add(new ScoredLine(line.lineNumber(), Math.min(1.0, score), reason, trimmed, false));
+            scored.add(new ScoredLine(line.lineNumber(), Math.min(1.0, score), reason, trimmed, false, source));
         }
         return scored;
+    }
+
+    /**
+     * Vector dua vao line model.
+     *
+     * <p>Model line-level duoc train voi {@code fileAiProbability = 0} (nhan
+     * theo ca file), nen khi predict cung phai dat feature nay ve 0 de tranh
+     * train/serve skew. File prior van duoc dung trong nhanh heuristic.</p>
+     */
+    private double[] modelFeatures(LineFeatureExtractor.LabelledLine line) {
+        double[] features = line.features();
+        int filePriorIndex = LineFeatureExtractor.FEATURE_NAMES.length - 1;
+        if (features != null && features.length > filePriorIndex) {
+            // Mang feature duoc tao moi cho tung dong trong extractFileWithNumbers,
+            // nen sua tai cho an toan va khong cap phat them.
+            features[filePriorIndex] = 0.0;
+        }
+        return features;
     }
 
     /**
@@ -182,7 +251,16 @@ public class AiLineDetectionService {
 
     /** True neu line detection dang dung model (khong chi heuristic). */
     public boolean isModelBased() {
-        return lineModelEnabled && lineModel != null;
+        return lineModelEnabled && lineModel != null && lineModel.isTrained();
+    }
+
+    /** Nguon diem dong hien tai: "model" neu dung model, nguoc lai "heuristic". */
+    public String scoreSource() {
+        return isModelBased() ? "model" : "heuristic";
+    }
+
+    public String getScoreSource() {
+        return scoreSource();
     }
 
     // =====================================================================
@@ -277,6 +355,82 @@ public class AiLineDetectionService {
             score += 0.05;
         }
 
+        // 8. Comment giai thich tung buoc (step-by-step)
+        if (COMMENT_PATTERN.matcher(trimmed).find()) {
+            if (trimmed.toLowerCase().matches(".*//\\s*(step\\s*\\d+|check if|initialize|increment|iterate|handle edge).*")) {
+                score += 0.15;
+                reasons.append("step-comment; ");
+            }
+            // 9. Comment dung ngu phap hoan hao (viet hoa dau cau + dau cham cuoi)
+            if (trimmed.matches(".*//\\s*[A-Z][^.]*\\.\\s*")) {
+                score += 0.10;
+                reasons.append("grammar-comment; ");
+            }
+            // 10. Comment dang tieu de phan khu (=== / ---)
+            if (trimmed.matches(".*//\\s*[=\\-]{3,}.*")) {
+                score += 0.15;
+                reasons.append("section-header; ");
+            }
+            // 11. Placeholder TODO
+            if (trimmed.toLowerCase().contains("todo")) {
+                score += 0.10;
+                reasons.append("todo-placeholder; ");
+            }
+        }
+
+        // 12. std::endl (AI thuong dung thay vi \\n)
+        if (trimmed.contains("std::endl")) {
+            score += 0.10;
+            reasons.append("endl; ");
+        }
+
+        // 13. STL algorithm "sach giao khoa"
+        if (trimmed.contains("std::find_if") || trimmed.contains("std::accumulate")
+                || trimmed.contains("std::transform") || trimmed.contains("std::sort")
+                || trimmed.contains("std::count_if")) {
+            score += 0.10;
+            reasons.append("stl-algo; ");
+        }
+
+        // 14. Kiem tra edge case ngay dau (empty/nullptr)
+        if (trimmed.contains(".empty()") || trimmed.contains("== nullptr")
+                || trimmed.contains("== NULL") || trimmed.contains("== null")) {
+            score += 0.10;
+            reasons.append("edge-check; ");
+        }
+
+        // 15. Ten bien/ham dai va mo ta (>= 15 ky tu identifier)
+        Matcher longId = Pattern.compile("\\b[a-zA-Z_]\\w{14,}\\b").matcher(trimmed);
+        if (longId.find()) {
+            score += 0.10;
+            reasons.append("long-identifier; ");
+        }
+
+        // 16. Lam dung unordered_map/unordered_set (tradeoff bo nho-lay-thoi gian)
+        if (trimmed.contains("std::unordered_map") || trimmed.contains("std::unordered_set")) {
+            score += 0.10;
+            reasons.append("unordered-hash; ");
+        }
+
+        // 17. std::map (Big-O dep nhung constant factor cao)
+        if (trimmed.contains("std::map")) {
+            score += 0.05;
+            reasons.append("std-map; ");
+        }
+
+        // 18. Comment phan tich do phuc tap (Time/Space Complexity)
+        if (COMMENT_PATTERN.matcher(trimmed).find()) {
+            String lower = trimmed.toLowerCase();
+            if (lower.contains("time complexity") || lower.contains("space complexity")) {
+                score += 0.15;
+                reasons.append("complexity-comment; ");
+            }
+            if (lower.contains("auxiliary space") || lower.contains("recursion stack")) {
+                score += 0.10;
+                reasons.append("aux-space; ");
+            }
+        }
+
         return new HeuristicScore(Math.min(1.0, score), reasons.toString().trim());
     }
 
@@ -291,11 +445,7 @@ public class AiLineDetectionService {
     }
 
     private boolean isKeyword(String id) {
-        return Set.of("if", "else", "for", "while", "do", "switch", "case", "break",
-                "continue", "return", "int", "double", "float", "char", "boolean",
-                "long", "short", "byte", "void", "class", "struct", "public",
-                "private", "protected", "static", "final", "new", "null", "true",
-                "false", "const", "auto", "var", "let").contains(id.toLowerCase());
+        return KEYWORDS.contains(id.toLowerCase());
     }
 
     private double round(double v) {

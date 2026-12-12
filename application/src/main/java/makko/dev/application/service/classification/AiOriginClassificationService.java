@@ -58,6 +58,12 @@ public class AiOriginClassificationService {
     private final boolean backfillEnabled;
     private final int backfillBatchSize;
 
+    /**
+     * Chong chay chong lan cho backfill dinh ky va endpoint thu cong.
+     */
+    private final java.util.concurrent.atomic.AtomicBoolean backfillRunning =
+            new java.util.concurrent.atomic.AtomicBoolean(false);
+
     public AiOriginClassificationService(WekaClassificationService mlService,
                                          FeatureEngineeringService featureEngineeringService,
                                          CodeOriginClassificationRepository originRepo,
@@ -146,27 +152,33 @@ public class AiOriginClassificationService {
             return Optional.empty();
         }
         try {
-            CodeOriginClassification saved = requiresNewTx.execute(status -> {
-                // Upsert: cap nhat ban ghi moi nhat neu da co, tranh delete+insert
-                // (Hibernate co the sap xep INSERT truoc DELETE -> sinh ban ghi trung).
-                CodeOriginClassification entity = originRepo
-                        .findLatestByCodeSnippetId(snippet.getCodeId())
-                        .orElseGet(CodeOriginClassification::new);
-                entity.setCodeSnippet(snippet);
-                entity.setPredictedOrigin(result.label());
-                // P(AI) - khong phai max(prob). Xem javadoc dau lop.
-                entity.setConfidenceScore(toDecimal(result.aiProbability(), 4));
-                entity.setModelUsed(MODEL_NAME);
-                entity.setModelVersion(result.modelVersion());
-                entity.setInferenceTimeMs(toDecimal(result.inferenceTimeMs(), 2));
-                entity.setAccuracy(null);
-                entity.setPrecisionMacro(null);
-                entity.setPrecisionMicro(null);
-                entity.setRecall(null);
-                entity.setF1Score(null);
-                entity.setCreatedAt(LocalDateTime.now());
-                return originRepo.save(entity);
-            });
+            // Khoa theo snippet: find-then-insert phai la mot buoc tuan tu, neu
+            // khong hai luong (backfill dinh ky / endpoint thu cong / request
+            // highlight / pipeline retrain) co the cung thay "chua co" va cung
+            // INSERT. Dung chung khoa voi RunMlPipelineUseCase.
+            Object lock = ClassificationWriteLock.forCodeId(snippet.getCodeId());
+            CodeOriginClassification saved;
+            synchronized (lock) {
+                saved = requiresNewTx.execute(status -> {
+                    // Upsert: cap nhat ban ghi moi nhat neu da co, tranh delete+insert
+                    // (Hibernate co the sap xep INSERT truoc DELETE -> sinh ban ghi trung).
+                    CodeOriginClassification entity = originRepo
+                            .findLatestByCodeSnippetId(snippet.getCodeId())
+                            .orElseGet(CodeOriginClassification::new);
+                    entity.setCodeSnippet(snippet);
+                    entity.setPredictedOrigin(result.label());
+                    // P(AI) - khong phai max(prob). Xem javadoc dau lop.
+                    entity.setConfidenceScore(toDecimal(result.aiProbability(), 4));
+                    entity.setModelUsed(MODEL_NAME);
+                    entity.setModelVersion(result.modelVersion());
+                    entity.setInferenceTimeMs(toDecimal(result.inferenceTimeMs(), 2));
+                    // Khong xoa cac cot danh gia (accuracy/precision/recall/f1) da
+                    // duoc pipeline ghi: phan loai lai on-demand khong duoc lam mat
+                    // du lieu da luu. Chi pipeline moi cap nhat cac cot nay.
+                    entity.setCreatedAt(LocalDateTime.now());
+                    return originRepo.save(entity);
+                });
+            }
             log.debug("Classified snippet {} as {} (P(AI)={}, version={}, {} ms)",
                     snippet.getCodeId(), result.label(),
                     round(result.aiProbability(), 4), result.modelVersion(),
@@ -255,6 +267,20 @@ public class AiOriginClassificationService {
         if (!backfillEnabled || !mlService.isTrained()) {
             return 0;
         }
+        // Chong chay chong lan: scheduler + endpoint thu cong co the goi cung
+        // luc va cung thay mot danh sach id "chua co classification".
+        if (!backfillRunning.compareAndSet(false, true)) {
+            log.debug("AI-origin backfill skipped: another run is in progress.");
+            return 0;
+        }
+        try {
+            return runBackfillLocked();
+        } finally {
+            backfillRunning.set(false);
+        }
+    }
+
+    private int runBackfillLocked() {
         // Model bundle cu (legacy) duoc tao truoc khi bo feature duoc mo rong;
         // du doan hang loat bang no se ghi vao DB nhung khong con dong bo voi
         // feature hien tai. Chi backfill khi model da duoc train lai.
@@ -269,15 +295,20 @@ public class AiOriginClassificationService {
                 return 0;
             }
             int processed = 0;
+            int attempted = 0;
             int missingMetrics = 0;
             int skipped = 0;
             for (Integer id : ids) {
-                if (processed >= backfillBatchSize) {
+                // Dem ca lan thu, khong chi lan thanh cong: snippet thieu metrics
+                // hoac du doan unknown truoc day khong bao gio tang processed nen
+                // gioi han batch bi vo hieu.
+                if (attempted >= backfillBatchSize) {
                     break;
                 }
                 if (id == null) {
                     continue;
                 }
+                attempted++;
                 if (metricsRepo.findByCodeSnippetId(id).isEmpty()) {
                     missingMetrics++;
                     log.warn("Backfill AI-origin: snippet {} has no code_feature_metrics; skip (needs feature extraction).", id);

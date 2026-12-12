@@ -1,0 +1,4 @@
+﻿"comparison","total","idsOnlyInThisSnapshot","provenance"
+"old_snapshot_2026-11-19","176","97","Older train/test backup"
+"current_snapshot_2026-11-28","239","160","Current data.json"
+"net_change","63","63","Net increase, not number of newly added records"

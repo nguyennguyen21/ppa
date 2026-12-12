@@ -1,6 +1,7 @@
 package makko.dev.application.service.classification;
 
 import jakarta.annotation.PostConstruct;
+import makko.dev.application.service.ml.model.ModelPathResolver;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.beans.factory.annotation.Value;
@@ -78,19 +79,12 @@ public class LineLevelClassifierService {
         }
     }
 
+    /**
+     * Cung mot vi tri voi file-level model: duong dan cau hinh duoc neo vao
+     * project root. Khong fallback sang {@code presentation/ml} (model cu).
+     */
     public File resolveModelFile() {
-        List<File> candidates = new ArrayList<>();
-        if (configuredModelPath != null && !configuredModelPath.isBlank()) {
-            candidates.add(new File(configuredModelPath));
-            candidates.add(new File("..", configuredModelPath));
-        }
-        candidates.add(new File("ml/line_model.weka"));
-        candidates.add(new File("../ml/line_model.weka"));
-        candidates.add(new File("../../ml/line_model.weka"));
-        for (File f : candidates) {
-            if (f.isFile()) return f;
-        }
-        return candidates.isEmpty() ? null : candidates.get(0);
+        return ModelPathResolver.resolve(configuredModelPath, "ml/line_model.weka");
     }
 
     // =====================================================================
@@ -112,19 +106,26 @@ public class LineLevelClassifierService {
                             + ", human=" + negatives + ")");
         }
 
-        this.featureNames = featureNames.clone();
-        this.header = buildHeader(this.featureNames);
-        this.modelVersion = generateVersion();
+        // Build vao bien cuc bo, chi commit khi build thanh cong. Neu loi giua
+        // chung ma da gan field, classifier cu se bi thay bang header moi ->
+        // isTrained()==true nhung moi predict deu lech attribute.
+        String[] nextFeatureNames = featureNames.clone();
+        Instances nextHeader = buildHeader(nextFeatureNames);
+        String nextVersion = generateVersion();
 
-        Instances data = buildInstances(samples, this.featureNames);
-        classifier = new Logistic();
-        classifier.setMaxIts(200);
-        classifier.setRidge(1.0e-6);
-        classifier.buildClassifier(data);
+        Instances data = buildInstances(samples, nextFeatureNames);
+        Logistic nextClassifier = new Logistic();
+        nextClassifier.setMaxIts(200);
+        nextClassifier.setRidge(1.0e-6);
+        nextClassifier.buildClassifier(data);
 
+        this.featureNames = nextFeatureNames;
+        this.header = nextHeader;
+        this.modelVersion = nextVersion;
+        this.classifier = nextClassifier;
         this.trainedAt = LocalDateTime.now();
         log.info("Line-level Logistic trained: samples={}, ai={}, human={}, features={}, version={}",
-                samples.size(), positives, negatives, this.featureNames.length, modelVersion);
+                samples.size(), positives, negatives, nextFeatureNames.length, nextVersion);
     }
 
     // =====================================================================
@@ -174,9 +175,10 @@ public class LineLevelClassifierService {
         double precision = safeDiv(tp, tp + fp);
         double recall = safeDiv(tp, tp + fn);
         double f1 = (precision + recall == 0) ? 0 : 2 * precision * recall / (precision + recall);
-        return String.format("line accuracy=%.4f precision=%.4f recall=%.4f f1=%.4f "
+        double fpr = safeDiv(fp, fp + tn);
+        return String.format("line accuracy=%.4f precision=%.4f recall=%.4f f1=%.4f fpr=%.4f "
                         + "confusion=[[TN=%d,FP=%d],[FN=%d,TP=%d]]",
-                accuracy, precision, recall, f1, tn, fp, fn, tp);
+                accuracy, precision, recall, f1, fpr, tn, fp, fn, tp);
     }
 
     // =====================================================================
@@ -187,7 +189,8 @@ public class LineLevelClassifierService {
         if (!isTrained()) {
             throw new IllegalStateException("Line-level model chua duoc train");
         }
-        f.getParentFile().mkdirs();
+        File parent = f.getParentFile();
+        if (parent != null) parent.mkdirs();
         backupExisting(f);
         SerializationHelper.write(f.getAbsolutePath(), new Object[] {
                 classifier, featureNames, header, modelVersion,
@@ -201,23 +204,31 @@ public class LineLevelClassifierService {
         if (arr == null || arr.length < 3) {
             throw new IllegalStateException("Line model bundle khong hop le: " + f);
         }
-        this.classifier = (Logistic) arr[0];
-        this.featureNames = (String[]) arr[1];
-        this.header = (Instances) arr[2];
-        this.modelVersion = (arr.length >= 4 && arr[3] instanceof String s) ? s : "legacy";
+        // Doc vao bien cuc bo, chi commit sau khi validate de khong de lai
+        // trang thai "nua vo" (classifier != null nhung header lech) khi bundle loi.
+        Logistic loadedClassifier = (Logistic) arr[0];
+        String[] loadedFeatureNames = (String[]) arr[1];
+        Instances loadedHeader = (Instances) arr[2];
+        String loadedVersion = (arr.length >= 4 && arr[3] instanceof String s) ? s : "legacy";
+        LocalDateTime loadedTrainedAt = null;
         if (arr.length >= 5 && arr[4] instanceof String s) {
             try {
-                this.trainedAt = LocalDateTime.parse(s);
+                loadedTrainedAt = LocalDateTime.parse(s);
             } catch (Exception ignored) {
-                this.trainedAt = null;
+                loadedTrainedAt = null;
             }
         }
-        validate(f);
+        validate(f, loadedClassifier, loadedFeatureNames, loadedHeader);
+        this.classifier = loadedClassifier;
+        this.featureNames = loadedFeatureNames;
+        this.header = loadedHeader;
+        this.modelVersion = loadedVersion;
+        this.trainedAt = loadedTrainedAt;
         log.info("Loaded line-level model: {} (version={}, features={})",
                 f, modelVersion, featureNames.length);
     }
 
-    private void validate(File f) {
+    private void validate(File f, Logistic classifier, String[] featureNames, Instances header) {
         if (classifier == null) {
             throw new IllegalStateException("Line model thieu classifier: " + f);
         }

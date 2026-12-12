@@ -153,7 +153,7 @@ public class SnippetProcessingOrchestrator {
             new FeatureMetricsCalculationService(),
             new AdvancedMetricsCalculationService(null),
             new SnippetMetricsQueryService(null, null),
-            new SnippetMetricsBackfillService(null, null, null, null,
+            new SnippetMetricsBackfillService(null, null, null, null, null,
                     new FeatureMetricsCalculationService(),
                     new AdvancedMetricsCalculationService(null),
                     new SnippetMetricsQueryService(null, null)),
@@ -214,6 +214,11 @@ public class SnippetProcessingOrchestrator {
                     progressAssignmentIds.add(assignmentId);
                     snippetProgressService.publishProgress(assignmentId, false);
                 }
+                // Nha lease du snippet thanh cong hay loi; snippet loi se duoc
+                // nhat lai o vong sau, snippet thanh cong da co status processed.
+                if (snippetPendingQueryService != null) {
+                    snippetPendingQueryService.release(snippet.getCodeId());
+                }
             }
         }
 
@@ -223,8 +228,13 @@ public class SnippetProcessingOrchestrator {
         // assignment khac.
         Set<String> completedAssignmentIds = new LinkedHashSet<>();
         for (String assignmentId : processedAssignmentIds) {
-            if (!snippetPendingQueryService.hasPendingSnippets(assignmentId)) {
-                completedAssignmentIds.add(assignmentId);
+            // Cache 2s co the con bao "pending" sau khi snippet cuoi vua xong;
+            // xoa cache de quyet dinh chay hau xu ly dua tren DB moi nhat.
+            if (snippetPendingQueryService != null) {
+                snippetPendingQueryService.invalidatePendingCache(assignmentId);
+                if (!snippetPendingQueryService.hasPendingSnippets(assignmentId)) {
+                    completedAssignmentIds.add(assignmentId);
+                }
             }
         }
 
@@ -273,9 +283,19 @@ public class SnippetProcessingOrchestrator {
     private void markSnippetAsFailed(CodeSnippet snippet, Exception cause) {
         try {
             transactionTemplate.execute(status -> {
-                snippet.setStatus(SnippetStatus.failed);
-                snippet.setProcessingNotes("Transaction Error: " + cause.getMessage());
-                snippetRepo.save(snippet);
+                // Doc lai trang thai truoc khi ghi failed: mot lan xu ly khac co
+                // the da thanh cong (status processed) trong khi transaction nay
+                // rollback. Neu ghi de se bien mot snippet da xu ly thanh failed.
+                CodeSnippet fresh = snippetRepo.findById(snippet.getCodeId()).orElse(snippet);
+                if (fresh.getStatus() == SnippetStatus.processed
+                        || fresh.getStatus() == SnippetStatus.skipped) {
+                    log.warn("Skip marking snippet {} as failed: status is already {}",
+                            snippet.getCodeId(), fresh.getStatus());
+                    return null;
+                }
+                fresh.setStatus(SnippetStatus.failed);
+                fresh.setProcessingNotes("Transaction Error: " + cause.getMessage());
+                snippetRepo.save(fresh);
                 return null;
             });
         } catch (Exception ex) {

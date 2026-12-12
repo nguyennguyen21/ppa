@@ -159,8 +159,33 @@ public class AnalysisJobService {
             return Optional.empty();
         }
         AnalysisJob job = queued.get(0);
+        LocalDateTime startedAt = LocalDateTime.now();
+
+        // Claim nguyen tu o tang DB: hai instance/worker cung nhat mot job thi
+        // chi mot update co dieu kien status = QUEUED thanh cong.
+        boolean atomicClaimed = repository.claimQueued(job.getJobId(), startedAt);
+        if (atomicClaimed) {
+            Optional<AnalysisJob> reloaded = repository.findById(job.getJobId());
+            if (reloaded.isPresent()) {
+                AnalysisJob updated = reloaded.get();
+                log.info("Claimed analysis job {} type={} assignment={} attempt={} (atomic)",
+                        updated.getJobId(), updated.getType(), updated.getAssignmentId(), updated.getAttempts());
+                eventPublisher.publish(toResponse(updated, false));
+                return Optional.of(updated);
+            }
+        }
+
+        // Fallback cho repository cu/mock khong ho tro claim nguyen tu, nhung
+        // van kiem tra lai status: neu mot worker khac da doi status thi bo qua.
+        Optional<AnalysisJob> latest = repository.findById(job.getJobId());
+        if (latest.isPresent() && latest.get().getStatus() != AnalysisJobStatus.QUEUED) {
+            log.info("Skip claiming analysis job {}: status is already {}", job.getJobId(),
+                    latest.get().getStatus());
+            return Optional.empty();
+        }
+
         job.setStatus(AnalysisJobStatus.RUNNING);
-        job.setStartedAt(LocalDateTime.now());
+        job.setStartedAt(startedAt);
         job.setAttempts(job.getAttempts() == null ? 1 : job.getAttempts() + 1);
         job.setErrorMessage(null);
         AnalysisJob updated = repository.update(job);

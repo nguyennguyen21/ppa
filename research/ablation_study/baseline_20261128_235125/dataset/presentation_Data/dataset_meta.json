@@ -1,0 +1,23 @@
+{
+  "generatedAt" : "2026-11-28T18:50:37.210070500",
+  "featureCount" : 78,
+  "quarantinedCount" : 0,
+  "datasetHash" : "03311bad39b3896d3ca444be93908119a9cc7a10551f152302e0da12315b36ad",
+  "total" : 239,
+  "duplicatesRemoved" : 427,
+  "countAi" : 102,
+  "countHuman" : 137,
+  "trainSize" : 205,
+  "testSize" : 34,
+  "trainAi" : 85,
+  "trainHuman" : 120,
+  "testAi" : 17,
+  "testHuman" : 17,
+  "groupCount" : 4,
+  "testRatioRequested" : 0.2,
+  "testRatioSafe" : 0.2,
+  "testRatioActual" : 0.14225941422594143,
+  "leakageCheckStatus" : "passed",
+  "trainAssignments" : [ "ASSIGNMENT_1795856785848", "ASSIGNMENT_1795858083027" ],
+  "testAssignments" : [ "ASSIGNMENT_1795857382337", "ASSIGNMENT_1795858565384" ]
+}

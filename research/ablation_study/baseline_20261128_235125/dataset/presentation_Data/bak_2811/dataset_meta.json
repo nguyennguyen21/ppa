@@ -1,0 +1,17 @@
+﻿{
+    "generatedAt":  "2026-11-19T10:27:48.6620576+07:00",
+    "featureCount":  78,
+    "datasetHash":  "306a88560d76692885aa4b593b810f6d707f4b8d0b5f942266811d6ab7d7e3e2",
+    "total":  176,
+    "duplicatesRemoved":  210,
+    "countAi":  104,
+    "countHuman":  72,
+    "trainSize":  92,
+    "testSize":  84,
+    "trainAi":  37,
+    "trainHuman":  55,
+    "testAi":  67,
+    "testHuman":  17,
+    "groupCount":  3,
+    "testRatio":  0.4773
+}

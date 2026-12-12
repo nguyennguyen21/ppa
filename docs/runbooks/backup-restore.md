@@ -43,6 +43,26 @@ mysqldump -u root -p code_plagiarism_db_test --result-file="backups/backup.sql"
 
 Verify that the backup file exists and has a non-zero size.
 
+### 5.1 Automated backup (recommended)
+
+Use the scripted backup so every dump has a timestamp and SHA-256 manifest:
+
+```powershell
+# Dat mat khau qua bien moi truong, khong nhap vao file script.
+$env:MYSQL_PWD = "<password>"
+.\scripts\backup-db.ps1 -Database code_plagiarism_db
+```
+
+Output:
+
+- `backups/code_plagiarism_db_<timestamp>.sql`
+- `backups/latest-backup.json` (database, file, bytes, sha256)
+
+Schedule this command with Windows Task Scheduler / cron (for example daily at
+02:00) and alert when the exit code is non-zero or the written file is empty.
+The application itself does not run backups; backup stays outside the app so a
+broken app cannot also break its backups.
+
 ## 6. Restore Procedure
 
 Connect to MySQL:
@@ -62,6 +82,23 @@ Restore the SQL backup:
 ```sql
 SOURCE C:/path/to/backup.sql;
 ```
+
+### 6.1 Automated restore drill (never touches the main DB)
+
+Restore the dump into a disposable database and compare table counts:
+
+```powershell
+$env:MYSQL_PWD = "<password>"
+.\scripts\restore-drill.ps1 -BackupFile "backups/code_plagiarism_db_<timestamp>.sql"
+```
+
+The script refuses to target `code_plagiarism_db` or
+`code_plagiarism_db_test`, recreates `code_plagiarism_db_restore_drill`,
+restores the dump, then prints the number of tables and rows in
+`code_snippets`, `actor`, and `similarity_results`.
+
+Run this drill after every schema change and at least once per month. Write the
+measured restore time and row counts into section 9.
 
 ## 7. Verification
 

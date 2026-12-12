@@ -76,6 +76,9 @@ public class MlPipelineController {
             body.put("testConfusionMatrix", r.testConfusionMatrix);
             body.put("testSupportAi", r.testSupportAi);
             body.put("testSupportHuman", r.testSupportHuman);
+            body.put("testUncertainCount", r.testUncertainCount);
+            body.put("testClassifiedCount", r.testClassifiedCount);
+            body.put("testCoverage", r.testCoverage);
             body.put("testMetrics", r.testMetrics);
             body.put("cvMetrics", r.cvMetrics);
             body.put("lineModelVersion", r.lineModelVersion);
@@ -123,6 +126,22 @@ public class MlPipelineController {
         body.put("retrainEnabled", retrainScheduler.isEnabled());
         body.put("retrainRunning", retrainScheduler.isRunning());
         body.put("retrainMinLabeled", retrainScheduler.getMinLabeled());
+        return ResponseEntity.ok(body);
+    }
+
+    /**
+     * Cong khai nguong phan loai dang dung de UI/bao cao hien thi dung mot
+     * nguon (ClassificationPolicy), khong tu doan nguong o client.
+     */
+    @GetMapping("/classification-policy")
+    public ResponseEntity<Map<String, Object>> classificationPolicy() {
+        Map<String, Object> body = new LinkedHashMap<>();
+        body.put("source", "ppa.classification.*");
+        body.put("aiThreshold", classificationService.getAiThreshold());
+        body.put("uncertainLow", classificationService.getUncertainLow());
+        body.put("uncertainHigh", classificationService.getUncertainHigh());
+        body.put("lineThreshold", aiLineDetectionService.getThreshold());
+        body.put("modelVersion", classificationService.getModelVersion());
         return ResponseEntity.ok(body);
     }
 

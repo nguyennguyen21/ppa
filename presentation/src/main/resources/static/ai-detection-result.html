@@ -27,6 +27,11 @@
     .note { font-size:13px; color:var(--muted); }
     .line { font-family:Consolas,monospace; font-size:12px; padding:6px 8px; border-bottom:1px solid #edf2f7; white-space:pre-wrap; }
     .error { color:#b91c1c; }
+    .auth-overlay { position:fixed; inset:0; z-index:1000; display:none; align-items:center; justify-content:center; padding:16px; background:rgba(15,23,42,.58); }
+    .auth-panel { width:min(100%,420px); padding:24px; border-radius:12px; background:#fff; box-shadow:0 16px 48px rgba(0,0,0,.2); }
+    .auth-panel label { display:block; margin:12px 0 6px; font-size:14px; font-weight:700; }
+    .auth-panel input { width:100%; }
+    .auth-panel button { margin-top:16px; width:100%; }
   </style>
 </head>
 <body>
@@ -74,7 +79,90 @@
     </div>
   </div>
 
+  <div class="auth-overlay" id="authOverlay" role="dialog" aria-modal="true" aria-labelledby="authTitle">
+    <form class="auth-panel" id="authForm">
+      <h2 id="authTitle">Đăng nhập hệ thống</h2>
+      <p class="muted">API đang bật xác thực. Thông tin đăng nhập chỉ được giữ trong bộ nhớ của trang hiện tại.</p>
+      <label for="authUsername">Tên đăng nhập</label>
+      <input id="authUsername" name="username" type="text" autocomplete="username" required value="admin">
+      <label for="authPassword">Mật khẩu</label>
+      <input id="authPassword" name="password" type="password" autocomplete="current-password" required>
+      <p id="authError" class="muted error" role="alert"></p>
+      <button id="authSubmit" type="submit">Đăng nhập</button>
+    </form>
+  </div>
+
   <script>
+    // API dung HTTP Basic; chi giu token trong bien bo nho, khong luu localStorage.
+    // Khi trien khai qua mang, bat buoc dung HTTPS de bao ve thong tin dang nhap.
+    let apiAuthorization = null;
+    let authRequiredPromise = null;
+    let resolveAuthRequired = null;
+
+    function encodeBasicCredentials(username, password) {
+      const bytes = new TextEncoder().encode(username + ':' + password);
+      let binary = '';
+      bytes.forEach(byte => { binary += String.fromCharCode(byte); });
+      return 'Basic ' + btoa(binary);
+    }
+
+    function ensureApiAuthorization() {
+      if (apiAuthorization) return Promise.resolve();
+      if (!authRequiredPromise) {
+        authRequiredPromise = new Promise(resolve => { resolveAuthRequired = resolve; });
+        document.getElementById('authOverlay').style.display = 'flex';
+        document.getElementById('authUsername').focus();
+      }
+      return authRequiredPromise;
+    }
+
+    async function apiFetch(url, options = {}, allowOneRetry = true) {
+      await ensureApiAuthorization();
+      const headers = new Headers(options.headers || {});
+      headers.set('Authorization', apiAuthorization);
+      const response = await fetch(url, { ...options, headers });
+      if (response.status !== 401 || !allowOneRetry) return response;
+
+      apiAuthorization = null;
+      authRequiredPromise = null;
+      document.getElementById('authError').textContent = 'Phiên đăng nhập không hợp lệ hoặc đã hết hiệu lực. Vui lòng đăng nhập lại.';
+      await ensureApiAuthorization();
+      return apiFetch(url, options, false);
+    }
+
+    document.getElementById('authForm').addEventListener('submit', async event => {
+      event.preventDefault();
+      const username = document.getElementById('authUsername').value.trim();
+      const passwordInput = document.getElementById('authPassword');
+      const password = passwordInput.value;
+      const submit = document.getElementById('authSubmit');
+      const error = document.getElementById('authError');
+      if (!username || !password) return;
+
+      submit.disabled = true;
+      error.textContent = 'Đang xác thực...';
+      try {
+        const candidate = encodeBasicCredentials(username, password);
+        const response = await fetch('/api/v1/ml/status', {
+          headers: { 'Authorization': candidate, 'Cache-Control': 'no-store' }
+        });
+        if (!response.ok) throw new Error(response.status === 401 ? 'Tên đăng nhập hoặc mật khẩu không đúng.' : 'Không thể xác thực: HTTP ' + response.status);
+
+        apiAuthorization = candidate;
+        passwordInput.value = '';
+        document.getElementById('authOverlay').style.display = 'none';
+        error.textContent = '';
+        const resolve = resolveAuthRequired;
+        resolveAuthRequired = null;
+        authRequiredPromise = null;
+        if (resolve) resolve();
+      } catch (e) {
+        error.textContent = e.message;
+      } finally {
+        submit.disabled = false;
+      }
+    });
+
     async function runHighlight() {
       const code = document.getElementById('code').value.trim();
       const language = document.getElementById('language').value;
@@ -93,7 +181,7 @@
       status.className = 'muted';
 
       try {
-        const resp = await fetch('/api/v1/ai/highlight', {
+        const resp = await apiFetch('/api/v1/ai/highlight', {
           method: 'POST',
           headers: { 'Content-Type': 'application/json' },
           body: JSON.stringify({ code, language, threshold })
@@ -138,7 +226,9 @@
         linesEl.innerHTML = '<p class="muted">Không có dòng nghi vấn.</p>';
       } else {
         linesEl.innerHTML = lines.map(l =>
-          '<div class="line">Dòng ' + l.lineNumber + ' (điểm ' + Number(l.score).toFixed(4) + '): ' + escapeHtml(l.lineText || '') + '</div>'
+          '<div class="line">Dòng ' + l.lineNumber + ' (điểm ' + Number(l.score).toFixed(4)
+            + (l.scoreSource ? ', nguồn: ' + escapeHtml(l.scoreSource) : '')
+            + '): ' + escapeHtml(l.lineText || '') + '</div>'
         ).join('');
       }
     }
@@ -154,7 +244,7 @@
 
     async function loadModelStatus() {
       try {
-        const resp = await fetch('/api/v1/ml/status');
+        const resp = await apiFetch('/api/v1/ml/status');
         if (!resp.ok) return;
         const data = await resp.json();
         const count = data.featureCount;

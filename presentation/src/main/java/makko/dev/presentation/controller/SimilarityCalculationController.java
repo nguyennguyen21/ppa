@@ -12,7 +12,6 @@ import org.springframework.http.CacheControl;
 import org.springframework.http.ResponseEntity;
 import org.springframework.web.bind.annotation.*;
 
-import java.util.concurrent.TimeUnit;
 
 /**
  * REST Controller for similarity calculation endpoints
@@ -23,8 +22,12 @@ public class SimilarityCalculationController {
 
     private static final Logger log = LoggerFactory.getLogger(SimilarityCalculationController.class);
 
-    /** Cache-Control cho GET ket qua (du lieu da tinh san, TTL cache 15s). */
-    private static final CacheControl READ_CACHE = CacheControl.maxAge(15, TimeUnit.SECONDS).cachePublic();
+    /** Nguong tra ve khi khong tim duoc cap AI tham chieu (cung key voi use case). */
+    @org.springframework.beans.factory.annotation.Value("${ppa.ai-reference.threshold:0.60}")
+    private double aiReferenceThreshold = 0.60;
+
+    /** Ket qua tuong dong gan voi bai lam va danh tinh sinh vien. */
+    private static final CacheControl READ_CACHE = CacheControl.noStore();
 
     private final CalculateSimilarityUseCase calculateSimilarityUseCase;
     private final SimilarityResultQueryService similarityResultQueryService;
@@ -110,7 +113,7 @@ public class SimilarityCalculationController {
             return ResponseEntity.ok(findAiReferenceMatchUseCase.findBestMatch(codeId));
         } catch (Exception e) {
             log.error("Error finding AI reference match for snippet {}", codeId, e);
-            return ResponseEntity.ok(AiReferenceMatchResponse.notFound(codeId, 0.60));
+            return ResponseEntity.ok(AiReferenceMatchResponse.notFound(codeId, aiReferenceThreshold));
         }
     }
 
