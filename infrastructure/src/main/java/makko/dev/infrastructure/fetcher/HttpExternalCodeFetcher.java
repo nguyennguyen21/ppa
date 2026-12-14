@@ -80,6 +80,10 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
             if (isProbablyBinary(content)) {
                 return Optional.empty();
             }
+            // Trang HTML (project page, trang loi...) khong phai code: khong cham diem.
+            if (isProbablyHtml(content)) {
+                return Optional.empty();
+            }
             if (content.isBlank()) return Optional.empty();
 
             ExternalCodeDocument doc = new ExternalCodeDocument();
@@ -173,6 +177,12 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
             if (Character.isISOControl(c) && c != '\n' && c != '\r' && c != '\t') bad++;
         }
         return bad > len * 0.02;
+    }
+
+    private static boolean isProbablyHtml(String s) {
+        if (s == null) return false;
+        String head = s.substring(0, Math.min(s.length(), 512)).toLowerCase(java.util.Locale.ROOT);
+        return head.contains("<!doctype html") || head.contains("<html");
     }
 
     private static String stripTags(String s) { return s.replaceAll("<[^>]+>", ""); }

@@ -44,7 +44,11 @@ public class ApiRateLimitFilter extends OncePerRequestFilter {
     protected boolean shouldNotFilter(HttpServletRequest request) {
         if (!enabled) return true;
         String path = request.getRequestURI();
-        return path == null || !path.startsWith("/api/");
+        if (path == null || !path.startsWith("/api/")) return true;
+        // Tim kiem Internet la request dai, nguoi dung bam 1 lan; quota provider (GitHub
+        // 10/phut) va khoa nut o UI da gioi han. De trong bucket chung thi request nay bi
+        // 429 lan tu cac API khac cua trang.
+        return path.startsWith("/api/v1/internet-search/");
     }
 
     @Override

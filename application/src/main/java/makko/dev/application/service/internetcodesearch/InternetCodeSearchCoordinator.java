@@ -28,6 +28,17 @@ public class InternetCodeSearchCoordinator {
 
     private static final Logger log = LoggerFactory.getLogger(InternetCodeSearchCoordinator.class);
 
+    /** Keyword ngon ngu: co trong moi bai nen khong dung de ket luan dao van. */
+    private static final Set<String> STOP_WORDS = Set.of(
+            "int", "void", "char", "float", "double", "bool", "auto", "return", "if", "else", "for", "while",
+            "do", "switch", "case", "default", "break", "continue", "goto", "sizeof", "unsigned", "signed",
+            "long", "short", "const", "static", "class", "struct", "union", "enum", "template", "typename",
+            "public", "private", "protected", "virtual", "override", "final", "new", "delete", "this",
+            "true", "false", "null", "nullptr", "include", "define", "ifdef", "endif", "pragma", "using",
+            "namespace", "std", "main", "printf", "scanf", "cout", "cin", "endl", "string", "str", "out",
+            "system", "println", "vector", "queue", "stack", "push", "pop", "size", "length", "begin", "end"
+    );
+
     private final List<SearchProvider> providers;
     private final ExternalCodeFetcher fetcher;
     private final CodeQueryGenerator queryGenerator;
@@ -135,7 +146,7 @@ public class InternetCodeSearchCoordinator {
         if (normalized == null || normalized.isBlank()) return s;
         for (String t : normalized.toLowerCase(Locale.ROOT).split("[^a-z0-9_]+")) {
             if (t.length() < 2) continue;
-            if (t.equals("str") || t.equals("c") || t.equals("0")) continue;
+            if (STOP_WORDS.contains(t)) continue;
             s.add(t);
         }
         return s;
@@ -154,8 +165,9 @@ public class InternetCodeSearchCoordinator {
         if (a.isEmpty() || b.isEmpty()) return 0;
         Set<String> inter = new HashSet<>(a);
         inter.retainAll(b);
-        int min = Math.min(a.size(), b.size());
-        return min == 0 ? 0 : (double) inter.size() / (double) min;
+        // chia theo a (phia bai nop): "bao nhieu phan code cua sinh vien co trong nguon ngoai".
+        // Chia theo min(a,b) lam file ngoai ngan bi diem 1.0 gia tao.
+        return (double) inter.size() / (double) a.size();
     }
 
     private static double lineOverlap(String a, String b) {

@@ -31,8 +31,10 @@ public class GitLabSearchProvider implements SearchProvider {
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder().connectTimeout(Duration.ofSeconds(10)).build();
 
-    @Value("${ppa.internet-search.gitlab.enabled:true}")
-    private boolean enabled = true;
+    // Mac dinh tat: GitLab public chi cho tim project (tra HTML trang project,
+    // khong tra code) nen ket qua la rac. Bat khi co instance bat code search.
+    @Value("${ppa.internet-search.gitlab.enabled:false}")
+    private boolean enabled = false;
     @Value("${ppa.internet-search.gitlab.base-url:https://gitlab.com}")
     private String baseUrl;
     @Value("${ppa.internet-search.gitlab.token:}")

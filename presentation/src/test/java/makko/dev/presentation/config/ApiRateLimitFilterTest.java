@@ -40,6 +40,23 @@ class ApiRateLimitFilterTest {
     }
 
     @Test
+    @DisplayName("Khong chan tim kiem Internet: request dai, da bi gioi han boi quota provider")
+    void skipsInternetSearchPath() throws Exception {
+        ApiRateLimitFilter filter = new ApiRateLimitFilter(true, 1, 60);
+        FilterChain chain = mock(FilterChain.class);
+
+        for (int i = 0; i < 3; i++) {
+            MockHttpServletRequest req = new MockHttpServletRequest("POST", "/api/v1/internet-search/snippets/1307");
+            req.setRemoteAddr("127.0.0.1");
+            MockHttpServletResponse res = new MockHttpServletResponse();
+            filter.doFilter(req, res, chain);
+            assertThat(res.getStatus()).isEqualTo(200);
+        }
+
+        verify(chain, times(3)).doFilter(org.mockito.ArgumentMatchers.any(), org.mockito.ArgumentMatchers.any());
+    }
+
+    @Test
     @DisplayName("Khong ap dung cho duong dan ngoai /api")
     void skipsNonApiPath() throws Exception {
         ApiRateLimitFilter filter = new ApiRateLimitFilter(true, 1, 60);

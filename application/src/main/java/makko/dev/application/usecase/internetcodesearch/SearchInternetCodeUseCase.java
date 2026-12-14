@@ -76,8 +76,10 @@ public class SearchInternetCodeUseCase {
         }
 
         try {
-            String code = snippet.getNormalizedContent() != null && !snippet.getNormalizedContent().isBlank()
-                    ? snippet.getNormalizedContent() : snippet.getRawContent();
+            // Query phai sinh tu code goc: ban normalized da thay string -> "STR",
+            // so -> 0 va xoa comment nen query se khong bao gio khop code that.
+            String code = snippet.getRawContent();
+            if (code == null || code.isBlank()) code = snippet.getNormalizedContent();
             var outcome = coordinator.searchAndMatch(code, snippet.getLanguage(), snippet.getAlgorithmName());
 
             job.setProviders(toJsonArray(outcome.providers()));
