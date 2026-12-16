@@ -1,0 +1,95 @@
+# Audit FPR/recall model AI-origin
+
+## 1. Kiem tra tinh nhat quan cua du lieu
+
+- So dong `code_origin_classification`: 2255
+- So snippet khac nhau: 2255
+- model_version: course-k3-20261214=2255
+- model_used: Weka-RandomForest=2255
+- Dong lech quy tac (p<0.40 human, 0.40-0.50 trung gian, >=0.50 ai): 0
+- Nhan that: ai=833, human=1165, unknown=257
+- Snippet khong co nhan (actor_type=unknown): 257 -> khong dua vao recall/FPR
+
+## 2. FPR/recall that o nguong 0.50, tach theo split luc train
+
+| Pham vi | n | AI that | Human that | TP/FP/TN/FN | Recall | FPR |
+|---|---:|---:|---:|---|---:|---:|
+| Toan bo DB (giong monitor-model.ps1) | 1998 | 833 | 1165 | TP=806 FP=9 TN=1156 FN=27 | 96.76% | 0.77% |
+| PPA train (da hoc) | 156 | 67 | 89 | TP=67 FP=0 TN=89 FN=0 | 100.00% | 0.00% |
+| PPA val (dung chon nguong) | 36 | 15 | 21 | TP=13 FP=0 TN=21 FN=2 | 86.67% | 0.00% |
+| PPA test (chua tung thay) | 47 | 20 | 27 | TP=19 FP=1 TN=26 FN=1 | 95.00% | 3.70% |
+| Khong co trong file split (chua tung thay) | 1759 | 731 | 1028 | TP=707 FP=8 TN=1020 FN=24 | 96.72% | 0.78% |
+
+**Anh huong cua mau da hoc (leakage) len con so 0.8%:** tap train+val chi chiem 110/1165 nhan human (= 9.4%) va tren do co 0 false positive. Bo no di thi FPR doi tu 0.77% (9/1165) xuong 0.85% (9/1055); recall doi tu 96.76% xuong 96.67%.
+
+**Khoang tin cay bootstrap 95% (2000 lan, seed 13) o nguong 0.50:**
+
+| Tap | Recall | CI95 recall | FPR | CI95 FPR |
+|---|---:|---|---:|---|
+| PPA test 47 mau | 95.00% | [85.00%, 100.00%] | 3.70% | [0.00%, 11.11%] |
+| Chua tung thay (test + ngoai file split) | 96.67% | [95.21%, 97.87%] | 0.85% | [0.38%, 1.42%] |
+| Toan bo DB | 96.76% | [95.44%, 97.84%] | 0.77% | [0.34%, 1.29%] |
+
+## 3. Doi chieu DB voi predictions_final_ppa_test.csv
+
+- So snippet test co trong ca hai: 47
+- Xac suat khop (sai lech < 0.0005): 47
+- Xac suat lech: 0
+- Tinh lai tu file eval o nguong 0.50: recall 95.00%, FPR 3.70% (TP=19 FP=1 TN=26 FN=1)
+- Nguong cho ra FPR 7.4% (con so trong metadata): 0.37, 0.38, 0.39, 0.40
+
+## Quet nguong tren moi mau chua tung thay (test + ngoai file split) (n=1806)
+
+| nguong | AI>=thr | human>=thr (FPR) | recall | precision | F1 | Youden J |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.30 | 801/1806 | 67/1055 = 6.35% | 97.74% | 0.916 | 0.946 | 0.914 |
+| 0.35 | 793/1806 | 59/1055 = 5.59% | 97.74% | 0.926 | 0.951 | 0.921 |
+| 0.40 | 760/1806 | 26/1055 = 2.46% | 97.74% | 0.966 | 0.972 | 0.953 |
+| 0.45 | 743/1806 | 17/1055 = 1.61% | 96.67% | 0.977 | 0.972 | 0.951 |
+| 0.50 | 735/1806 | 9/1055 = 0.85% | 96.67% | 0.988 | 0.977 | 0.958 |
+| 0.55 | 735/1806 | 9/1055 = 0.85% | 96.67% | 0.988 | 0.977 | 0.958 |
+| 0.60 | 709/1806 | 0/1055 = 0.00% | 94.41% | 1.000 | 0.971 | 0.944 |
+| 0.65 | 701/1806 | 0/1055 = 0.00% | 93.34% | 1.000 | 0.966 | 0.933 |
+| 0.70 | 692/1806 | 0/1055 = 0.00% | 92.14% | 1.000 | 0.959 | 0.921 |
+
+Toi uu F1: nguong 0.50 (F1=0.977). Toi uu Youden J: nguong 0.50 (J=0.958).
+
+## Quet nguong tren PPA test 47 mau (n=47)
+
+| nguong | AI>=thr | human>=thr (FPR) | recall | precision | F1 | Youden J |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.30 | 22/47 | 3/27 = 11.11% | 95.00% | 0.864 | 0.905 | 0.839 |
+| 0.35 | 22/47 | 3/27 = 11.11% | 95.00% | 0.864 | 0.905 | 0.839 |
+| 0.40 | 21/47 | 2/27 = 7.41% | 95.00% | 0.905 | 0.927 | 0.876 |
+| 0.45 | 20/47 | 1/27 = 3.70% | 95.00% | 0.950 | 0.950 | 0.913 |
+| 0.50 | 20/47 | 1/27 = 3.70% | 95.00% | 0.950 | 0.950 | 0.913 |
+| 0.55 | 20/47 | 1/27 = 3.70% | 95.00% | 0.950 | 0.950 | 0.913 |
+| 0.60 | 18/47 | 0/27 = 0.00% | 90.00% | 1.000 | 0.947 | 0.900 |
+| 0.65 | 18/47 | 0/27 = 0.00% | 90.00% | 1.000 | 0.947 | 0.900 |
+| 0.70 | 17/47 | 0/27 = 0.00% | 85.00% | 1.000 | 0.919 | 0.850 |
+
+Toi uu F1: nguong 0.45 (F1=0.950). Toi uu Youden J: nguong 0.45 (J=0.913).
+
+## Quet nguong tren toan bo DB (n=1998)
+
+| nguong | AI>=thr | human>=thr (FPR) | recall | precision | F1 | Youden J |
+|---:|---:|---:|---:|---:|---:|---:|
+| 0.30 | 887/1998 | 72/1165 = 6.18% | 97.84% | 0.919 | 0.948 | 0.917 |
+| 0.35 | 878/1998 | 63/1165 = 5.41% | 97.84% | 0.928 | 0.953 | 0.924 |
+| 0.40 | 842/1998 | 27/1165 = 2.32% | 97.84% | 0.968 | 0.973 | 0.955 |
+| 0.45 | 824/1998 | 18/1165 = 1.55% | 96.76% | 0.978 | 0.973 | 0.952 |
+| 0.50 | 815/1998 | 9/1165 = 0.77% | 96.76% | 0.989 | 0.978 | 0.960 |
+| 0.55 | 815/1998 | 9/1165 = 0.77% | 96.76% | 0.989 | 0.978 | 0.960 |
+| 0.60 | 788/1998 | 0/1165 = 0.00% | 94.60% | 1.000 | 0.972 | 0.946 |
+| 0.65 | 779/1998 | 0/1165 = 0.00% | 93.52% | 1.000 | 0.967 | 0.935 |
+| 0.70 | 770/1998 | 0/1165 = 0.00% | 92.44% | 1.000 | 0.961 | 0.924 |
+
+Toi uu F1: nguong 0.50 (F1=0.978). Toi uu Youden J: nguong 0.50 (J=0.960).
+
+## 4. Ket luan
+
+- Du lieu DB nhat quan: khong trung lap, 1 model_version, predicted_origin khop confidence_score 100%.
+- Con so cua monitor la dung phep tinh: 9 false positive / 1165 nhan human = 0.77%, lam tron 0.8%.
+- Mau da hoc khong lam sai lech con so: bo 156 train + 36 val di thi FPR thanh 0.85% (chenh 0.08 diem phan tram).
+- Con so 7.4% trong metadata KHONG phai o nguong 0.50: no la FPR o nguong 0.37-0.40 (nguong do tren val). O nguong dang chay 0.50, PPA test la FPR 3.70% / recall 95.00%.
+- Nguong 0.50 toi uu tren tap chua tung thay theo ca F1 va Youden J; 0.60 xoa FPR ve 0 nhung mat recall.
