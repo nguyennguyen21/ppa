@@ -1,48 +1,220 @@
 {
-  "modelVersion" : "20261128185037",
-  "datasetHash" : "03311bad39b3896d3ca444be93908119a9cc7a10551f152302e0da12315b36ad",
-  "trainedAt" : "2026-11-28T18:50:38.371217300",
-  "trainSize" : 205,
-  "testSize" : 34,
-  "trainedSamples" : 205,
-  "selectedFeatures" : [ "averageLineLength", "blankLineRatio", "nestingDepthAvg", "nestingDepthMax", "indentationConsistency", "functionNamingConsistency", "variableNamingConsistency", "classNamingConsistency", "constantNamingConsistency", "commentRatio", "functionNameLengthAvg", "variableNameLengthAvg", "whitespaceRatio", "commentDensity", "commentPerFunction", "commentPerStatement", "commentNamingSynergy", "commentComplexityRatio", "complexityDensity", "identifierDensity", "functionDensity", "controlDensity", "variableDensity", "variablePerFunction", "paramPerFunction", "complexityPerFunction", "controlPerFunction", "returnPerFunction", "loopVsConditional", "controlRatio", "namingLengthDiff", "namingLengthRatio", "perfectNaming", "perfectVarNaming", "shortVarNames", "shortFuncNames", "highComplexity", "deepNesting", "hasAnyComment", "namingQualityScore", "aiStyleScore", "identifierEntropy", "commentWordDensity", "tokenCount", "uniqueTokenRatio", "averageTokenLength", "lineLengthStdDev", "maxLineLength", "indentationVariance", "magicNumberRatio", "modernCppFeatureCount", "rangeForCount", "ioStatementCount", "functionLengthStdDev" ],
-  "featureCount" : 54,
-  "aiThreshold" : 0.5,
-  "uncertainLow" : 0.4,
-  "uncertainHigh" : 0.5,
-  "testAccuracy" : 0.7941176470588235,
-  "testAuc" : 0.986159169550173,
-  "testPrecisionMacro" : 0.9705882352941176,
-  "testRecallMacro" : 0.9583333333333333,
-  "testF1Macro" : 0.9631093544137023,
-  "testConfusionMatrix" : "[[TN=16, FP=0], [FN=1, TP=11]] (positive=ai, threshold=0.50)",
-  "testSupportAi" : 17,
-  "testSupportHuman" : 17,
-  "testMetrics" : "accuracy=0.7941, precisionMacro=0.9706, recallMacro=0.9583, f1Macro=0.9631, precisionMicro=0.7941, recallMicro=0.7941, f1Micro=0.7941, AUC=0.9862, [[TN=16, FP=0], [FN=1, TP=11]] (positive=ai, threshold=0.50)",
-  "cvMetrics" : "CV accuracy=0.9268, F1=0.9268, AUC=0.9890",
-  "lineModelVersion" : "untrained",
-  "lineMetrics" : "line model disabled: requires line-level labeled data",
-  "dataset" : {
-    "generatedAt" : "2026-11-28T18:50:37.210070500",
-    "featureCount" : 78,
-    "quarantinedCount" : 0,
-    "datasetHash" : "03311bad39b3896d3ca444be93908119a9cc7a10551f152302e0da12315b36ad",
-    "total" : 239,
-    "duplicatesRemoved" : 427,
-    "countAi" : 102,
-    "countHuman" : 137,
-    "trainSize" : 205,
-    "testSize" : 34,
-    "trainAi" : 85,
-    "trainHuman" : 120,
-    "testAi" : 17,
-    "testHuman" : 17,
-    "groupCount" : 4,
-    "testRatioRequested" : 0.2,
-    "testRatioSafe" : 0.2,
-    "testRatioActual" : 0.14225941422594143,
-    "leakageCheckStatus" : "passed",
-    "trainAssignments" : [ "ASSIGNMENT_1795856785848", "ASSIGNMENT_1795858083027" ],
-    "testAssignments" : [ "ASSIGNMENT_1795857382337", "ASSIGNMENT_1795858565384" ]
+  "modelVersion": "course-k3-20261214",
+  "datasetHash": "03311bad39b3896d3ca444be93908119a9cc7a10551f152302e0da12315b36ad",
+  "trainedAt": "2026-12-14T11:29:49",
+  "deployedAt": "2026-12-15T08:44:40",
+  "trainSize": 6753,
+  "testSize": 1379,
+  "trainedSamples": 6753,
+  "selectedFeatures": [
+    "averageLineLength",
+    "blankLineRatio",
+    "nestingDepthAvg",
+    "nestingDepthMax",
+    "indentationConsistency",
+    "functionNamingConsistency",
+    "variableNamingConsistency",
+    "classNamingConsistency",
+    "constantNamingConsistency",
+    "commentRatio",
+    "functionNameLengthAvg",
+    "variableNameLengthAvg",
+    "whitespaceRatio",
+    "interpolatedStringCount",
+    "commentDensity",
+    "commentPerFunction",
+    "commentPerStatement",
+    "commentNamingSynergy",
+    "commentComplexityRatio",
+    "complexityDensity",
+    "identifierDensity",
+    "functionDensity",
+    "controlDensity",
+    "variableDensity",
+    "variablePerFunction",
+    "paramPerFunction",
+    "complexityPerFunction",
+    "controlPerFunction",
+    "returnPerFunction",
+    "loopVsConditional",
+    "controlRatio",
+    "namingLengthDiff",
+    "namingLengthRatio",
+    "perfectNaming",
+    "perfectVarNaming",
+    "shortVarNames",
+    "shortFuncNames",
+    "noBlankLines",
+    "highComplexity",
+    "deepNesting",
+    "hasAnyComment",
+    "namingQualityScore",
+    "aiStyleScore",
+    "identifierEntropy",
+    "commentWordDensity",
+    "inlineCommentRatio",
+    "docCommentRatio",
+    "tokenCount",
+    "uniqueTokenRatio",
+    "averageTokenLength",
+    "lineLengthStdDev",
+    "maxLineLength",
+    "indentationVariance",
+    "magicNumberRatio",
+    "modernCppFeatureCount",
+    "rangeForCount",
+    "ioStatementCount",
+    "functionLengthStdDev"
+  ],
+  "featureCount": 58,
+  "aiThreshold": 0.5,
+  "uncertainLow": 0.4,
+  "uncertainHigh": 0.5,
+  "modelPath": "ml/model_bundle.weka",
+  "modelHash": "45c92093da5c798a264ffc0db0e8c6a957c92f91fde2494914cac5bc76ad7b96",
+  "modelFile": "course/model_bundle_final.weka (K3)",
+  "lineModelVersion": "untrained",
+  "lineMetrics": "line model disabled: requires line-level labeled data",
+  "metricsAtThreshold050": {
+    "PPA_test_20ai_27human": {
+      "recall": 0.95,
+      "fpr": 0.037,
+      "auc": 0.994,
+      "note": "fpr=0.037 la 1/27 tai nguong dang chay 0.50; con so 0.074 la cua nguong 0.37-0.40 do tren tap val (xem atTunedThreshold).",
+      "fprAtTunedThreshold": 0.074,
+      "tunedThreshold": 0.4
+    },
+    "realAI_HF_test_106ai_140human": {
+      "recall": 0.991,
+      "fpr": 0.0,
+      "auc": 1.0
+    },
+    "leetcode_729human": {
+      "fpr": 0.0
+    },
+    "codenet_279human": {
+      "fpr": 0.011
+    },
+    "course_test_71ai_7human": {
+      "recall": 0.986,
+      "fpr": 0.0,
+      "auc": 0.998
+    },
+    "sv_human_50": {
+      "fpr": 0.08
+    },
+    "gemini_fragments_200ai": {
+      "recall": 0.295
+    }
+  },
+  "bootstrap95": {
+    "ppaRecall": [
+      0.85,
+      1.0
+    ],
+    "ppaFpr": [
+      0.0,
+      0.111
+    ],
+    "method": "2000 resample, seed 13",
+    "atTunedThreshold040": {
+      "ppaRecall": [
+        0.85,
+        1.0
+      ],
+      "ppaFpr": [
+        0.0,
+        0.185
+      ]
+    }
+  },
+  "trainingCorpus": {
+    "corpusHash": "04c494e249232d3af06926a898ad613cff58c377fc6445a0303954b407f2fcbb",
+    "sources": {
+      "PPA_clean": 156,
+      "AI_that_HF_ChatGPT": 1975,
+      "CodeNet_Cpp": 1221,
+      "LeetCode_human": 3015,
+      "course_AI": 350,
+      "SV_human": 36
+    },
+    "recipe": "K3 = PPA clean (156) + AI that ChatGPT-4/3.5 (1975) + CodeNet (1221) + LeetCode human (3015) + course AI 4 nguon (350: chatgpt/claude/gemini/qwen) + 36 file SV human; RF 500+250 cay, trung binh xac suat",
+    "splitPolicy": "PPA: nhom sinh vien+skeleton; course: nhom chuong-bai; CodeNet: hash skeleton; LeetCode/HF: hash problem_id"
+  },
+  "notes": [
+    "Model train ngoai pipeline (ml/codenet_cpp/course/FinalPick.java), khong phai tu presentation/Data.",
+    "datasetHash o tren giu dong bo voi presentation/Data/dataset_meta.json (dataset PPA); corpus thuc te cua model la trainingCorpus.corpusHash.",
+    "Feature tinh bang FeatureMetricsCalculationService da sua 9 loi logic (36/78 feature doi gia tri); DB can chay POST /api/v1/ml/rebuild-features.",
+    "Cong CodeEvidenceGate bat mac dinh: snippet khong co main() tra unknown. Tat bang -Dppa.classify.require-complete-program=false.",
+    "Version rut con 18 ky tu vi cot code_origin_classification.model_version la varchar(20).",
+    "FPR 0.074 trong bao cao cu la o nguong tuned 0.37-0.40, khong phai 0.50; tai 0.50 PPA test la 0.037 (1/27). Audit: docs/eval/fpr_audit.txt."
+  ],
+  "dataset": {
+    "generatedAt": "2026-11-28T18:50:37.210070500",
+    "featureCount": 78,
+    "quarantinedCount": 0,
+    "datasetHash": "03311bad39b3896d3ca444be93908119a9cc7a10551f152302e0da12315b36ad",
+    "total": 239,
+    "duplicatesRemoved": 427,
+    "countAi": 102,
+    "countHuman": 137,
+    "trainSize": 205,
+    "testSize": 34,
+    "trainAi": 85,
+    "trainHuman": 120,
+    "testAi": 17,
+    "testHuman": 17,
+    "groupCount": 4,
+    "testRatioRequested": 0.2,
+    "testRatioSafe": 0.2,
+    "testRatioActual": 0.14225941422594143,
+    "leakageCheckStatus": "passed",
+    "trainAssignments": [
+      "ASSIGNMENT_1795856785848",
+      "ASSIGNMENT_1795858083027"
+    ],
+    "testAssignments": [
+      "ASSIGNMENT_1795857382337",
+      "ASSIGNMENT_1795858565384"
+    ]
+  },
+  "fprAudit": {
+    "auditedAt": "2026-12-16T12:12:00",
+    "tool": "scripts/audit-fpr.py",
+    "report": "docs/eval/fpr_audit.txt",
+    "perSnippet": "docs/eval/fpr_audit.csv",
+    "allLabeled": {
+      "fpr": 0.0077,
+      "fp": 9,
+      "human": 1165,
+      "recall": 0.9676,
+      "ci95Fpr": [
+        0.0034,
+        0.0129
+      ]
+    },
+    "unseenOnly": {
+      "fpr": 0.0085,
+      "fp": 9,
+      "human": 1055,
+      "recall": 0.9667,
+      "ci95Fpr": [
+        0.0038,
+        0.0142
+      ],
+      "note": "bo 156 train + 36 val"
+    },
+    "ppaTest47": {
+      "fpr": 0.037,
+      "fp": 1,
+      "human": 27,
+      "recall": 0.95,
+      "ci95Fpr": [
+        0.0,
+        0.111
+      ]
+    },
+    "dbVsSavedEval": "47/47 snippet test khop xac suat voi predictions_final_ppa_test.csv",
+    "conclusion": "0.8% la dung phep tinh, khong bi lac quan boi mau train (chi 110/1165 nhan human la mau da hoc va chung 0 false positive). Nguong 0.50 toi uu F1/Youden tren tap chua tung thay."
   }
 }

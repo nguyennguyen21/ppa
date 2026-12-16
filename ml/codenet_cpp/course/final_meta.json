@@ -1,0 +1,129 @@
+{
+  "createdAt": "2026-12-14",
+  "status": "DEPLOYED to production 2026-12-15 (ml/model_bundle.weka, sha256 45c92093..., version course-k3-20261214)",
+  "artifact": "course/model_bundle_final.weka",
+  "artifactSizeMB": 18.3,
+  "artifactFormat": "Weka SerializationHelper Object[9]: baseline/final/ensemble RF, featureNames, header, version, threshold, uncertainLow, threshold",
+  "recipe": "K3 = PPA clean (156) + AI that ChatGPT-4/3.5 (1.975) + CodeNet (1.221) + LeetCode human train (3.015) + course AI 4 nguon dung duoc (350: chatgpt/claude/gemini/qwen) + 36 file SV human",
+  "counts": {
+    "train": 6753,
+    "ai": 1270,
+    "human": 5483,
+    "features": 58
+  },
+  "splitPolicy": "PPA: nhom sinh vien+skeleton; course: nhom chuong-bai; CodeNet: hash skeleton; HF/LeetCode: hash problem_id",
+  "threshold": {
+    "ai": 0.5,
+    "uncertainLow": 0.4,
+    "bestF1OnPpaVal": 0.4,
+    "note": "0.40 chi toi uu tren 36 mau val; giu 0.50 de khong lech calibration"
+  },
+  "metricsAtThreshold050": {
+    "PPA_test_20ai_27human": {
+      "recall": 0.95,
+      "fpr": 0.037,
+      "auc": 0.994,
+      "fprAtTunedThreshold": 0.074,
+      "note": "0.037 = 1/27 tai nguong 0.50 dang chay; 0.074 la FPR o nguong tuned 0.37-0.40 (co cong ca trung gian)."
+    },
+    "realAI_HF_test_106ai_140human": {
+      "recall": 0.991,
+      "fpr": 0.0,
+      "auc": 1.0
+    },
+    "leetcode_729human": {
+      "fpr": 0.0
+    },
+    "codenet_279human": {
+      "fpr": 0.011
+    },
+    "course_test_71ai_7human": {
+      "recall": 0.986,
+      "fpr": 0.0,
+      "auc": 0.998
+    },
+    "sv_human_50": {
+      "fpr": 0.08
+    },
+    "gemini_fragments_200ai": {
+      "recall": 0.295
+    }
+  },
+  "bootstrap95": {
+    "ppaRecall": [
+      0.85,
+      1.0
+    ],
+    "ppaFpr": [
+      0.0,
+      0.111
+    ],
+    "method": "2000 resample, seed 13",
+    "atTunedThreshold040": {
+      "ppaRecall": [
+        0.85,
+        1.0
+      ],
+      "ppaFpr": [
+        0.0,
+        0.185
+      ]
+    }
+  },
+  "alternatives": {
+    "course/model_bundle_final_conservative.weka": {
+      "recipe": "K1 = PPA + AI that + CodeNet + LeetCode human + chi chatgpt/claude (240+125) + 36 SV",
+      "counts": {
+        "train": 6661,
+        "ai": 1178
+      },
+      "PPA": {
+        "recall": 0.95,
+        "fpr": 0.074
+      },
+      "courseTestRecall": 0.831,
+      "svHumanFpr": 0.08,
+      "note": "it phu thuoc vao bo sinh du lieu hon, nhung bo sot AI cua gemini/qwen nhieu hon"
+    }
+  },
+  "dataVerdict": {
+    "chatgpt": "dung duoc, 240 file (C=CPP giong het)",
+    "claude": "dung duoc, 125 file",
+    "gemini": "chi 40 file chuong 1 co main; 400 file la manh ham -> khong dung train file day du",
+    "qwen": "dung duoc nhung chi 34 file",
+    "deepseek": "KHONG dung duoc: 460/460 la khung bai tap YOUR CODE HERE",
+    "SV_50": "khong ro nguon, co dau hieu mo phong, khong cung bai voi AI_50",
+    "codenet": "da dung tu truoc, giu lam human da dang",
+    "leetcode": "chi dung lam human negative",
+    "leakage": "0 file >=0.60 shingle similarity voi PPA/LeetCode/CodeNet"
+  },
+  "caveats": [
+    "Chenh lech PPA FPR 3.7% vs 7.4% giua cac lan train chi la nhieu (CI 0-18.5%, test 27 human)",
+    "Recall tren manh Gemini chi 29.5%: AI khong co main van bi coi la human",
+    "Khong co compiler trong may: chua kiem chung code chay dung",
+    "Bundle 18.3MB, gap ~17 lan model production 1.05MB",
+    "Muon deploy phai backup presentation/Data + ml/model_bundle.weka, chay SnippetMetricsBackfillService, doi bundle, theo doi FPR >= 1 tuan"
+  ],
+  "deployedAt": "2026-12-15",
+  "deployNote": "Backup cu: ml/model_bundle.weka.bak.20261215_084132. Rollback = copy backup ve ml/model_bundle.weka. Version doi tu course-k3-1797222588775 -> course-k3-20261214 vi cot model_version la varchar(20).",
+  "fprAudit": {
+    "tool": "scripts/audit-fpr.py",
+    "report": "docs/eval/fpr_audit.txt",
+    "allLabeled": {
+      "fpr": 0.0077,
+      "fp": 9,
+      "human": 1165
+    },
+    "unseen": {
+      "fpr": 0.0084,
+      "fp": 9,
+      "human": 1076
+    },
+    "ppaTest47": {
+      "fpr": 0.037,
+      "fp": 1,
+      "human": 27
+    },
+    "thresholdSweep": "0.50 = F1 0.977 / Youden 0.958 (cao nhat); 0.60 = FPR 0 / recall 0.944"
+  }
+}

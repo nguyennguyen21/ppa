@@ -51,6 +51,33 @@ public class FeatureMetricsCalculationService {
             "\\b(?:int|long|short|byte|char|float|double|boolean|bool|String|string|auto|var|let|"
                     + "unsigned|signed|size_t|std::\\w+|[A-Z][A-Za-z0-9_]*)\\s+"
                     + "(?:[*&]\\s*)?([a-zA-Z_]\\w*)\\s*(?=[=;,)\\[{])");
+    /**
+     * Khai bao bien kieu C/C++ ma pattern cu bo sot: template
+     * ({@code vector<int> a}), kieu nhieu tu ({@code long long x},
+     * {@code unsigned long long y}) va kieu nguoi dung co namespace.
+     */
+    static final Pattern CPP_VARIABLE_DECLARATION_PATTERN = Pattern.compile(
+            "(?<![\\w>])(?:std::)?[A-Za-z_][\\w]*(?:::[A-Za-z_][\\w]*)*\\s*<[^;{}()]*>\\s*"
+                    + "(?:[*&]\\s*)*([A-Za-z_]\\w*)\\s*(?=[=;,)\\[{])"
+                    + "|\\b(?:unsigned|signed|long|short|const|volatile)\\s+"
+                    + "(?:(?:unsigned|signed|long|short|int|char|double|float)\\s+)+"
+                    + "([A-Za-z_]\\w*)\\s*(?=[=;,)\\[{])");
+    /** Khai bao con tro/tham chieu kieu nguoi dung: {@code Node* p}, {@code Tree& t}. */
+    static final Pattern CPP_POINTER_DECLARATION_PATTERN = Pattern.compile(
+            "(?<![\\w>])[A-Za-z_][\\w]*(?:::[A-Za-z_][\\w]*)*\\s*[*&]+\\s*([A-Za-z_]\\w*)\\s*(?=[=;,)\\[{])");
+    /** Khoi tao bang ngoac tron voi kieu template: {@code vector<int> a(n)}, {@code string s(n,'a')}. */
+    static final Pattern CPP_TEMPLATE_INIT_PATTERN = Pattern.compile(
+            "(?<![\\w>])(?:std::)?[A-Za-z_][\\w]*(?:::[A-Za-z_][\\w]*)*\\s*<[^;{}()]*>\\s*"
+                    + "(?:[*&]\\s*)*([A-Za-z_]\\w*)\\s*\\(");
+    /** Tu khoa kieu - khong bao gio la ten bien. */
+    private static final Set<String> CPP_TYPE_WORDS = Set.of(
+            "int", "long", "short", "char", "float", "double", "bool", "void", "auto",
+            "unsigned", "signed", "const", "static", "volatile", "register", "constexpr",
+            "size_t", "string", "struct", "class", "enum", "union", "typedef", "using",
+            "return", "if", "else", "for", "while", "switch", "case", "do", "new", "delete");
+    /** So nguyen/thuc: ho tro hex, so mu (1e9) va hau to (1LL, 2.5f). */
+    static final Pattern NUMERIC_LITERAL_PATTERN_V2 = Pattern.compile(
+            "(?<![\\w.])(?:0[xX][0-9a-fA-F]+|\\d+(?:\\.\\d+)?(?:[eE][+-]?\\d+)?)[uUlLfF]*\\b");
     /** Vong for range-based (C++11) hoac for-each (Java/Python). */
     static final Pattern RANGE_FOR_PATTERN = Pattern.compile(
             "\\bfor\\s*\\([^;:]*:[^;)]*\\)|\\bfor\\s+\\w+\\s+in\\s+[^:)]+:");
@@ -65,7 +92,7 @@ public class FeatureMetricsCalculationService {
     // --- Pattern phÃ¡Â»Â¥c vÃ¡Â»Â¥ advanced metrics ---
     /** BÃ¡Â»Â comment vÃƒÂ  literal Ã„â€˜Ã¡Â»Æ’ trÃƒÂ¡nh Ã„â€˜Ã¡ÂºÂ¿m sai toÃƒÂ¡n hÃ¡ÂºÂ¡ng/toÃƒÂ¡n tÃ¡Â»Â­ Halstead. */
     static final Pattern STRING_OR_COMMENT_PATTERN = Pattern.compile(
-            "//[^\\n]*|/\\*.*?\\*/|\"(?:\\\\.|[^\\\\\"])*\"|'(?:\\\\.|[^\\\\'])*'",
+            "\"(?:\\\\.|[^\\\\\"])*\"|'(?:\\\\.|[^\\\\'])*'|//[^\\n]*|/\\*.*?\\*/",
             Pattern.DOTALL);
 
     // =====================================================================
@@ -107,13 +134,16 @@ public class FeatureMetricsCalculationService {
 
         String normalized = code.replace("\r\n", "\n").replace("\r", "\n");
         String[] lines = normalized.split("\n", -1);
-        int totalLines = lines.length;
+        // Khong tinh dong rong "ao" sinh ra boi ky tu xuong dong cuoi file.
+        int totalLines = (lines.length > 1 && lines[lines.length - 1].isEmpty())
+                ? lines.length - 1 : lines.length;
         int nonWhitespaceLines = 0;
         int blankLines = 0;
         int totalChars = normalized.length();
         int whitespaceChars = 0;
 
         boolean pythonLike = isPythonLike(language);
+        boolean cLike = isCLike(language);
         List<Integer> indentations = new ArrayList<>();
         List<Integer> lineLengths = new ArrayList<>();
         int commentLines = 0;
@@ -155,6 +185,9 @@ public class FeatureMetricsCalculationService {
             } else {
                 int inlineIndex = indexOfInlineComment(line, pythonLike);
                 if (inlineIndex >= 0) {
+                    // Dong co comment cuoi dong cung la dong co comment: phai cong vao
+                    // commentLines de commentRatio / hasAnyComment / commentDensity dung.
+                    commentLines++;
                     inlineCommentLines++;
                     String text = line.substring(inlineIndex).trim();
                     if (!text.isBlank()) {
@@ -170,7 +203,10 @@ public class FeatureMetricsCalculationService {
             }
         }
 
-        metrics.setLineCount(nonWhitespaceLines);
+        // lineCount = tong so dong cua file (ke ca dong trong) theo dung ten goi.
+        // Truoc day lineCount bi gan = nonWhitespaceLines nen trung lap va lam
+        // cac density (chia cho lineCount) lech so voi y nghia "dong".
+        metrics.setLineCount(totalLines);
         metrics.setTotalLines(totalLines);
         metrics.setNonWhitespaceLines(nonWhitespaceLines);
         metrics.setBlankLineRatio(calculateRatio(blankLines, totalLines));
@@ -182,15 +218,18 @@ public class FeatureMetricsCalculationService {
         // ===== Code da loai comment/string: dung cho phan tich cu phap =====
         String sanitized = STRING_OR_COMMENT_PATTERN.matcher(normalized).replaceAll(" ");
 
-        int functionCount = countMatches(FUNCTION_PATTERN.matcher(sanitized));
+        List<CppFunction> cppFunctions = cLike ? scanCppFunctions(sanitized) : List.of();
+        int functionCount = cLike ? cppFunctions.size() : countMatches(FUNCTION_PATTERN.matcher(sanitized));
         int loopCount = countMatches(LOOP_PATTERN.matcher(sanitized));
         int conditionalCount = countMatches(CONDITIONAL_PATTERN.matcher(sanitized));
         int returnCount = countMatches(RETURN_PATTERN.matcher(sanitized));
         int classCount = countMatches(CLASS_PATTERN.matcher(sanitized));
 
-        List<String> functionNames = extractFunctionNames(sanitized);
+        List<String> functionNames = cLike
+                ? cppFunctions.stream().map(CppFunction::name).toList()
+                : extractFunctionNames(sanitized);
         List<String> classNames = extractClassNames(sanitized);
-        List<String> variableNames = extractVariableNames(sanitized);
+        List<String> variableNames = extractVariableNames(sanitized, language);
 
         int semicolonCount = countOccurrences(sanitized, ";");
         // So luong cau lenh: dem theo dau cham phay. Neu khong co cham phay (vd. Python)
@@ -205,7 +244,7 @@ public class FeatureMetricsCalculationService {
         metrics.setControlStructureCount(loopCount + conditionalCount);
         metrics.setStatementCount(statementCount);
         metrics.setVariableCountFeat(variableNames.size());
-        metrics.setParameterCount(countParameters(sanitized));
+        metrics.setParameterCount(cLike ? countCppParameters(cppFunctions) : countParameters(sanitized));
 
         // ===== Naming consistency: mau so dung theo tung loai ten =====
         metrics.setFunctionNamingConsistency(calculateConsistentStyleRatio(functionNames));
@@ -240,7 +279,9 @@ public class FeatureMetricsCalculationService {
                 .setScale(2, RoundingMode.HALF_UP));
 
         // ===== Ham: do dai thuc te tu dau ham den ngoac dong =====
-        List<Integer> functionLengths = estimateFunctionLengths(sanitized);
+        List<Integer> functionLengths = cLike
+                ? estimateCppFunctionLengths(sanitized, cppFunctions)
+                : estimateFunctionLengths(sanitized);
         if (functionLengths.isEmpty()) {
             // Khong do duoc do dai ham tu code: khong suy ra tu toan bo file
             // (se lam sai dac trung). Dat 0 de bao "khong do duoc".
@@ -258,7 +299,7 @@ public class FeatureMetricsCalculationService {
         metrics.setInterpolatedStringCount(countOccurrences(normalized, "${") + countOccurrences(normalized, "f\""));
         metrics.setNamespaceCount(countOccurrences(sanitized, "package ") + countOccurrences(sanitized, "namespace "));
         metrics.setExpressionStatementCount(Math.max(0, semicolonCount - functionCount - classCount));
-        metrics.setFunctionNameLengthAvg(calculateFunctionNameLengthAvg(sanitized));
+        metrics.setFunctionNameLengthAvg(calculateFunctionNameLengthAvg(sanitized, language));
 
         // ===== P2: indentation / line length thuc te =====
         IndentStats indentStats = calculateIndentStats(indentations);
@@ -275,7 +316,7 @@ public class FeatureMetricsCalculationService {
         metrics.setMaxLineLength(lineLengths.stream().mapToInt(Integer::intValue).max().orElse(0));
 
         // ===== P2: token / lexical =====
-        TokenStats tokenStats = calculateTokenStats(sanitized);
+        TokenStats tokenStats = calculateTokenStats(sanitized, language);
         metrics.setUniqueIdentifierCount(tokenStats.identifierFrequency().size());
         metrics.setTokenCount(tokenStats.total());
         metrics.setUniqueTokenRatio(calculateRatio(tokenStats.unique(), Math.max(1, tokenStats.total())));
@@ -291,10 +332,10 @@ public class FeatureMetricsCalculationService {
         // ===== P2: magic number / C++ hien dai / I/O =====
         int numericLiterals = 0;
         int magicNumbers = 0;
-        Matcher numericMatcher = NUMERIC_LITERAL_PATTERN.matcher(sanitized);
+        Matcher numericMatcher = NUMERIC_LITERAL_PATTERN_V2.matcher(sanitized);
         while (numericMatcher.find()) {
             numericLiterals++;
-            String value = numericMatcher.group();
+            String value = numericMatcher.group().replaceAll("[uUlLfF]+$", "");
             if (!value.equals("0") && !value.equals("1") && !value.equals("2")) {
                 magicNumbers++;
             }
@@ -320,10 +361,41 @@ public class FeatureMetricsCalculationService {
     private record TokenStats(int total, int unique, double averageLength,
                               Map<String, Integer> identifierFrequency) {}
 
+    /** Mot ham C/C++ tim thay theo cach quet theo dong (khong dung regex de). */
+    private record CppFunction(int lineStart, int openParen, String name, String params) {}
+
+    /** Ten khong the la ham (tu khoa dieu khien / toan tu). */
+    private static final Set<String> CPP_NOT_FUNCTION_NAMES = Set.of(
+            "if", "for", "while", "switch", "return", "else", "do", "case", "new", "delete",
+            "throw", "catch", "sizeof", "typedef", "using", "goto", "operator", "decltype",
+            "static_assert", "alignof", "noexcept");
+
+    /** Tu khoa khong the dung lam kieu tra ve o cuoi phan prefix. */
+    private static final Set<String> CPP_NOT_TYPE_TAIL = Set.of(
+            "return", "else", "new", "delete", "throw", "case", "goto", "sizeof", "typedef",
+            "using", "do", "operator");
+
+    /** Container C++ hay duoc khoi tao bang dau ngoac tron (khong phai khai bao ham). */
+    private static final Set<String> CPP_CONTAINER_TYPES = Set.of(
+            "vector", "map", "set", "multiset", "unordered_map", "unordered_set", "queue",
+            "priority_queue", "stack", "deque", "pair", "tuple", "array", "string", "bitset", "list");
+
     private boolean isPythonLike(String language) {
         if (language == null) return false;
         String lang = language.toLowerCase(Locale.ROOT);
         return lang.contains("python") || lang.equals("py");
+    }
+
+    /**
+     * Ngon ngu kieu C (C, C++, header). Chi voi nhom nay moi dung cac ham
+     * phan tich C/C++ ben duoi; cac ngon ngu khac giu nguyen logic cu.
+     */
+    private boolean isCLike(String language) {
+        if (language == null) return false;
+        String lang = language.toLowerCase(Locale.ROOT).trim();
+        return lang.equals("c") || lang.equals("cc") || lang.equals("cxx") || lang.equals("h")
+                || lang.equals("hpp") || lang.contains("cpp") || lang.contains("c++")
+                || lang.startsWith("c-") || lang.equals("objective-c");
     }
 
     private boolean isHashComment(String trimmed) {
@@ -450,18 +522,97 @@ public class FeatureMetricsCalculationService {
     }
 
     private List<String> extractVariableNames(String sanitized) {
+        return extractVariableNames(sanitized, null);
+    }
+
+    private List<String> extractVariableNames(String sanitized, String language) {
         List<String> names = new ArrayList<>();
         Set<String> seen = new HashSet<>();
         Matcher matcher = VARIABLE_DECLARATION_PATTERN.matcher(sanitized);
         while (matcher.find()) {
             String name = matcher.group(1);
-            if (name == null || isKeyword(name, null)) continue;
+            if (name == null || isKeyword(name, language)) continue;
             // Loai bo truong hop day la ten ham: type name(...)
             int after = matcher.end();
             if (after < sanitized.length() && sanitized.charAt(after) == '(') continue;
             if (seen.add(name)) names.add(name);
+            if (isCLike(language) && after < sanitized.length() && sanitized.charAt(after) == ',') {
+                collectCommaDeclarators(sanitized, after, seen, names, language);
+            }
+        }
+        // C/C++: bo sung khai bao ma pattern cu bo sot (template, long long, ...).
+        if (isCLike(language)) {
+            Matcher cpp = CPP_VARIABLE_DECLARATION_PATTERN.matcher(sanitized);
+            while (cpp.find()) {
+                String name = cpp.group(1) != null ? cpp.group(1) : cpp.group(2);
+                if (name == null || isKeyword(name, language) || CPP_TYPE_WORDS.contains(name)) continue;
+                int after = cpp.end();
+                char next = after < sanitized.length() ? sanitized.charAt(after) : ';';
+                if (next == '(') {
+                    // vector<int> a(10) la khoi tao bien; vector<int> f(int n) la ham.
+                    if (!cpp.group().contains("<")) continue;
+                    int close = sanitized.indexOf(')', after);
+                    if (close < 0) continue;
+                    String args = sanitized.substring(after + 1, close);
+                    if (args.matches(".*\\b(int|long|short|char|double|float|bool|auto|void|"
+                            + "unsigned|signed|const|size_t|string)\\b.*")
+                            || args.contains("&") || args.contains("*")) {
+                        continue;
+                    }
+                    if (seen.add(name)) names.add(name);
+                    continue;
+                }
+                if (seen.add(name)) names.add(name);
+                collectCommaDeclarators(sanitized, after, seen, names, language);
+            }
+            Matcher ptr = CPP_POINTER_DECLARATION_PATTERN.matcher(sanitized);
+            while (ptr.find()) {
+                String name = ptr.group(1);
+                if (name == null || isKeyword(name, language) || CPP_TYPE_WORDS.contains(name)) continue;
+                if (ptr.end() < sanitized.length() && sanitized.charAt(ptr.end()) == '(') continue;
+                if (seen.add(name)) names.add(name);
+            }
+            Matcher init = CPP_TEMPLATE_INIT_PATTERN.matcher(sanitized);
+            while (init.find()) {
+                String name = init.group(1);
+                if (name == null || isKeyword(name, language) || CPP_TYPE_WORDS.contains(name)) continue;
+                int open = init.end() - 1;
+                int close = sanitized.indexOf(')', open);
+                if (close < 0) continue;
+                String args = sanitized.substring(open + 1, close);
+                if (args.matches(".*\\b(int|long|short|char|double|float|bool|auto|void|"
+                        + "unsigned|signed|const|size_t|string)\\b.*")
+                        || args.contains("&") || args.contains("*")) {
+                    continue;
+                }
+                if (seen.add(name)) names.add(name);
+            }
         }
         return names;
+    }
+
+    /** Them cac ten khai bao sau dau phay: {@code int a, b, c;}. */
+    private void collectCommaDeclarators(String code, int from, Set<String> seen,
+                                         List<String> names, String language) {
+        int i = from;
+        while (i < code.length() && code.charAt(i) == ',') {
+            i++;
+            while (i < code.length() && Character.isWhitespace(code.charAt(i))) i++;
+            while (i < code.length() && (code.charAt(i) == '*' || code.charAt(i) == '&')) i++;
+            while (i < code.length() && Character.isWhitespace(code.charAt(i))) i++;
+            int start = i;
+            while (i < code.length() && (Character.isLetterOrDigit(code.charAt(i)) || code.charAt(i) == '_')) i++;
+            if (i > start) {
+                String extra = code.substring(start, i);
+                if (!isKeyword(extra, language) && !CPP_TYPE_WORDS.contains(extra) && seen.add(extra)) {
+                    names.add(extra);
+                }
+            }
+            while (i < code.length() && code.charAt(i) != ',' && code.charAt(i) != ';'
+                    && code.charAt(i) != '\n') {
+                i++;
+            }
+        }
     }
 
     private int countParameters(String sanitized) {
@@ -572,7 +723,141 @@ public class FeatureMetricsCalculationService {
         return lengths;
     }
 
+    /**
+     * Quet dinh nghia/khai bao ham C/C++ theo tung dong.
+     *
+     * <p>Pattern regex cu chi nhan cac kieu tra ve co dinh (int/void/...) nen bo
+     * sot phan lon code C++ thuc te: {@code ll f()}, {@code node* go()},
+     * {@code vector<int> f()}, {@code main()} khong co kieu tra ve... Ham nay
+     * quet theo dong, kiem tra phan prefix co phai "kieu + ten" khong, va loai
+     * cac dong dieu khien/call de khong dem nham.</p>
+     */
+    private List<CppFunction> scanCppFunctions(String sanitized) {
+        List<CppFunction> out = new ArrayList<>();
+        String[] lines = LINE_SEPARATOR.split(sanitized, -1);
+        int lineStart = 0;
+        for (String raw : lines) {
+            int base = lineStart;
+            lineStart += raw.length() + 1;
+            int lead = 0;
+            while (lead < raw.length() && Character.isWhitespace(raw.charAt(lead))) lead++;
+            String s = raw.substring(lead);
+            if (s.isEmpty() || s.startsWith("#") || s.startsWith("//") || s.startsWith("/*")
+                    || s.startsWith("*") || s.startsWith("}") || s.startsWith("{")) {
+                continue;
+            }
+            s = s.replaceFirst("^template\\s*<.*?>\\s*", "");
+            s = s.replaceFirst("^\\[\\[[^\\]]*\\]\\]\\s*", "");
+            int p = s.indexOf('(');
+            if (p <= 0) continue;
+            int e = p;
+            while (e > 0 && Character.isWhitespace(s.charAt(e - 1))) e--;
+            int n = e;
+            while (n > 0 && (Character.isLetterOrDigit(s.charAt(n - 1))
+                    || s.charAt(n - 1) == '_' || s.charAt(n - 1) == ':')) n--;
+            if (n >= e) continue;
+            String name = s.substring(n, e);
+            if (name.contains("::")) name = name.substring(name.lastIndexOf(':') + 1);
+            if (name.isEmpty() || !Character.isJavaIdentifierStart(name.charAt(0))) continue;
+            if (CPP_NOT_FUNCTION_NAMES.contains(name)) continue;
+            String prefix = s.substring(0, n).trim();
+            if (!prefix.isEmpty()) {
+                if (prefix.contains("=") || prefix.contains("<<") || prefix.contains(">>")
+                        || prefix.contains("(") || prefix.contains("[") || prefix.contains(";")
+                        || prefix.contains("{") || prefix.contains("}")) {
+                    continue;
+                }
+                if (!prefix.matches("[A-Za-z0-9_:<>,*&~\\s]+")) continue;
+                String[] words = prefix.split("\\s+");
+                if (CPP_NOT_TYPE_TAIL.contains(words[words.length - 1])) continue;
+                if (prefix.endsWith("::")) {
+                    // vd std::sort(...) la call, Foo::Foo(...) la constructor.
+                    String owner = prefix.substring(0, prefix.length() - 2).trim();
+                    int cut = Math.max(owner.lastIndexOf("::"), owner.lastIndexOf(' '));
+                    String last = owner.substring(cut + 1).trim();
+                    if (!last.equals(name)) continue;
+                }
+            } else if (!"main".equals(name)) {
+                // main() kieu int ngam (C89) la ham; cac call khac khong co prefix thi bo qua.
+                continue;
+            }
+            int depth = 0, close = -1;
+            for (int i = p; i < s.length(); i++) {
+                char c = s.charAt(i);
+                if (c == '(') depth++;
+                else if (c == ')') {
+                    depth--;
+                    if (depth == 0) { close = i; break; }
+                }
+            }
+            if (close < 0) continue;
+            String suffix = s.substring(close + 1).trim();
+            if (!(suffix.isEmpty() || suffix.startsWith("{") || suffix.startsWith(";")
+                    || suffix.startsWith("const") || suffix.startsWith("noexcept")
+                    || suffix.startsWith("->") || suffix.startsWith(":"))) {
+                continue;
+            }
+            String params = s.substring(p + 1, close);
+            // vector<int> v(n); / string s(n,'a'); khong phai ham.
+            String firstWord = prefix.isEmpty() ? "" : prefix.split("\\s+")[0].replaceAll("<.*", "");
+            if (CPP_CONTAINER_TYPES.contains(firstWord)
+                    && !params.matches(".*\\b(int|long|short|char|double|float|bool|auto|void|"
+                    + "unsigned|signed|const|size_t|string)\\b.*")
+                    && !params.contains("&") && !params.contains("*")) {
+                continue;
+            }
+            out.add(new CppFunction(base + lead, base + lead + p, name, params));
+        }
+        return out;
+    }
+
+    private int countCppParameters(List<CppFunction> functions) {
+        int total = 0;
+        for (CppFunction fn : functions) {
+            String params = fn.params() == null ? "" : fn.params().trim();
+            if (params.isEmpty() || params.equalsIgnoreCase("void")) continue;
+            total += countTopLevelCommas(params) + 1;
+        }
+        return total;
+    }
+
+    /** Do dai ham (so dong) tinh tu dong bat dau ham den ngoac dong tuong ung. */
+    private List<Integer> estimateCppFunctionLengths(String sanitized, List<CppFunction> functions) {
+        List<Integer> lengths = new ArrayList<>();
+        for (CppFunction fn : functions) {
+            if (lengths.size() >= 200) break;
+            int openBrace = -1;
+            for (int i = fn.lineStart(); i < sanitized.length(); i++) {
+                char c = sanitized.charAt(i);
+                if (c == '{') { openBrace = i; break; }
+                if (c == ';') break;
+                if (c == '\n' && i - fn.lineStart() > 400) break;
+            }
+            if (openBrace < 0) continue;
+            int depth = 0, closeBrace = -1;
+            for (int i = openBrace; i < sanitized.length(); i++) {
+                char c = sanitized.charAt(i);
+                if (c == '{') depth++;
+                else if (c == '}') {
+                    depth--;
+                    if (depth == 0) { closeBrace = i; break; }
+                }
+            }
+            if (closeBrace < 0) continue;
+            int lineCount = 1;
+            for (int i = fn.lineStart(); i <= closeBrace; i++) {
+                if (sanitized.charAt(i) == '\n') lineCount++;
+            }
+            lengths.add(lineCount);
+        }
+        return lengths;
+    }
+
     private TokenStats calculateTokenStats(String sanitized) {
+        return calculateTokenStats(sanitized, null);
+    }
+
+    private TokenStats calculateTokenStats(String sanitized, String language) {
         Map<String, Integer> frequencies = new LinkedHashMap<>();
         Map<String, Integer> identifierFrequency = new LinkedHashMap<>();
         int total = 0;
@@ -583,7 +868,7 @@ public class FeatureMetricsCalculationService {
             total++;
             totalLength += token.length();
             frequencies.merge(token, 1, Integer::sum);
-            if (Character.isLetter(token.charAt(0)) && !isKeyword(token, null)) {
+            if (Character.isLetter(token.charAt(0)) && !isKeyword(token, language)) {
                 identifierFrequency.merge(token, 1, Integer::sum);
             }
         }
@@ -707,8 +992,19 @@ public class FeatureMetricsCalculationService {
      * TÃƒÂ­nh Ã„â€˜Ã¡Â»â„¢ dÃƒÂ i trung bÃƒÂ¬nh cÃ¡Â»Â§a tÃƒÂªn hÃƒÂ m dÃ¡Â»Â±a trÃƒÂªn cÃƒÂ¡c chÃ¡Â»Â¯ kÃƒÂ½ hÃƒÂ m nhÃ¡ÂºÂ­n diÃ¡Â»â€¡n Ã„â€˜Ã†Â°Ã¡Â»Â£c.
      */
     public BigDecimal calculateFunctionNameLengthAvg(String code) {
+        return calculateFunctionNameLengthAvg(code, null);
+    }
+
+    public BigDecimal calculateFunctionNameLengthAvg(String code, String language) {
         if (code == null || code.isBlank()) {
             return BigDecimal.ZERO;
+        }
+        if (isCLike(language)) {
+            List<CppFunction> functions = scanCppFunctions(code);
+            if (functions.isEmpty()) return BigDecimal.ZERO;
+            int totalNameLength = 0;
+            for (CppFunction fn : functions) totalNameLength += fn.name().length();
+            return calculateAverage(totalNameLength, functions.size());
         }
 
         Matcher functionMatcher = FUNCTION_PATTERN.matcher(code);

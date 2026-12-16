@@ -59,6 +59,17 @@ public class AiOriginClassificationService {
     private final int backfillBatchSize;
 
     /**
+     * Optional de khong pha constructor cua test/standalone. Spring inject setter
+     * nay khi bean co trong context.
+     */
+    private makko.dev.application.service.ast.AstTreeService astTreeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAstTreeService(makko.dev.application.service.ast.AstTreeService astTreeService) {
+        this.astTreeService = astTreeService;
+    }
+
+    /**
      * Chong chay chong lan cho backfill dinh ky va endpoint thu cong.
      */
     private final java.util.concurrent.atomic.AtomicBoolean backfillRunning =
@@ -104,6 +115,19 @@ public class AiOriginClassificationService {
 
     /** Du doan tu feature metrics (khong ghi DB). */
     public ClassificationResult predict(CodeFeatureMetrics metrics) {
+        Integer codeId = metrics != null && metrics.getCodeSnippet() != null
+                ? metrics.getCodeSnippet().getCodeId()
+                : null;
+        return predict(metrics, codeId);
+    }
+
+    /**
+     * Du doan voi codeId tuong minh de doc them 15 feature AST cua snippet.
+     *
+     * <p>Model cu (chi 78 ten) van chay dung: {@code predictFull} chon feature
+     * theo TEN, nen cac chieu AST khong co trong model bi bo qua.</p>
+     */
+    public ClassificationResult predict(CodeFeatureMetrics metrics, Integer codeId) {
         String version = mlService.getModelVersion();
         if (!mlService.isTrained()) {
             return ClassificationResult.unknownResult(version);
@@ -111,9 +135,26 @@ public class AiOriginClassificationService {
         if (metrics == null) {
             return ClassificationResult.unknownResult(version);
         }
+        if (CodeEvidenceGate.isEnabled()) {
+            CodeSnippet snippet = metrics.getCodeSnippet();
+            String raw = snippet == null ? null : snippet.getRawContent();
+            if (raw == null || raw.isBlank()) {
+                raw = snippet == null ? null : snippet.getNormalizedContent();
+            }
+            String lang = snippet == null ? null : snippet.getDetectedLanguage();
+            if (CodeEvidenceGate.shouldAbstain(raw, lang)) {
+                log.debug("Skip prediction for snippet {}: no entry point (fragment).",
+                        codeId);
+                return ClassificationResult.unknownResult(version);
+            }
+        }
         long start = System.nanoTime();
         try {
-            double[] vector = MlFeatureVectorBuilder.toVector(metrics, featureEngineeringService);
+            double[] astFeatures = astTreeService != null
+                    ? astTreeService.extractLatestFeatures(codeId)
+                    : null;
+            double[] vector = MlFeatureVectorBuilder.toFullVector(
+                    metrics, featureEngineeringService, astFeatures);
             Prediction p = mlService.predictFull(vector);
             double elapsedMs = (System.nanoTime() - start) / 1_000_000.0;
             if (p.isUnknown()) {
@@ -145,7 +186,7 @@ public class AiOriginClassificationService {
         if (snippet == null || snippet.getCodeId() == null) {
             return Optional.empty();
         }
-        ClassificationResult result = predict(metrics);
+        ClassificationResult result = predict(metrics, snippet.getCodeId());
         if (result.unknown()) {
             log.debug("Skip classification for snippet {}: model not ready or prediction unknown.",
                     snippet.getCodeId());
