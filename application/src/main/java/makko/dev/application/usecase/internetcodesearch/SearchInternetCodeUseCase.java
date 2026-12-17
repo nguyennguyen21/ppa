@@ -54,6 +54,13 @@ public class SearchInternetCodeUseCase {
     }
 
     public InternetSearchJob execute(Integer snippetId) {
+        return execute(snippetId, 0);
+    }
+
+    /**
+     * @param topK so ket qua tot nhat can luu/tra ve; <= 0 dung cau hinh top-k.
+     */
+    public InternetSearchJob execute(Integer snippetId, int topK) {
         CodeSnippet snippet = snippetRepository.findById(snippetId)
                 .orElseThrow(() -> new IllegalArgumentException("Snippet not found: " + snippetId));
 
@@ -78,7 +85,7 @@ public class SearchInternetCodeUseCase {
         try {
             String code = snippet.getNormalizedContent() != null && !snippet.getNormalizedContent().isBlank()
                     ? snippet.getNormalizedContent() : snippet.getRawContent();
-            var outcome = coordinator.searchAndMatch(code, snippet.getLanguage(), snippet.getAlgorithmName());
+            var outcome = coordinator.searchAndMatch(code, snippet.getLanguage(), snippet.getAlgorithmName(), topK);
 
             job.setProviders(toJsonArray(outcome.providers()));
             job.setTotalQueries(outcome.queries().size());
@@ -126,6 +133,21 @@ public class SearchInternetCodeUseCase {
 
     public List<ExternalCodeMatch> getMatches(Long jobId) {
         return matchRepository.findBySearchJobIdOrderBySimilarityScoreDesc(jobId);
+    }
+
+    /** Bat/tat tinh nang theo {@code ppa.internet-search.enabled}. */
+    public boolean isEnabled() {
+        return enabled;
+    }
+
+    /**
+     * Tim truc tiep theo query nguoi dung nhap (khong can snippet, khong ghi DB).
+     */
+    public InternetCodeSearchCoordinator.QuerySearchOutcome searchByQuery(String query, String language, int topK) {
+        if (!enabled) {
+            throw new IllegalStateException("Internet search is disabled");
+        }
+        return coordinator.searchByQuery(query, language, topK);
     }
 
     public ResultView getResult(Long jobId) {

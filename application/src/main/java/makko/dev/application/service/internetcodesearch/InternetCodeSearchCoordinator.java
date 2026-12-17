@@ -22,6 +22,12 @@ import java.util.Set;
 /**
  * Dieu phoi: sinh query -> search nhieu provider -> dedup -> fetch -> normalize -> match.
  * Khong persist DB; UseCase se lo luu job/source/match.
+ *
+ * <p>Hai che do:</p>
+ * <ul>
+ *   <li>{@link #searchAndMatch}: sinh query tu code sinh vien, cham diem voi code do.</li>
+ *   <li>{@link #searchByQuery}: tim truc tiep theo mot query nguoi dung nhap, tra top-k.</li>
+ * </ul>
  */
 @Service
 public class InternetCodeSearchCoordinator {
@@ -34,12 +40,14 @@ public class InternetCodeSearchCoordinator {
     private final ExternalSourceDeduplicator deduplicator;
     private final ExternalCodeNormalizer normalizer;
 
-    @Value("${ppa.internet-search.max-queries:4}")
-    private int maxQueries = 4;
+    @Value("${ppa.internet-search.max-queries:3}")
+    private int maxQueries = 3;
     @Value("${ppa.internet-search.max-results-per-provider:5}")
     private int maxResultsPerProvider = 5;
-    @Value("${ppa.internet-search.max-fetch:8}")
-    private int maxFetch = 8;
+    @Value("${ppa.internet-search.max-fetch:10}")
+    private int maxFetch = 10;
+    @Value("${ppa.internet-search.top-k:10}")
+    private int topK = 10;
     @Value("${ppa.internet-search.min-score:35.0}")
     private double minScore = 35.0;
 
@@ -56,11 +64,56 @@ public class InternetCodeSearchCoordinator {
     }
 
     public SearchOutcome searchAndMatch(String studentCode, String language, String algorithmName) {
+        return searchAndMatch(studentCode, language, algorithmName, 0);
+    }
+
+    /**
+     * @param requestedTopK so ket qua tot nhat can tra ve; <= 0 dung cau hinh top-k.
+     */
+    public SearchOutcome searchAndMatch(String studentCode, String language, String algorithmName, int requestedTopK) {
         String source = studentCode == null ? "" : studentCode;
         String normalizedStudent = normalizer.normalize(source);
         Set<String> studentTokens = tokens(normalizedStudent);
 
+        int k = requestedTopK > 0 ? requestedTopK : topK;
         List<String> queries = queryGenerator.generate(source, language, algorithmName, maxQueries);
+        SearchRun run = runQueries(queries, language, Math.max(maxFetch, k));
+
+        List<ExternalMatchCandidate> matches = fetchAndMatch(
+                run.unique(), studentTokens, normalizedStudent, true);
+        matches.sort(Comparator.comparing(ExternalMatchCandidate::getSimilarityScore).reversed());
+        matches = limit(matches, k);
+
+        return new SearchOutcome(run.providers(), queries, run.totalRawResults(), run.unique().size(), matches);
+    }
+
+    /**
+     * Tim ma nguon truc tiep bang mot query (khong can snippet), tra ve top-k tai lieu
+     * giong query nhat. Dung cho endpoint {@code /internet-search/query}.
+     */
+    public QuerySearchOutcome searchByQuery(String query, String language, int requestedTopK) {
+        String q = query == null ? "" : query.trim();
+        int k = requestedTopK > 0 ? requestedTopK : topK;
+        if (q.isBlank()) {
+            return new QuerySearchOutcome(q, language, k, List.of(), 0, 0, List.of());
+        }
+
+        List<String> queries = List.of(q);
+        SearchRun run = runQueries(queries, language, Math.max(maxFetch, k));
+
+        String normalizedQuery = normalizer.normalize(q);
+        Set<String> queryTokens = tokens(normalizedQuery);
+        List<ExternalMatchCandidate> matches = fetchAndMatch(
+                run.unique(), queryTokens, normalizedQuery, false);
+        matches.sort(Comparator.comparing(ExternalMatchCandidate::getSimilarityScore).reversed());
+        matches = limit(matches, k);
+
+        return new QuerySearchOutcome(q, language, k, run.providers(), run.totalRawResults(),
+                run.unique().size(), matches);
+    }
+
+    /** Goi moi provider dang bat cho tung query, dedup va gioi han so tai lieu se fetch. */
+    private SearchRun runQueries(List<String> queries, String language, int fetchLimit) {
         List<ExternalSearchResult> allResults = new ArrayList<>();
         List<String> providerNames = new ArrayList<>();
 
@@ -79,8 +132,20 @@ public class InternetCodeSearchCoordinator {
         }
 
         List<ExternalSearchResult> unique = deduplicator.deduplicate(allResults);
-        if (unique.size() > maxFetch) unique = unique.subList(0, maxFetch);
+        if (unique.size() > fetchLimit) unique = new ArrayList<>(unique.subList(0, fetchLimit));
+        return new SearchRun(providerNames, allResults.size(), unique);
+    }
 
+    /**
+     * Tai noi dung tung ket qua va cham diem.
+     *
+     * @param requireMinScore true voi che do so khop snippet (loai ket qua duoi nguong),
+     *                        false voi query search (luon tra top-k).
+     */
+    private List<ExternalMatchCandidate> fetchAndMatch(List<ExternalSearchResult> unique,
+                                                       Set<String> referenceTokens,
+                                                       String normalizedReference,
+                                                       boolean requireMinScore) {
         List<ExternalMatchCandidate> matches = new ArrayList<>();
         Set<String> seenHashes = new HashSet<>();
         for (ExternalSearchResult r : unique) {
@@ -95,24 +160,22 @@ public class InternetCodeSearchCoordinator {
                 if (doc.getContentHash() != null && !seenHashes.add(doc.getContentHash())) {
                     continue; // cung noi dung
                 }
-                ExternalMatchCandidate m = score(studentTokens, normalizedStudent, doc);
-                if (m.getSimilarityScore().doubleValue() >= minScore) {
+                ExternalMatchCandidate m = score(referenceTokens, normalizedReference, doc);
+                if (!requireMinScore || m.getSimilarityScore().doubleValue() >= minScore) {
                     matches.add(m);
                 }
             } catch (Exception e) {
                 log.warn("Fetch/match failed for {}: {}", r.getSourceUrl(), e.getMessage());
             }
         }
-
-        matches.sort(Comparator.comparing(ExternalMatchCandidate::getSimilarityScore).reversed());
-        return new SearchOutcome(providerNames, queries, allResults.size(), unique.size(), matches);
+        return matches;
     }
 
-    private ExternalMatchCandidate score(Set<String> studentTokens, String normalizedStudent, ExternalCodeDocument doc) {
+    private ExternalMatchCandidate score(Set<String> referenceTokens, String normalizedReference, ExternalCodeDocument doc) {
         Set<String> docTokens = tokens(doc.getNormalizedContent());
-        double jaccard = jaccard(studentTokens, docTokens);
-        double containment = containment(studentTokens, docTokens);
-        double line = lineOverlap(normalizedStudent, doc.getNormalizedContent());
+        double jaccard = jaccard(referenceTokens, docTokens);
+        double containment = containment(referenceTokens, docTokens);
+        double line = lineOverlap(normalizedReference, doc.getNormalizedContent());
         // trong so: containment quan trong cho dao van/doi ten bien, line overlap giup phat hien copy doan
         double score = (0.45 * containment + 0.35 * jaccard + 0.20 * line) * 100.0;
         if (score > 100) score = 100;
@@ -123,20 +186,32 @@ public class InternetCodeSearchCoordinator {
         m.setSimilarityScore(BigDecimal.valueOf(score).setScale(2, RoundingMode.HALF_UP));
         m.setMatchingAlgorithm("TOKEN_JACCARD_CONTAINMENT_LINE");
         m.setLocalStartLine(1);
-        m.setLocalEndLine(countLines(normalizedStudent));
+        m.setLocalEndLine(countLines(normalizedReference));
         m.setSourceStartLine(1);
         m.setSourceEndLine(countLines(doc.getNormalizedContent()));
         m.setMatchedExcerpt(doc.getExcerpt());
         return m;
     }
 
+    private static List<ExternalMatchCandidate> limit(List<ExternalMatchCandidate> matches, int k) {
+        if (k <= 0 || matches.size() <= k) return matches;
+        return new ArrayList<>(matches.subList(0, k));
+    }
+
     private static Set<String> tokens(String normalized) {
         Set<String> s = new HashSet<>();
         if (normalized == null || normalized.isBlank()) return s;
-        for (String t : normalized.toLowerCase(Locale.ROOT).split("[^a-z0-9_]+")) {
-            if (t.length() < 2) continue;
-            if (t.equals("str") || t.equals("c") || t.equals("0")) continue;
-            s.add(t);
+        for (String raw : normalized.split("[^A-Za-z0-9_]+")) {
+            if (raw.isEmpty()) continue;
+            // binarySearch / binary_search -> binary + search de tang recall
+            String spaced = raw.replace('_', ' ')
+                    .replaceAll("([a-z0-9])([A-Z])", "$1 $2")
+                    .replaceAll("([A-Z]+)([A-Z][a-z])", "$1 $2");
+            for (String t : spaced.toLowerCase(Locale.ROOT).split("\\s+")) {
+                if (t.length() < 2) continue;
+                if (t.equals("str") || t.equals("c") || t.equals("0")) continue;
+                s.add(t);
+            }
         }
         return s;
     }
@@ -182,10 +257,19 @@ public class InternetCodeSearchCoordinator {
         return lines;
     }
 
+    private record SearchRun(List<String> providers, int totalRawResults, List<ExternalSearchResult> unique) {}
+
     public record SearchOutcome(List<String> providers,
                                 List<String> queries,
                                 int totalRawResults,
                                 int uniqueResults,
                                 List<ExternalMatchCandidate> matches) {}
-}
 
+    public record QuerySearchOutcome(String query,
+                                     String language,
+                                     int topK,
+                                     List<String> providers,
+                                     int totalRawResults,
+                                     int uniqueResults,
+                                     List<ExternalMatchCandidate> matches) {}
+}

@@ -20,7 +20,7 @@
 | Tỷ lệ kiểm thử thực tế | 14,23% (34/239) |
 | Phương pháp chia dữ liệu | Theo `assignmentId`, giữ nguyên nhóm bài tập giữa các tập |
 | Thuật toán | Random Forest (Weka) |
-| Cấu hình dự đoán cuối | Trung bình xác suất của Random Forest 300 cây (seed 42) và 150 cây (seed 7) |
+| Cấu hình dự đoán cuối | Trung bình xác suất của Random Forest 500 cây (seed 42) và 250 cây (seed 7) |
 | Mô hình baseline | Random Forest 100 cây (seed 42), không tham gia dự đoán cuối |
 | Ngưỡng phân loại AI | 0,50 |
 | Khoảng dự đoán chưa chắc chắn | [0,40; 0,50) |
@@ -65,7 +65,7 @@ Hai phong cách được mô tả trong prompt:
 - Loại 4 đặc trưng có phương sai bằng 0 trên tập huấn luyện: `interpolatedStringCount`, `noBlankLines`, `inlineCommentRatio`, `docCommentRatio`.
 - Còn lại 54 đặc trưng được đưa vào mô hình.
 - **Không mô tả 54 đặc trưng là tập đặc trưng tối ưu được chọn bằng Permutation Importance.** Bước Feature Selection/hiệu chỉnh cần tập Fit/Validation tách theo nhóm; Train chỉ có hai nhóm bài tập nên Validation có 0 mẫu và pipeline giữ lại toàn bộ 54 đặc trưng ứng viên.
-- Danh sách 78 đặc trưng ban đầu được mô tả tại `Feature_Metadata.md`.
+- Danh sách 78 đặc trưng ban đầu được mô tả tại `feature-metadata.md`.
 
 ## 5. Phân chia dữ liệu theo nhóm bài tập
 
@@ -81,7 +81,7 @@ Tỷ lệ Test được yêu cầu là 20%, nhưng tỷ lệ thực tế là 34/
 
 ## 6. Cấu hình và đánh giá mô hình
 
-- Mô hình cuối lấy trung bình xác suất dự đoán từ hai Random Forest: 300 cây, seed 42 và 150 cây, seed 7.
+- Mô hình cuối lấy trung bình xác suất dự đoán từ hai Random Forest: 500 cây, seed 42 và 250 cây, seed 7.
 - Random Forest 100 cây, seed 42 là baseline, không tham gia dự đoán cuối.
 - Ngưỡng AI là 0,50; khoảng [0,40; 0,50) được ghi nhận là chưa chắc chắn.
 - Các siêu tham số Weka khác sử dụng mặc định; không tìm thấy cấu hình ghi đè `maxDepth` hoặc `numFeatures`.

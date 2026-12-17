@@ -1,0 +1,42 @@
+{
+  "dropGenerators": [
+    "deepseek"
+  ],
+  "counts": {
+    "COURSE_AI:chatgpt|train": 170,
+    "COURSE_AI:chatgpt|test": 36,
+    "COURSE_AI:chatgpt|val": 34,
+    "COURSE_AI:chatgpt-sv-set|train": 36,
+    "COURSE_AI:chatgpt-sv-set|val": 7,
+    "COURSE_AI:chatgpt-sv-set|test": 7,
+    "COURSE_AI:claude|train": 88,
+    "COURSE_AI:claude|test": 17,
+    "COURSE_AI:claude|val": 20,
+    "COURSE_AI:gemini|train": 30,
+    "COURSE_AI:gemini|test": 7,
+    "COURSE_AI:gemini|val": 3,
+    "COURSE_AI:qwen|train": 26,
+    "COURSE_AI:qwen|test": 4,
+    "COURSE_AI:qwen|val": 4,
+    "COURSE_SV:synthetic|train": 36,
+    "COURSE_SV:synthetic|val": 7,
+    "COURSE_SV:synthetic|test": 7
+  },
+  "rows": 539,
+  "groups": 294,
+  "bySplit": {
+    "train": 386,
+    "test": 78,
+    "val": 75
+  },
+  "aiBySplit": {
+    "train": 350,
+    "test": 71,
+    "val": 68
+  },
+  "files": [
+    "course_full_cpp.jsonl",
+    "course_frag_cpp.jsonl",
+    "course_all_c.jsonl"
+  ]
+}

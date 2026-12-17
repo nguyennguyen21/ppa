@@ -17,7 +17,7 @@ class MlExportServiceValidationTest {
         r.put("label", label);
         r.put("contentHash", hash);
         Map<String, Double> features = new LinkedHashMap<>();
-        for (String name : MlFeatureVectorBuilder.FEATURE_NAMES) features.put(name, 1.0);
+        for (String name : MlFeatureVectorBuilder.FULL_FEATURE_NAMES) features.put(name, 1.0);
         r.put("features", features);
         return r;
     }
@@ -85,5 +85,31 @@ class MlExportServiceValidationTest {
         List<Map<String, Object>> train = List.of(rec(1, "A", 0, "h1"), rec(2, "A", 1, "a1"));
         List<Map<String, Object>> test = List.of(rec(3, "B", 0, "h2"), rec(4, "B", 1, "a2"));
         assertDoesNotThrow(() -> MlExportService.validateSplit(train, test));
+    }
+
+    @Test
+    void auditAssignmentsFlagsConfoundingWhenEachAssignmentIsPure() {
+        List<Map<String, Object>> records = List.of(
+                rec(1, "A", 1, "a1"), rec(2, "A", 1, "a2"),
+                rec(3, "B", 0, "h1"), rec(4, "B", 0, "h2"));
+
+        MlExportService.AssignmentAudit audit = MlExportService.auditAssignments(records);
+
+        assertEquals(1.0, audit.assignmentOnlyAuc(), 1e-9);
+        assertTrue(audit.confounded());
+        assertTrue(audit.rows().stream().allMatch(row -> Boolean.TRUE.equals(row.get("pureLabel"))));
+    }
+
+    @Test
+    void auditAssignmentsDoesNotFlagMixedAssignments() {
+        List<Map<String, Object>> records = List.of(
+                rec(1, "A", 1, "a1"), rec(2, "A", 0, "h1"),
+                rec(3, "B", 1, "a2"), rec(4, "B", 0, "h2"));
+
+        MlExportService.AssignmentAudit audit = MlExportService.auditAssignments(records);
+
+        assertEquals(0.5, audit.assignmentOnlyAuc(), 1e-9);
+        assertFalse(audit.confounded());
+        assertTrue(audit.rows().stream().noneMatch(row -> Boolean.TRUE.equals(row.get("pureLabel"))));
     }
 }

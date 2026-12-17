@@ -1,0 +1,41 @@
+{
+  "csv": "C:\\Users\\khain/Downloads/NCKH/NCKH/NV_Tuan1_ThuThapDuLieuVaTienXuLy/DuLieu/HumanVsAI_CodeDataset.csv",
+  "language": [
+    "C++"
+  ],
+  "kept": 2467,
+  "ai": 1065,
+  "human": 1402,
+  "rejected": {
+    "language": 7360,
+    "unbalanced_braces": 113,
+    "too_short": 6,
+    "no_function": 2,
+    "near_dup_same_label": 52
+  },
+  "splits": {
+    "train": {
+      "ai": 853,
+      "human": 1122
+    },
+    "val": {
+      "ai": 106,
+      "human": 140
+    },
+    "test": {
+      "ai": 106,
+      "human": 140
+    }
+  },
+  "sources": {
+    "CodeNet": 1402,
+    "ChatGPT-3.5": 293,
+    "ChatGPT-4": 772
+  },
+  "problems": {
+    "ai": 790,
+    "human": 985
+  },
+  "lines_median_ai": 23,
+  "lines_median_human": 30
+}

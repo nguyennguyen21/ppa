@@ -1,6 +1,8 @@
 package makko.dev.presentation.controller;
 
+import makko.dev.application.dto.response.InternetQuerySearchResponse;
 import makko.dev.application.dto.response.InternetSearchResponse;
+import makko.dev.application.service.internetcodesearch.model.ExternalMatchCandidate;
 import makko.dev.application.usecase.internetcodesearch.SearchInternetCodeUseCase;
 import makko.dev.domain.entity.ExternalCodeMatch;
 import makko.dev.domain.entity.InternetSearchJob;
@@ -18,6 +20,7 @@ import java.util.List;
 public class InternetCodeSearchController {
 
     private static final Logger log = LoggerFactory.getLogger(InternetCodeSearchController.class);
+    private static final int MAX_TOP_K = 50;
 
     private final SearchInternetCodeUseCase searchInternetCodeUseCase;
 
@@ -27,13 +30,55 @@ public class InternetCodeSearchController {
 
     /**
      * Tao job tim kiem code tren Internet cho 1 snippet va tra ve ket qua.
+     *
+     * @param topK so ket qua tot nhat can tra ve (tuy chon, mac dinh theo cau hinh).
      */
     @PostMapping("/snippets/{snippetId}")
-    public ResponseEntity<InternetSearchResponse> searchBySnippet(@PathVariable Integer snippetId) {
-        log.info("Internet code search requested for snippet {}", snippetId);
-        InternetSearchJob job = searchInternetCodeUseCase.execute(snippetId);
+    public ResponseEntity<InternetSearchResponse> searchBySnippet(
+            @PathVariable Integer snippetId,
+            @RequestParam(name = "topK", required = false) Integer topK) {
+        int k = clampTopK(topK);
+        log.info("Internet code search requested for snippet {} (topK={})", snippetId, k);
+        InternetSearchJob job = searchInternetCodeUseCase.execute(snippetId, k);
         SearchInternetCodeUseCase.ResultView view = searchInternetCodeUseCase.getResult(job.getId());
         return ResponseEntity.ok(toResponse(view));
+    }
+
+    /**
+     * Tim ma nguon truc tiep bang query + top-k (khong can snippet, khong ghi DB).
+     *
+     * <p>Vi du: {@code GET /api/v1/internet-search/query?q=int%20mid%20=%20low%20+%20(high%20-%20low)%20/%202&language=cpp&topK=5}</p>
+     */
+    @GetMapping("/query")
+    public ResponseEntity<InternetQuerySearchResponse> searchByQuery(
+            @RequestParam(name = "q") String q,
+            @RequestParam(name = "language", required = false) String language,
+            @RequestParam(name = "topK", required = false) Integer topK) {
+        if (q == null || q.isBlank()) {
+            return ResponseEntity.badRequest().build();
+        }
+        if (!searchInternetCodeUseCase.isEnabled()) {
+            return ResponseEntity.status(org.springframework.http.HttpStatus.SERVICE_UNAVAILABLE).build();
+        }
+        int k = clampTopK(topK);
+        log.info("Internet code query search: '{}' language={} topK={}", q, language, k);
+
+        var outcome = searchInternetCodeUseCase.searchByQuery(q, language, k);
+
+        InternetQuerySearchResponse resp = new InternetQuerySearchResponse();
+        resp.setQuery(outcome.query());
+        resp.setLanguage(outcome.language());
+        resp.setTopK(outcome.topK());
+        resp.setProviders(outcome.providers());
+        resp.setTotalQueries(1);
+        resp.setTotalResults(outcome.totalRawResults());
+
+        List<InternetSearchResponse.MatchItem> items = new ArrayList<>();
+        for (ExternalMatchCandidate c : outcome.matches()) {
+            items.add(toMatchItem(c));
+        }
+        resp.setMatches(items);
+        return ResponseEntity.ok(resp);
     }
 
     /**
@@ -96,6 +141,31 @@ public class InternetCodeSearchController {
         }
         resp.setMatches(items);
         return resp;
+    }
+
+    private static InternetSearchResponse.MatchItem toMatchItem(ExternalMatchCandidate c) {
+        InternetSearchResponse.MatchItem item = new InternetSearchResponse.MatchItem();
+        var doc = c.getDocument();
+        if (doc != null) {
+            item.setProvider(doc.getProvider());
+            item.setRepositoryName(doc.getRepositoryName());
+            item.setFilePath(doc.getFilePath());
+            item.setSourceUrl(doc.getSourceUrl());
+            item.setLanguage(doc.getLanguage());
+        }
+        item.setSimilarityScore(c.getSimilarityScore());
+        item.setMatchingAlgorithm(c.getMatchingAlgorithm());
+        item.setLocalStartLine(c.getLocalStartLine());
+        item.setLocalEndLine(c.getLocalEndLine());
+        item.setSourceStartLine(c.getSourceStartLine());
+        item.setSourceEndLine(c.getSourceEndLine());
+        item.setMatchedExcerpt(c.getMatchedExcerpt());
+        return item;
+    }
+
+    private static int clampTopK(Integer topK) {
+        if (topK == null || topK <= 0) return 0; // 0 = dung cau hinh ppa.internet-search.top-k
+        return Math.min(topK, MAX_TOP_K);
     }
 
     private static List<String> parseProviders(String providersJson) {

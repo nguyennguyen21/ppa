@@ -5,8 +5,10 @@ import makko.dev.application.service.similarity.SimilarityCalculationService;
 import makko.dev.application.service.similarity.SimilarityCalculationService.SimilarityResult;
 import makko.dev.domain.entity.CodeFeatureMetrics;
 import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.domain.enums.MethodType;
 import makko.dev.domain.repository.CodeFeatureMetricsRepository;
 import makko.dev.domain.repository.CodeSnippetRepository;
+import makko.dev.domain.repository.SimilarityResultRepository;
 import org.junit.jupiter.api.BeforeEach;
 import org.junit.jupiter.api.DisplayName;
 import org.junit.jupiter.api.Test;
@@ -37,6 +39,9 @@ class CalculateSimilarityUseCaseTest {
 
     @Mock
     private SimilarityCalculationService similarityService;
+
+    @Mock
+    private SimilarityResultRepository similarityResultRepository;
 
     @InjectMocks
     private CalculateSimilarityUseCase calculateSimilarityUseCase;
@@ -214,6 +219,35 @@ class CalculateSimilarityUseCaseTest {
         assertThat(response.pairs()).hasSize(1);
         assertThat(response.pairs().get(0).studentName1()).isEqualTo("Nguyen Van A");
         assertThat(response.pairs().get(0).studentName2()).isEqualTo("Tran Thi B");
+    }
+
+    @Test
+    @DisplayName("Should expose AST-CC similarity stored in a separate AST row")
+    void execute_WithAstRow_ReturnsAstSimilarity() {
+        // Given
+        CodeSnippet snippet1 = createSnippet(1, "Student A");
+        CodeSnippet snippet2 = createSnippet(2, "Student B");
+        CodeFeatureMetrics metrics1 = createMetrics(1);
+
+        when(snippetRepository.findByAssignmentId(ASSIGNMENT_ID))
+                .thenReturn(List.of(snippet1, snippet2));
+        when(metricsRepository.findByCodeSnippetId(anyInt())).thenReturn(Optional.of(metrics1));
+        when(similarityService.calculateSimilarity(any(), any(), any(), any()))
+                .thenReturn(createSimilarityResult(1, 2, new BigDecimal("0.70")));
+
+        makko.dev.domain.entity.SimilarityResult astRow = new makko.dev.domain.entity.SimilarityResult();
+        astRow.setSimScore(new BigDecimal("0.42"));
+        when(similarityResultRepository.findBySnippetPairAndMethod(1, 2, MethodType.AST))
+                .thenReturn(Optional.of(astRow));
+
+        // When
+        SimilarityCalculationResponse response = calculateSimilarityUseCase.execute(ASSIGNMENT_ID);
+
+        // Then
+        assertThat(response.pairs()).hasSize(1);
+        assertThat(response.pairs().get(0).astSimilarity()).isEqualByComparingTo("0.42");
+        // Diem tong hop khong bi thay doi boi AST-CC.
+        assertThat(response.pairs().get(0).overallSimilarity()).isEqualByComparingTo("0.70");
     }
 
     // Helper methods

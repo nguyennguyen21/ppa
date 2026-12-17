@@ -9,4 +9,4 @@
 18:50:38 - Saved classification model: ml\model_bundle.weka (version=20261128185037, threshold=0.5)
 18:50:43 - ML pipeline completed, train=205, test=34, upserted=239.
 
-The logged run confirms the current experiment used and saved the root ml/model_bundle.weka artifact. A separate older artifact remains at presentation/ml/model_bundle.weka (version 20261115193948, dataset 176, train 141, test 35). application.yaml uses the relative path ml/model_bundle.weka. Keep the working directory/path explicit when launching the application so the older presentation/ml copy is not loaded accidentally.
+The logged run confirms the current experiment used and saved the root ml/model_bundle.weka artifact. The older artifact (version 20261115193948, dataset 176, train 141, test 35) is archived at ml/archive/presentation-legacy-20261115/model_bundle.weka. application.yaml uses the relative path ml/model_bundle.weka; launch from the project root.

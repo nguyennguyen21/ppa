@@ -32,11 +32,7 @@ public class ModelDatasetSyncChecker {
         try {
             File datasetMeta = resolve("Data/dataset_meta.json", "presentation/Data/dataset_meta.json");
             // Pipeline ghi metadata cung thu muc voi model bundle (project root/ml).
-            // Uu tien vi tri do de khong doc nham ban cu trong presentation/ml.
             File modelMeta = ModelPathResolver.resolve("ml/model_metadata.json", "ml/model_metadata.json");
-            if (!modelMeta.exists()) {
-                modelMeta = resolve("presentation/ml/model_metadata.json", "ml/model_metadata.json");
-            }
             if (!datasetMeta.exists() || !modelMeta.exists()) {
                 log.warn("ModelDatasetSyncChecker: thieu file metadata (dataset={}, model={})",
                         datasetMeta.exists(), modelMeta.exists());
@@ -54,9 +50,9 @@ public class ModelDatasetSyncChecker {
                 log.info("ModelDatasetSyncChecker: dataset hash dong bo (hash={})", dh);
             }
 
-            checkField("trainSize", TRAIN_SIZE, d, m);
-            checkField("testSize", TEST_SIZE, d, m);
-            checkField("groupCount", GROUP_COUNT, d, m);
+            checkField("trainSize", TRAIN_SIZE, d, datasetSection(m));
+            checkField("testSize", TEST_SIZE, d, datasetSection(m));
+            checkField("groupCount", GROUP_COUNT, d, datasetSection(m));
 
             String leakage = find(LEAKAGE, d);
             if (leakage != null && !leakage.toLowerCase().startsWith("passed")) {
@@ -85,6 +81,34 @@ public class ModelDatasetSyncChecker {
         Pattern p = Pattern.compile("\"datasetHash\"\\s*:\\s*\"([^\"]+)\"");
         Matcher m = p.matcher(modelText);
         return m.find() ? m.group(1) : null;
+    }
+
+    /**
+     * Tra ve khoi {@code "dataset": { ... }} trong model metadata.
+     *
+     * <p>Model co the duoc huan luyen tren corpus lon hon (K3) va chi luu
+     * dataset PPA o khoi con. So sanh thang trainSize/testSize voi cap tren cung
+     * se bao lech gia. Neu khong co khoi con thi giu nguyen hanh vi cu.</p>
+     */
+    static String datasetSection(String modelText) {
+        Matcher m = Pattern.compile("\"dataset\"\\s*:\\s*\\{").matcher(modelText);
+        if (!m.find()) {
+            return modelText;
+        }
+        int start = m.end() - 1;
+        int depth = 0;
+        for (int i = start; i < modelText.length(); i++) {
+            char c = modelText.charAt(i);
+            if (c == '{') {
+                depth++;
+            } else if (c == '}') {
+                depth--;
+                if (depth == 0) {
+                    return modelText.substring(start, i + 1);
+                }
+            }
+        }
+        return modelText;
     }
 
     private static void checkField(String name, Pattern p, String d, String m) {

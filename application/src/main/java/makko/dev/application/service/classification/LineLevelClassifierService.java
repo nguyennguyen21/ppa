@@ -81,7 +81,7 @@ public class LineLevelClassifierService {
 
     /**
      * Cung mot vi tri voi file-level model: duong dan cau hinh duoc neo vao
-     * project root. Khong fallback sang {@code presentation/ml} (model cu).
+     * project root. Model legacy duoc luu rieng trong {@code ml/archive/}.
      */
     public File resolveModelFile() {
         return ModelPathResolver.resolve(configuredModelPath, "ml/line_model.weka");

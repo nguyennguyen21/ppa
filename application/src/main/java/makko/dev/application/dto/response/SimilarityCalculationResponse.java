@@ -26,6 +26,7 @@ public record SimilarityCalculationResponse(
             BigDecimal tfidfSimilarity,
             BigDecimal structuralSimilarity,
             String severity,
-            int matchingSegmentsCount
+            int matchingSegmentsCount,
+            BigDecimal astSimilarity
     ) {}
 }

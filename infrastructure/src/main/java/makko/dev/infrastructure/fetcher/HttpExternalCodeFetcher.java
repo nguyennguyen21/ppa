@@ -11,6 +11,7 @@ import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Component;
 
 import java.net.URI;
+import java.net.URLEncoder;
 import java.net.http.HttpClient;
 import java.net.http.HttpRequest;
 import java.net.http.HttpResponse;
@@ -36,6 +37,7 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
             "gitlab.com", "api.stackexchange.com", "stackoverflow.com"
     );
     private static final Pattern CODE_BLOCK = Pattern.compile("(?s)<pre><code[^>]*>(.*?)</code></pre>");
+    private static final Pattern QUESTION_ID = Pattern.compile("/questions/(\\d+)");
 
     private final ObjectMapper mapper = new ObjectMapper();
     private final HttpClient http = HttpClient.newBuilder()
@@ -51,14 +53,23 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
     private String githubToken;
     @Value("${ppa.internet-search.gitlab.token:}")
     private String gitlabToken;
+    @Value("${ppa.internet-search.stackexchange.site:stackoverflow}")
+    private String stackExchangeSite = "stackoverflow";
+    @Value("${ppa.internet-search.stackexchange.key:}")
+    private String stackExchangeKey;
 
     @Override
     public Optional<ExternalCodeDocument> fetch(ExternalSearchResult result) {
-        if (result == null || result.getSourceUrl() == null || result.getSourceUrl().isBlank()) {
+        if (result == null) return Optional.empty();
+        String targetUrl = result.getFetchUrl() != null && !result.getFetchUrl().isBlank()
+                ? result.getFetchUrl() : result.getSourceUrl();
+        String displayUrl = result.getSourceUrl() != null && !result.getSourceUrl().isBlank()
+                ? result.getSourceUrl() : targetUrl;
+        if (targetUrl == null || targetUrl.isBlank()) {
             return Optional.empty();
         }
         try {
-            URI uri = URI.create(result.getSourceUrl());
+            URI uri = URI.create(targetUrl);
             if (!isAllowed(uri)) {
                 log.warn("Blocked fetch to non-allowed host: {}", uri.getHost());
                 return Optional.empty();
@@ -67,8 +78,9 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
             String content;
             if (host.contains("api.github.com") && uri.getPath().contains("/contents/")) {
                 content = fetchGithubContentApi(uri);
-            } else if (host.contains("stackoverflow.com") && result.getProvider() != null && result.getProvider().equals("STACKEXCHANGE")) {
-                content = fetchStackOverflowPage(uri);
+            } else if ("STACKEXCHANGE".equals(result.getProvider())) {
+                // StackOverflow chan scrape HTML (403); dung API chinh thuc de lay body cau hoi/dap an.
+                content = fetchStackExchange(result);
             } else {
                 content = fetchPlainText(uri, result.getProvider());
             }
@@ -87,13 +99,13 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
             doc.setExternalId(result.getExternalId());
             doc.setRepositoryName(result.getRepositoryName());
             doc.setFilePath(result.getFilePath());
-            doc.setSourceUrl(result.getSourceUrl());
+            doc.setSourceUrl(displayUrl);
             doc.setLanguage(result.getLanguage());
             doc.setRawContent(content);
             doc.setFetchedAt(LocalDateTime.now());
             return Optional.of(doc);
         } catch (Exception e) {
-            log.warn("Fetch failed for {}: {}", result.getSourceUrl(), e.getMessage());
+            log.warn("Fetch failed for {}: {}", displayUrl, e.getMessage());
             return Optional.empty();
         }
     }
@@ -121,17 +133,71 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
         return null;
     }
 
-    private String fetchStackOverflowPage(URI uri) throws Exception {
-        String html = fetchPlainText(uri, "STACKEXCHANGE");
-        if (html == null) return null;
-        // lay code block dai nhat
+    private String fetchStackExchange(ExternalSearchResult result) throws Exception {
+        String questionId = result.getExternalId();
+        if (questionId == null || !questionId.matches("\\d+")) {
+            questionId = questionIdFromUrl(result.getSourceUrl());
+        }
+        if (questionId == null) {
+            return null;
+        }
+
+        String best = extractLongestCodeBlock(fetchStackExchangeBody("/questions/" + questionId), "");
+        best = extractLongestCodeBlock(fetchStackExchangeBody(
+                "/questions/" + questionId + "/answers?sort=votes&order=desc&pagesize=5"), best);
+        return best.isBlank() ? null : best;
+    }
+
+    /** Goi StackExchange API, tra ve body HTML (cau hoi hoac danh sach cau tra loi). */
+    private String fetchStackExchangeBody(String path) throws Exception {
+        StringBuilder url = new StringBuilder("https://api.stackexchange.com/2.3")
+                .append(path)
+                .append(path.contains("?") ? "&" : "?")
+                .append("site=").append(URLEncoder.encode(stackExchangeSite, StandardCharsets.UTF_8))
+                .append("&filter=withbody");
+        if (stackExchangeKey != null && !stackExchangeKey.isBlank()) {
+            url.append("&key=").append(URLEncoder.encode(stackExchangeKey.trim(), StandardCharsets.UTF_8));
+        }
+        HttpRequest req = HttpRequest.newBuilder(URI.create(url.toString()))
+                .timeout(Duration.ofSeconds(timeoutSeconds))
+                .header("User-Agent", "PPA-Internet-Code-Search")
+                .header("Accept", "application/json")
+                .GET().build();
+        HttpResponse<String> resp = http.send(req, HttpResponse.BodyHandlers.ofString());
+        if (resp.statusCode() < 200 || resp.statusCode() >= 300) {
+            log.warn("StackExchange API HTTP {}: {}", resp.statusCode(), truncate(resp.body(), 200));
+            return "";
+        }
+        JsonNode root = mapper.readTree(resp.body());
+        if (root.path("error_id").isInt() && root.path("error_id").asInt() != 0) {
+            log.warn("StackExchange API error: {}", root.path("error_message").asText());
+            return "";
+        }
+        StringBuilder html = new StringBuilder();
+        JsonNode items = root.path("items");
+        if (items.isArray()) {
+            for (JsonNode item : items) {
+                html.append(item.path("body").asText(""));
+            }
+        }
+        return html.toString();
+    }
+
+    private String extractLongestCodeBlock(String html, String currentBest) {
+        if (html == null || html.isBlank()) return currentBest;
         Matcher m = CODE_BLOCK.matcher(html);
-        String best = "";
+        String best = currentBest == null ? "" : currentBest;
         while (m.find()) {
             String code = htmlUnescape(stripTags(m.group(1))).trim();
             if (code.length() > best.length()) best = code;
         }
-        return best.isBlank() ? null : best;
+        return best;
+    }
+
+    private static String questionIdFromUrl(String url) {
+        if (url == null) return null;
+        Matcher m = QUESTION_ID.matcher(url);
+        return m.find() ? m.group(1) : null;
     }
 
     private String fetchPlainText(URI uri, String provider) throws Exception {
@@ -175,7 +241,14 @@ public class HttpExternalCodeFetcher implements ExternalCodeFetcher {
         return bad > len * 0.02;
     }
 
-    private static String stripTags(String s) { return s.replaceAll("<[^>]+>", ""); }
+    private static String truncate(String s, int max) {
+        return s == null ? null : (s.length() <= max ? s : s.substring(0, max));
+    }
+
+    private static String stripTags(String s) {
+        return s.replaceAll("<[^>]+>", "");
+    }
+
     private static String htmlUnescape(String s) {
         return s.replace("&lt;", "<").replace("&gt;", ">").replace("&amp;", "&").replace("&quot;", "\"").replace("&#39;", "'");
     }

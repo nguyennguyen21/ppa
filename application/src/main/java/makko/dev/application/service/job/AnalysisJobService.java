@@ -150,8 +150,10 @@ public class AnalysisJobService {
     /**
      * Nhat job QUEUED cu nhat va chuyen sang RUNNING.
      *
-     * <p>{@code synchronized} bao dam trong mot JVM khong co hai worker cung
-     * nhat mot job. Voi mot instance (kich ban hien tai) la du.</p>
+     * <p>Claim nguyen tu o tang DB ({@link AnalysisJobRepository#claimQueued}):
+     * {@code UPDATE ... WHERE job_id = ? AND status = 'QUEUED'}. Nhieu
+     * instance/JVM cung nhat mot job thi chi mot update thang; {@code synchronized}
+     * chi la lop bao ve phu trong mot JVM, khong phai co che duy nhat.</p>
      */
     public synchronized Optional<AnalysisJob> claimNext() {
         List<AnalysisJob> queued = repository.findQueued(1);
@@ -290,7 +292,10 @@ public class AnalysisJobService {
                 BigDecimal threshold = job.getThreshold() == null
                         ? new BigDecimal("0.40")
                         : BigDecimal.valueOf(job.getThreshold());
-                return detectAstPlagiarismUseCase.execute(job.getAssignmentId(), threshold);
+                Object report = detectAstPlagiarismUseCase.execute(job.getAssignmentId(), threshold);
+                // Ket qua AST-CC vua duoc luu -> bo cache de GET sau do thay cot moi.
+                similarityResultQueryService.invalidate(job.getAssignmentId());
+                return report;
             }
             default -> throw new IllegalStateException("Unsupported job type: " + job.getType());
         }

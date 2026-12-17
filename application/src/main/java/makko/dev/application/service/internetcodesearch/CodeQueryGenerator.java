@@ -59,34 +59,31 @@ public class CodeQueryGenerator {
         return list;
     }
 
+    /**
+     * Chon MOT dong ma dac trung nhat lam cum tim kiem chinh xac.
+     *
+     * <p>Truoc day ham nay noi nhieu dong lai, nhung GitHub code search khong
+     * khop cum dai co dau cham phay/ngoac, nen truy van tra ve 0 ket qua. Mot
+     * dong co bieu thuc (vd {@code if (arr[mid] < x) low = mid + 1}) lai khop
+     * rat tot voi cum trong ngoac kep.</p>
+     */
     private String exactSnippet(String code) {
-        String[] lines = code.split("\\R");
-        StringBuilder best = new StringBuilder();
+        String best = null;
         int bestScore = 0;
-        StringBuilder cur = new StringBuilder();
-        int curScore = 0;
-        for (String raw : lines) {
-            String line = raw.trim();
-            if (line.isEmpty() || line.startsWith("//") || line.startsWith("/*") || line.startsWith("*")) {
-                if (curScore > bestScore) { bestScore = curScore; best = new StringBuilder(cur); }
-                cur.setLength(0); curScore = 0;
-                continue;
-            }
-            int score = line.length() + (line.matches(".*[=+\\-*/%<>&|(){}\\[\\]].*") ? 20 : 0);
-            if (cur.length() > 0) cur.append(' ');
-            cur.append(line.replaceAll("\\s+", " "));
-            curScore += score;
-            if (cur.length() > 160) {
-                if (curScore > bestScore) { bestScore = curScore; best = new StringBuilder(cur); }
-                cur.setLength(0); curScore = 0;
-            }
+        for (String raw : code.split("\\R")) {
+            String line = raw.trim().replaceAll("\\s+", " ");
+            if (line.isEmpty() || line.startsWith("//") || line.startsWith("/*") || line.startsWith("*")) continue;
+            if (line.length() < 12 || line.length() > 160) continue;
+            int score = line.length() + (line.matches(".*[=+\\-*/%<>&|(){}\\[\\]].*") ? 40 : 0);
+            if (line.matches("^(if|for|while|return|int|void|double|float|char|bool)\\b.*")) score += 10;
+            if (score > bestScore) { bestScore = score; best = line; }
         }
-        if (curScore > bestScore) { best = cur; bestScore = curScore; }
-        String s = best.toString().trim();
-        if (bestScore < 60 || s.length() < 40) return null;
-        if (s.length() > 180) s = s.substring(0, 180);
-        // escape quotes for search query
-        return s.replace("\"", "\\\"");
+        if (best == null || best.length() < 20) return null;
+        if (best.length() > 120) best = best.substring(0, 120);
+        // bo ky tu ket thuc cau de truy van sach hon
+        best = best.replaceAll("[;{}]+$", "").trim();
+        if (best.length() < 20) return null;
+        return best.replace("\"", "\\\"");
     }
 
     private String tokenQuery(String code, String lang) {

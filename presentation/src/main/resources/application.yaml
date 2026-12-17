@@ -135,14 +135,14 @@ ppa:
     distribution-log-interval-ms: 21600000
     # LLM judge.
     judge-enabled: false
-    # Retrain dinh ky.
-    retrain-enabled: true
+    # Tam tat retrain tu dong cho den khi nhan duoc kiem chung o cap snippet.
+    # Xem ml/codenet_cpp/REPORT.md: nhan PPA hien con phu thuoc assignment.
+    retrain-enabled: false
     retrain-cron: "0 0 2 * * SUN"
     retrain-min-labeled: 200
     retrain-test-ratio: 0.2
-    # Chat luong toi thieu tren tap test. Neu F1 < nguong nay, model moi bi
-    # khoi phuc ve bundle truoc do. Dat 0 de tat quality gate.
-    retrain-min-f1: 0.0
+    # Quality gate bao ve model cu neu retrain duoc bat co chu dich.
+    retrain-min-f1: 0.80
 
   # API bat buoc xac thuc. Phai dat PPA_SECURITY_PASSWORD truoc khi khoi dong.
   # Khong dat mat khau mac dinh trong ma nguon.
@@ -152,9 +152,39 @@ ppa:
     password: ${PPA_SECURITY_PASSWORD:}
     # H2 console mac dinh TAT va bi denyAll. Chi bat trong moi truong dev.
     h2-console-enabled: false
-    # CSRF mac dinh TAT de khong pha vo client hien tai; bat khi client gui
-    # duoc X-CSRF-TOKEN / cookie XSRF-TOKEN.
-    csrf-enabled: false
+    # Client cung origin doc cookie XSRF-TOKEN va gui header X-XSRF-TOKEN.
+    csrf-enabled: true
+
+  # Tim kiem ma nguon tren Internet (khong doi schema DB).
+  # Bat/tat bang bien moi truong PPA_INTERNET_SEARCH_ENABLED.
+  internet-search:
+    enabled: ${PPA_INTERNET_SEARCH_ENABLED:true}
+    # So truy van toi da moi lan tim (exact / token / semantic).
+    max-queries: 3
+    # So ket qua tho moi provider cho moi truy van.
+    max-results-per-provider: 5
+    # So tai lieu toi da duoc tai ve va cham diem.
+    max-fetch: 10
+    # So ket qua tot nhat tra ve (top-k).
+    top-k: 10
+    # Nguong diem toi thieu khi doi sanh voi snippet (0..100).
+    min-score: 35.0
+    timeout-seconds: 15
+    max-bytes: 200000
+    github:
+      enabled: true
+      # Token GitHub (khuyen nghi de tranh rate limit). Khong hardcode.
+      token: ${PPA_GITHUB_TOKEN:}
+    gitlab:
+      # GitLab public API chi tim project, khong tra ma nguon. Giu tat de
+      # tiet kiem quota; chi bat neu tu bo sung provider blob search.
+      enabled: false
+      base-url: ${PPA_GITLAB_BASE_URL:https://gitlab.com}
+      token: ${PPA_GITLAB_TOKEN:}
+    stackexchange:
+      enabled: true
+      site: ${PPA_STACKEXCHANGE_SITE:stackoverflow}
+      key: ${PPA_STACKEXCHANGE_KEY:}
 
 similarity:
   # Nguong coi la "co dau hieu sao chep" (MEDIUM tro len).
@@ -196,25 +226,4 @@ logging:
       max-file-size: 10MB
       max-history: 7
       total-size-cap: 1GB
-  # Tim kiem ma nguon tren Internet (khong doi DB). Mac dinh TAT.
-  internet-search:
-    enabled: false
-    max-queries: 4
-    max-results-per-provider: 5
-    max-fetch: 8
-    min-score: 35.0
-    timeout-seconds: 15
-    max-bytes: 200000
-    github:
-      enabled: true
-      # Token GitHub (khuyen nghi de tranh rate limit). Khong hardcode.
-      token: ${PPA_GITHUB_TOKEN:}
-    gitlab:
-      enabled: true
-      base-url: ${PPA_GITLAB_BASE_URL:https://gitlab.com}
-      token: ${PPA_GITLAB_TOKEN:}
-    stackexchange:
-      enabled: true
-      site: ${PPA_STACKEXCHANGE_SITE:stackoverflow}
-      key: ${PPA_STACKEXCHANGE_KEY:}
 

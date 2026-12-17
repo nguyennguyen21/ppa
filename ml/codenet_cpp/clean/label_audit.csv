@@ -1,0 +1,240 @@
+id,codeId,file,student,person,label,verified_label,pair_file,pair_sim,has_mssv,header_name,header_matches_person,assignment,split,group,digest
+ppa-185,185,BuiQuocAn_GK2_15.cpp,BuiQuocAn GK2,buiquocan,ai,ai_rewrite,BuiQuocAn_GK2_H04.cpp,0.9416,True,BuiQuocAn,True,ASSIGNMENT_1795856785848,test,grp-4b96ca98ece0,77769ae022cb228e
+ppa-188,188,CaoGiaUyen_GK2_03.cpp,CaoGiaUyen GK2,caogiauyen,ai,ai_rewrite,CaoGiaUyen_GK2_H05.cpp,0.9917,True,CaoGiaUyen,True,ASSIGNMENT_1795856785848,test,grp-32f3423c8019,649f7efe4a4e3d14
+ppa-193,193,DangHuuViet_GK2_02.cpp,DangHuuViet GK2,danghuuviet,ai,ai_rewrite,DangHuuViet_GK2_H07.cpp,0.9389,True,DangHuuViet,True,ASSIGNMENT_1795856785848,test,grp-4b96ca98ece0,053e2adb1a77ca9b
+ppa-194,194,DangVanAnh_GK2_10.cpp,DangVanAnh GK2,dangvananh,ai,ai_rewrite,DangVanAnh_GK2_H08.cpp,0.9928,True,DangVanAnh,True,ASSIGNMENT_1795856785848,test,grp-32f3423c8019,b2b041292ec3d900
+ppa-195,195,DangVanDong_SORT_03.cpp,DangVanDong SORT,dangvandong,ai,ai_rewrite,DangVanDong_SORT_H05.cpp,1.0,True,DangVanDong,True,ASSIGNMENT_1795856785848,test,grp-f2400e20dc95,370e39e2404ef4f2
+ppa-196,196,DinhHoangAn_GK3_14.cpp,DinhHoangAn GK3,dinhhoangan,ai,ai_rewrite,DinhHoangAn_GK3_H06.cpp,0.9857,False,,False,ASSIGNMENT_1795856785848,test,grp-4bcd80e69fc3,14bd5ed148028dd7
+ppa-198,198,DoGiaAn_GK2_13.cpp,DoGiaAn GK2,dogiaan,ai,ai_rewrite,DoGiaAn_GK2_H09.cpp,0.9357,True,DoGiaAn,True,ASSIGNMENT_1795856785848,test,grp-4b96ca98ece0,7048cea425e45907
+ppa-202,202,DuongHuuLan_SORT_10.cpp,DuongHuuLan SORT,duonghuulan,ai,ai_rewrite,DuongHuuLan_SORT_H07.cpp,1.0,True,DuongHuuLan,True,ASSIGNMENT_1795856785848,test,grp-3b1cfdb908a4,c8c3cb988b276c7f
+ppa-219,219,LyMinhKien_GK2_05.cpp,LyMinhKien GK2,lyminhkien,ai,ai_rewrite,LyMinhKien_GK2_H11.cpp,0.9396,True,LyMinhKien,True,ASSIGNMENT_1795856785848,test,grp-d9c748e8ef2d,6590382886f020a1
+ppa-220,220,LyNgocSon_GK2_12.cpp,LyNgocSon GK2,lyngocson,ai,ai_rewrite,LyNgocSon_GK2_H12.cpp,0.9725,True,LyNgocSon,True,ASSIGNMENT_1795856785848,test,grp-32f3423c8019,69ab9576dfb77bf3
+ppa-222,222,LyThiUyen_GK2_08.cpp,LyThiUyen GK2,lythiuyen,ai,ai_rewrite,LyThiUyen_GK2_H13.cpp,0.9494,True,LyThiUyen,True,ASSIGNMENT_1795856785848,test,grp-e45130d031b6,6c8a1737afa6a085
+ppa-223,223,MaiHoangDiep_GK2_11.cpp,MaiHoangDiep GK2,maihoangdiep,ai,ai_rewrite,MaiHoangDiep_GK2_H14.cpp,0.9389,True,MaiHoangDiep,True,ASSIGNMENT_1795856785848,test,grp-e45130d031b6,893a36766ad62f17
+ppa-226,226,MaiNgocLam_SORT_12.cpp,MaiNgocLam SORT,maingoclam,ai,ai_rewrite,MaiNgocLam_SORT_H09.cpp,1.0,True,MaiNgocLam,True,ASSIGNMENT_1795856785848,test,grp-1395a825ff34,bf0568b8c664db64
+ppa-239,239,NguyenHoangPhuc_GK1_07.cpp,NguyenHoangPhuc GK1,nguyenhoangphuc,ai,ai_rewrite,NguyenHoangPhuc_GK1_H10.cpp,0.9893,True,NguyenHoangPhuc,True,ASSIGNMENT_1795856785848,test,grp-6ab2f4308a40,4fb15f773a418ae6
+ppa-251,251,PhamThanhKhai_GK1_10.cpp,PhamThanhKhai GK1,phamthanhkhai,ai,ai_rewrite,PhamThanhKhai_GK1_H14.cpp,0.9902,True,PhamThanhKhai,True,ASSIGNMENT_1795856785848,test,grp-6ab2f4308a40,465f306adc260544
+ppa-258,258,TranThiPhuong_GK2_06.cpp,TranThiPhuong GK2,tranthiphuong,ai,ai_rewrite,TranThiPhuong_GK2_H17.cpp,0.9494,True,TranThiPhuong,True,ASSIGNMENT_1795856785848,test,grp-4b96ca98ece0,9d70c575c43c19a7
+ppa-263,263,TrinhThanhHong_GK2_07.cpp,TrinhThanhHong GK2,trinhthanhhong,ai,ai_rewrite,TrinhThanhHong_GK2_H18.cpp,0.9921,True,TrinhThanhHong,True,ASSIGNMENT_1795856785848,test,grp-32f3423c8019,693cd548806178f5
+ppa-268,268,VuThanhHong_GK1_03.cpp,VuThanhHong GK1,vuthanhhong,ai,ai_rewrite,VuThanhHong_GK1_H16.cpp,0.9888,True,VuThanhHong,True,ASSIGNMENT_1795856785848,test,grp-6ab2f4308a40,b85fcc08263276d1
+ppa-429,429,HoangDucLam_CK3_05.cpp,HoangDucLam CK3,hoangduclam,ai,ai_rewrite,HoangDucLam_CK3_H33.cpp,0.9392,True,HoangDucLam,True,ASSIGNMENT_1795858565384,test,grp-f888befd48e9,2e5a67f889a4c22a
+ppa-454,454,MaiMinhVan_GK1_12.cpp,MaiMinhVan GK1,maiminhvan,ai,ai_rewrite,MaiMinhVan_GK1_H37.cpp,0.9693,True,MaiMinhVan,True,ASSIGNMENT_1795858565384,test,grp-6ab2f4308a40,7b2f5ed9cedd3939
+ppa-280,280,NguyenThiBich_GK2_H02.cpp,NguyenThiBich GK2 H02,nguyenthibich,human,human_unpaired,,0.0,True,NguyenThiBich,True,ASSIGNMENT_1795857382337,test,grp-cea02cc7f839,59eafec7e7d20d28
+ppa-281,281,NguyenVanSon_CK1_H03.cpp,NguyenVanSon CK1 H03,nguyenvanson,human,human_unpaired,,0.0,True,NguyenVanSon,True,ASSIGNMENT_1795857382337,test,grp-456ab490cb31,d8176f07412baa44
+ppa-285,285,VuThiPhuc_CK3_H01.cpp,VuThiPhuc CK3 H01,vuthiphuc,human,human_unpaired,,0.0,True,VuThiPhuc,True,ASSIGNMENT_1795857382337,test,grp-168fa98260d5,6f617f70580436f2
+ppa-288,288,BuiQuocAn_GK2_H04.cpp,BuiQuocAn GK2 H04,buiquocan,human,human_original,BuiQuocAn_GK2_15.cpp,0.9416,True,BuiQuocAn,True,ASSIGNMENT_1795858083027,test,grp-4b96ca98ece0,46cb700afa04f15a
+ppa-291,291,CaoGiaUyen_GK2_H05.cpp,CaoGiaUyen GK2 H05,caogiauyen,human,human_original,CaoGiaUyen_GK2_03.cpp,0.9917,True,CaoGiaUyen,True,ASSIGNMENT_1795858083027,test,grp-32f3423c8019,fc80bdf496827541
+ppa-298,298,DangHuuViet_GK2_H07.cpp,DangHuuViet GK2 H07,danghuuviet,human,human_original,DangHuuViet_GK2_02.cpp,0.9389,True,DangHuuViet,True,ASSIGNMENT_1795858083027,test,grp-4b96ca98ece0,bba615587043d767
+ppa-300,300,DangVanAnh_GK2_H08.cpp,DangVanAnh GK2 H08,dangvananh,human,human_original,DangVanAnh_GK2_10.cpp,0.9928,True,DangVanAnh,True,ASSIGNMENT_1795858083027,test,grp-32f3423c8019,5622e5bd9b2b09d0
+ppa-301,301,DangVanDong_SORT_H05.cpp,DangVanDong SORT H05,dangvandong,human,human_original,DangVanDong_SORT_03.cpp,1.0,True,DangVanDong,True,ASSIGNMENT_1795858083027,test,grp-f2400e20dc95,984ebca53529a9df
+ppa-302,302,DinhHoangAn_GK3_H06.cpp,DinhHoangAn GK3 H06,dinhhoangan,human,human_original,DinhHoangAn_GK3_14.cpp,0.9857,False,,False,ASSIGNMENT_1795858083027,test,grp-4bcd80e69fc3,2b8b22464b4b2fc8
+ppa-305,305,DoGiaAn_GK2_H09.cpp,DoGiaAn GK2 H09,dogiaan,human,human_original,DoGiaAn_GK2_13.cpp,0.9357,True,DoGiaAn,True,ASSIGNMENT_1795858083027,test,grp-4b96ca98ece0,09258976fd993cb2
+ppa-310,310,DuongHuuLan_SORT_H07.cpp,DuongHuuLan SORT H07,duonghuulan,human,human_original,DuongHuuLan_SORT_10.cpp,1.0,True,DuongHuuLan,True,ASSIGNMENT_1795858083027,test,grp-3b1cfdb908a4,d571eab6a26f990e
+ppa-312,312,HoangDucLam_CK3_H33.cpp,HoangDucLam CK3 H33,hoangduclam,human,human_original,HoangDucLam_CK3_05.cpp,0.9392,True,HoangDucLam,True,ASSIGNMENT_1795858083027,test,grp-f888befd48e9,962c36fb4c65caa3
+ppa-332,332,LyMinhKien_GK2_H11.cpp,LyMinhKien GK2 H11,lyminhkien,human,human_original,LyMinhKien_GK2_05.cpp,0.9396,True,LyMinhKien,True,ASSIGNMENT_1795858083027,test,grp-d9c748e8ef2d,267a2562fe5f5dee
+ppa-333,333,LyNgocSon_GK2_H12.cpp,LyNgocSon GK2 H12,lyngocson,human,human_original,LyNgocSon_GK2_12.cpp,0.9725,True,LyNgocSon,True,ASSIGNMENT_1795858083027,test,grp-32f3423c8019,b1812a4d90c1af9a
+ppa-335,335,LyThiUyen_GK2_H13.cpp,LyThiUyen GK2 H13,lythiuyen,human,human_original,LyThiUyen_GK2_08.cpp,0.9444,True,LyThiUyen,True,ASSIGNMENT_1795858083027,test,grp-e45130d031b6,53435f09ccb1b66e
+ppa-336,336,MaiHoangDiep_GK2_H14.cpp,MaiHoangDiep GK2 H14,maihoangdiep,human,human_original,MaiHoangDiep_GK2_11.cpp,0.9389,True,MaiHoangDiep,True,ASSIGNMENT_1795858083027,test,grp-e45130d031b6,44391048f6cd1c2c
+ppa-339,339,MaiMinhVan_GK1_H37.cpp,MaiMinhVan GK1 H37,maiminhvan,human,human_original,MaiMinhVan_GK1_12.cpp,0.9693,True,MaiMinhVan,True,ASSIGNMENT_1795858083027,test,grp-6ab2f4308a40,f0ecb0a8a94321b4
+ppa-341,341,MaiNgocLam_SORT_H09.cpp,MaiNgocLam SORT H09,maingoclam,human,human_original,MaiNgocLam_SORT_12.cpp,1.0,True,MaiNgocLam,True,ASSIGNMENT_1795858083027,test,grp-1395a825ff34,319f80892369f4a8
+ppa-360,360,NguyenHoangPhuc_GK1_H10.cpp,NguyenHoangPhuc GK1 H10,nguyenhoangphuc,human,human_original,NguyenHoangPhuc_GK1_07.cpp,0.9893,True,NguyenHoangPhuc,True,ASSIGNMENT_1795858083027,test,grp-6ab2f4308a40,cc7898232c49ec74
+ppa-367,367,NguyenThanhQuynh_GK1_H02.cpp,NguyenThanhQuynh GK1 H02,nguyenthanhquynh,human,human_unpaired,,0.0,True,NguyenThanhQuynh,True,ASSIGNMENT_1795858083027,test,grp-d32ecfddb590,db64423d06ac0d19
+ppa-369,369,NguyenThiBich_GK2_H02.cpp,NguyenThiBich GK2 H02,nguyenthibich,human,human_unpaired,,0.0,True,NguyenThiBich,True,ASSIGNMENT_1795858083027,test,grp-cea02cc7f839,8fbca2ce3805c709
+ppa-375,375,NguyenVanSon_CK1_H03.cpp,NguyenVanSon CK1 H03,nguyenvanson,human,human_unpaired,,0.0,True,NguyenVanSon,True,ASSIGNMENT_1795858083027,test,grp-456ab490cb31,d12ac7118411271b
+ppa-381,381,PhamThanhKhai_GK1_H14.cpp,PhamThanhKhai GK1 H14,phamthanhkhai,human,human_original,PhamThanhKhai_GK1_10.cpp,0.9902,True,PhamThanhKhai,True,ASSIGNMENT_1795858083027,test,grp-6ab2f4308a40,8cb191b53f447b07
+ppa-391,391,TranThiPhuong_GK2_H17.cpp,TranThiPhuong GK2 H17,tranthiphuong,human,human_original,TranThiPhuong_GK2_06.cpp,0.9444,True,TranThiPhuong,True,ASSIGNMENT_1795858083027,test,grp-4b96ca98ece0,9d2989cf63f564f2
+ppa-398,398,TrinhThanhHong_GK2_H18.cpp,TrinhThanhHong GK2 H18,trinhthanhhong,human,human_original,TrinhThanhHong_GK2_07.cpp,0.9921,True,TrinhThanhHong,True,ASSIGNMENT_1795858083027,test,grp-32f3423c8019,5836ef95217c8011
+ppa-404,404,VuThanhHong_GK1_H16.cpp,VuThanhHong GK1 H16,vuthanhhong,human,human_original,VuThanhHong_GK1_03.cpp,0.9888,True,VuThanhHong,True,ASSIGNMENT_1795858083027,test,grp-6ab2f4308a40,179313ebbe5468ad
+ppa-405,405,VuThiPhuc_CK3_H01.cpp,VuThiPhuc CK3 H01,vuthiphuc,human,human_unpaired,,0.0,True,VuThiPhuc,True,ASSIGNMENT_1795858083027,test,grp-168fa98260d5,b6ecf9852f2664ab
+ppa-184,184,BuiMinhHong_CK1_05.cpp,BuiMinhHong CK1,buiminhhong,ai,ai_rewrite,BuiMinhHong_CK1_H04.cpp,0.9436,True,BuiMinhHong,True,ASSIGNMENT_1795856785848,train,grp-0cf836c01cea,4d2f244e49b6c5bd
+ppa-186,186,BuiThanhBao_CK2_01.cpp,BuiThanhBao CK2,buithanhbao,ai,ai_rewrite,BuiThanhBao_CK2_H04.cpp,0.954,True,BuiThanhBao,True,ASSIGNMENT_1795856785848,train,grp-ba540c50a824,4bc7a22f12d4f9f9
+ppa-189,189,CaoMinhDiep_GK2_14.cpp,CaoMinhDiep GK2,caominhdiep,ai,ai_rewrite,CaoMinhDiep_GK2_H06.cpp,0.9935,False,,False,ASSIGNMENT_1795856785848,train,grp-8bd3efe37338,7c3bc2fe2a2ade98
+ppa-190,190,CaoNgocManh_SORT_09.cpp,CaoNgocManh SORT,caongocmanh,ai,ai_rewrite,CaoNgocManh_SORT_H04.cpp,0.991,True,CaoNgocManh,True,ASSIGNMENT_1795856785848,train,grp-c97669cd4220,cb0d52fc7243aefb
+ppa-191,191,CaoThiKien_GK1_11.cpp,CaoThiKien GK1,caothikien,ai,ai_rewrite,CaoThiKien_GK1_H04.cpp,0.9328,True,CaoThiKien,True,ASSIGNMENT_1795856785848,train,grp-c138ed707a62,33fc4ea521972ec6
+ppa-192,192,CaoVanYen_GK3_10.cpp,CaoVanYen GK3,caovanyen,ai,ai_rewrite,CaoVanYen_GK3_H05.cpp,0.9853,True,CaoVanYen,True,ASSIGNMENT_1795856785848,train,grp-b1a2cbfaa218,bb6e9916e88ae379
+ppa-197,197,DinhHuuTrang_GK1_14.cpp,DinhHuuTrang GK1,dinhhuutrang,ai,ai_rewrite,DinhHuuTrang_GK1_H05.cpp,0.9906,False,,False,ASSIGNMENT_1795856785848,train,grp-0b2327d95ef1,0c93dcd254741a83
+ppa-199,199,DoThiNga_SORT_05.cpp,DoThiNga SORT,dothinga,ai,ai_rewrite,DoThiNga_SORT_H06.cpp,1.0,True,DoThiNga,True,ASSIGNMENT_1795856785848,train,grp-8d6f84384c82,41a86f7caa012e69
+ppa-200,200,DuongDucDiep_GK2_04.cpp,DuongDucDiep GK2,duongducdiep,ai,ai_rewrite,DuongDucDiep_GK2_H10.cpp,0.9722,True,DuongDucDiep,True,ASSIGNMENT_1795856785848,train,grp-2bab3cc7f0ee,356c4e1574121a49
+ppa-201,201,DuongHoangYen_CK1_01.cpp,DuongHoangYen CK1,duonghoangyen,ai,ai_rewrite,DuongHoangYen_CK1_H05.cpp,0.9479,True,DuongHoangYen,True,ASSIGNMENT_1795856785848,train,grp-93861e3c9637,ebc47c0b6eb8e10d
+ppa-203,203,DuongVanDiep_GK1_02.cpp,DuongVanDiep GK1,duongvandiep,ai,ai_rewrite,DuongVanDiep_GK1_H06.cpp,0.9328,True,DuongVanDiep,True,ASSIGNMENT_1795856785848,train,grp-a05a0e44e24f,3838f54a8a25ea29
+ppa-204,204,HoangHoangLien_CK1_08.cpp,HoangHoangLien CK1,hoanghoanglien,ai,ai_rewrite,HoangHoangLien_CK1_H06.cpp,0.9481,True,HoangHoangLien,True,ASSIGNMENT_1795856785848,train,grp-4f4a8676bfee,a3377ad0a621856e
+ppa-205,205,HoangVanHuy_CK1_13.cpp,HoangVanHuy CK1,hoangvanhuy,ai,ai_rewrite,HoangVanHuy_CK1_H07.cpp,0.9339,True,HoangVanHuy,True,ASSIGNMENT_1795856785848,train,grp-8ca1e756f5ff,dc4d2d8a696907fa
+ppa-206,206,HoNgocPhuc_GK3_03.cpp,HoNgocPhuc GK3,hongocphuc,ai,ai_rewrite,HoNgocPhuc_GK3_H07.cpp,0.9823,True,HoNgocPhuc,True,ASSIGNMENT_1795856785848,train,grp-b1a2cbfaa218,5f252e00074a8a1a
+ppa-207,207,HoQuocTuan_CK1_06.cpp,HoQuocTuan CK1,hoquoctuan,ai,ai_rewrite,HoQuocTuan_CK1_H08.cpp,0.9481,True,HoQuocTuan,True,ASSIGNMENT_1795856785848,train,grp-8ca1e756f5ff,55904c87380ff50b
+ppa-208,208,HoThanhSon_GK1_01.cpp,HoThanhSon GK1,hothanhson,ai,ai_rewrite,HoThanhSon_GK1_H07.cpp,0.9452,True,HoThanhSon,True,ASSIGNMENT_1795856785848,train,grp-0748e1e73543,d109d29a75687d6f
+ppa-209,209,LeMinhLong_GK3_04.cpp,LeMinhLong GK3,leminhlong,ai,ai_rewrite,LeMinhLong_GK3_H08.cpp,0.9524,True,LeMinhLong,True,ASSIGNMENT_1795856785848,train,grp-56c585186752,eba1045cf73174a7
+ppa-210,210,LeMinhTuan_CK2_02.cpp,LeMinhTuan CK2,leminhtuan,ai,ai_rewrite,LeMinhTuan_CK2_H05.cpp,0.9506,True,LeMinhTuan,True,ASSIGNMENT_1795856785848,train,grp-ba540c50a824,ab8d812825dc72bd
+ppa-211,211,LeNgocTrang_CK1_12.cpp,LeNgocTrang CK1,lengoctrang,ai,ai_rewrite,LeNgocTrang_CK1_H09.cpp,0.9669,True,LeNgocTrang,True,ASSIGNMENT_1795856785848,train,grp-f8f11901b8d3,b091b4c3ea9fdc0d
+ppa-213,213,LeThanhBich_GK1_05.cpp,LeThanhBich GK1,lethanhbich,ai,ai_rewrite,LeThanhBich_GK1_H08.cpp,0.94,True,LeThanhBich,True,ASSIGNMENT_1795856785848,train,grp-74d39611e940,aadd9f0b3adcb544
+ppa-215,215,LuuNgocNga_CK2_13.cpp,LuuNgocNga CK2,luungocnga,ai,ai_rewrite,LuuNgocNga_CK2_H06.cpp,0.9483,True,LuuNgocNga,True,ASSIGNMENT_1795856785848,train,grp-ba540c50a824,7726aa7c514755a1
+ppa-216,216,LuuQuocCuong_GK1_13.cpp,LuuQuocCuong GK1,luuquoccuong,ai,ai_rewrite,LuuQuocCuong_GK1_H09.cpp,0.9297,True,LuuQuocCuong,True,ASSIGNMENT_1795856785848,train,grp-a05a0e44e24f,08e56cc5b86d7bce
+ppa-217,217,LuuThiDiep_GK3_07.cpp,LuuThiDiep GK3,luuthidiep,ai,ai_rewrite,LuuThiDiep_GK3_H09.cpp,0.9832,True,LuuThiDiep,True,ASSIGNMENT_1795856785848,train,grp-b1a2cbfaa218,3f72b2d07a371d63
+ppa-218,218,LyDucDong_CK2_10.cpp,LyDucDong CK2,lyducdong,ai,ai_rewrite,LyDucDong_CK2_H07.cpp,0.9923,True,LyDucDong,True,ASSIGNMENT_1795856785848,train,grp-09cf0df1b1fd,3da672a542da1d45
+ppa-221,221,LyThiManh_CK2_11.cpp,LyThiManh CK2,lythimanh,ai,ai_rewrite,LyThiManh_CK2_H08.cpp,0.9506,True,LyThiManh,True,ASSIGNMENT_1795856785848,train,grp-06e0b630b6c6,f201eb822e3fcc77
+ppa-224,224,MaiMinhThu_GK2_01.cpp,MaiMinhThu GK2,maiminhthu,ai,ai_rewrite,MaiMinhThu_GK2_H15.cpp,0.95,True,MaiMinhThu,True,ASSIGNMENT_1795856785848,train,grp-80198d0ea000,396c074f935729b2
+ppa-225,225,MaiNgocHuy_CK1_15.cpp,MaiNgocHuy CK1,maingochuy,ai,ai_rewrite,MaiNgocHuy_CK1_H11.cpp,0.9456,True,MaiNgocHuy,True,ASSIGNMENT_1795856785848,train,grp-8ca1e756f5ff,96de36b8b9d46620
+ppa-227,227,MaiQuocNgoc_GK3_05.cpp,MaiQuocNgoc GK3,maiquocngoc,ai,ai_rewrite,MaiQuocNgoc_GK3_H10.cpp,0.9238,True,MaiQuocNgoc,True,ASSIGNMENT_1795856785848,train,grp-d3c85236c9cf,b63812dd1d41e5e2
+ppa-228,228,MaiThanhQuynh_CK2_12.cpp,MaiThanhQuynh CK2,maithanhquynh,ai,ai_rewrite,MaiThanhQuynh_CK2_H09.cpp,0.9696,True,MaiThanhQuynh,True,ASSIGNMENT_1795856785848,train,grp-09cf0df1b1fd,62ac335c68f544bd
+ppa-230,230,NgoMinhSang_SORT_07.cpp,NgoMinhSang SORT,ngominhsang,ai,ai_rewrite,NgoMinhSang_SORT_H10.cpp,1.0,True,NgoMinhSang,True,ASSIGNMENT_1795856785848,train,grp-6006c0f14cbc,1ac1e43db43176eb
+ppa-231,231,NgoMinhUyen_GK3_08.cpp,NgoMinhUyen GK3,ngominhuyen,ai,ai_rewrite,NgoMinhUyen_GK3_H12.cpp,0.9321,True,NgoMinhUyen,True,ASSIGNMENT_1795856785848,train,grp-87fb07e9db21,d740aad82285d3fe
+ppa-233,233,NgoThanhLien_SORT_02.cpp,NgoThanhLien SORT,ngothanhlien,ai,ai_rewrite,NgoThanhLien_SORT_H11.cpp,0.9902,True,NgoThanhLien,True,ASSIGNMENT_1795856785848,train,grp-c0f9be8fdb7b,c4afa0e6c776c187
+ppa-234,234,NgoThanhNgoc_GK3_11.cpp,NgoThanhNgoc GK3,ngothanhngoc,ai,ai_rewrite,NgoThanhNgoc_GK3_H14.cpp,0.9218,True,NgoThanhNgoc,True,ASSIGNMENT_1795856785848,train,grp-87fb07e9db21,017924300608acef
+ppa-235,235,NgoThiHieu_CK2_09.cpp,NgoThiHieu CK2,ngothihieu,ai,ai_rewrite,NgoThiHieu_CK2_H10.cpp,0.9484,False,,False,ASSIGNMENT_1795856785848,train,grp-ba540c50a824,29e0ef38925f809e
+ppa-236,236,NguyenDucLien_CK2_04.cpp,NguyenDucLien CK2,nguyenduclien,ai,ai_rewrite,NguyenDucLien_CK2_H11.cpp,0.9696,True,NguyenDucLien,True,ASSIGNMENT_1795856785848,train,grp-140ba903bc07,ddea0c43e874ec22
+ppa-238,238,NguyenHoangHuong_CK2_06.cpp,NguyenHoangHuong CK2,nguyenhoanghuong,ai,ai_rewrite,NguyenHoangHuong_CK2_H12.cpp,0.954,True,NguyenHoangHuong,True,ASSIGNMENT_1795856785848,train,grp-ba540c50a824,6403107a36445b29
+ppa-240,240,NguyenHuuDiep_GK1_09.cpp,NguyenHuuDiep GK1,nguyenhuudiep,ai,ai_rewrite,NguyenHuuDiep_GK1_H11.cpp,0.9369,False,,False,ASSIGNMENT_1795856785848,train,grp-0748e1e73543,f18192d8582af026
+ppa-241,241,NguyenMinhDung_CK2_14.cpp,NguyenMinhDung CK2,nguyenminhdung,ai,ai_rewrite,NguyenMinhDung_CK2_H13.cpp,0.9927,False,,False,ASSIGNMENT_1795856785848,train,grp-140ba903bc07,ed11b476075566c5
+ppa-242,242,NguyenMinhHuy_SORT_08.cpp,NguyenMinhHuy SORT,nguyenminhhuy,ai,ai_rewrite,NguyenMinhHuy_SORT_H12.cpp,1.0,True,NguyenMinhHuy,True,ASSIGNMENT_1795856785848,train,grp-00fee1b410db,19f47eec2e358ffc
+ppa-243,243,NguyenNgocQuynh_CK1_10.cpp,NguyenNgocQuynh CK1,nguyenngocquynh,ai,ai_rewrite,NguyenNgocQuynh_CK1_H12.cpp,0.9922,True,NguyenNgocQuynh,True,ASSIGNMENT_1795856785848,train,grp-f8f11901b8d3,8322e53d3cea68ff
+ppa-244,244,NguyenThiHuy_CK1_02.cpp,NguyenThiHuy CK1,nguyenthihuy,ai,ai_rewrite,NguyenThiHuy_CK1_H13.cpp,0.9438,True,NguyenThiHuy,True,ASSIGNMENT_1795856785848,train,grp-8ca1e756f5ff,794af8b6f46abe30
+ppa-245,245,NguyenThiSang_CK2_15.cpp,NguyenThiSang CK2,nguyenthisang,ai,ai_rewrite,NguyenThiSang_CK2_H14.cpp,0.9521,True,NguyenThiSang,True,ASSIGNMENT_1795856785848,train,grp-ba540c50a824,73a13bcef4957d1e
+ppa-247,247,NguyenVanPhuc_GK1_15.cpp,NguyenVanPhuc GK1,nguyenvanphuc,ai,ai_rewrite,NguyenVanPhuc_GK1_H12.cpp,0.9355,True,NguyenVanPhuc,True,ASSIGNMENT_1795856785848,train,grp-a05a0e44e24f,8cdb6d36e0243349
+ppa-248,248,NguyenVanVan_GK1_06.cpp,NguyenVanVan GK1,nguyenvanvan,ai,ai_rewrite,NguyenVanVan_GK1_H13.cpp,0.9384,True,NguyenVanVan,True,ASSIGNMENT_1795856785848,train,grp-a05a0e44e24f,599697e83f36c74c
+ppa-250,250,PhamDucVinh_GK3_12.cpp,PhamDucVinh GK3,phamducvinh,ai,ai_rewrite,PhamDucVinh_GK3_H18.cpp,0.9532,True,PhamDucVinh,True,ASSIGNMENT_1795856785848,train,grp-b1a2cbfaa218,7399243674788217
+ppa-253,253,TranDucCam_CK1_07.cpp,TranDucCam CK1,tranduccam,ai,ai_rewrite,TranDucCam_CK1_H14.cpp,0.9916,True,TranDucCam,True,ASSIGNMENT_1795856785848,train,grp-f8f11901b8d3,1a656d8d1d5edc2a
+ppa-254,254,TranDucThang_CK2_07.cpp,TranDucThang CK2,tranducthang,ai,ai_rewrite,TranDucThang_CK2_H15.cpp,0.9918,True,TranDucThang,True,ASSIGNMENT_1795856785848,train,grp-09cf0df1b1fd,df3b0801e54834be
+ppa-255,255,TranMinhNam_CK2_08.cpp,TranMinhNam CK2,tranminhnam,ai,ai_rewrite,TranMinhNam_CK2_H16.cpp,0.954,True,TranMinhNam,True,ASSIGNMENT_1795856785848,train,grp-06e0b630b6c6,32e024770c5d0b20
+ppa-256,256,TranQuocDuc_GK2_09.cpp,TranQuocDuc GK2,tranquocduc,ai,ai_rewrite,TranQuocDuc_GK2_H16.cpp,0.9363,False,,False,ASSIGNMENT_1795856785848,train,grp-80198d0ea000,c29f5b76635f9ecd
+ppa-257,257,TranThiNga_CK2_05.cpp,TranThiNga CK2,tranthinga,ai,ai_rewrite,TranThiNga_CK2_H17.cpp,0.9506,True,TranThiNga,True,ASSIGNMENT_1795856785848,train,grp-06e0b630b6c6,a94cdba224b22c65
+ppa-259,259,TranThiXuan_SORT_01.cpp,TranThiXuan SORT,tranthixuan,ai,ai_rewrite,TranThiXuan_SORT_H14.cpp,0.9807,True,TranThiXuan,True,ASSIGNMENT_1795856785848,train,grp-e8869dc064b3,19d57fbe24eed268
+ppa-261,261,TrinhQuocNam_CK1_09.cpp,TrinhQuocNam CK1,trinhquocnam,ai,ai_rewrite,TrinhQuocNam_CK1_H15.cpp,0.9406,False,,False,ASSIGNMENT_1795856785848,train,grp-93861e3c9637,7658b96fd67a02bc
+ppa-262,262,TrinhQuocNgoc_CK1_03.cpp,TrinhQuocNgoc CK1,trinhquocngoc,ai,ai_rewrite,TrinhQuocNgoc_CK1_H16.cpp,0.9911,True,TrinhQuocNgoc,True,ASSIGNMENT_1795856785848,train,grp-f8f11901b8d3,003ca0f2e2137729
+ppa-264,264,TrinhVanLan_CK1_11.cpp,TrinhVanLan CK1,trinhvanlan,ai,ai_rewrite,TrinhVanLan_CK1_H17.cpp,0.9438,True,TrinhVanLan,True,ASSIGNMENT_1795856785848,train,grp-4f4a8676bfee,e38ff1e14e660d87
+ppa-265,265,VuGiaLan_GK1_08.cpp,VuGiaLan GK1,vugialan,ai,ai_rewrite,VuGiaLan_GK1_H15.cpp,0.9384,True,VuGiaLan,True,ASSIGNMENT_1795856785848,train,grp-c138ed707a62,1ae37eddce858436
+ppa-266,266,VuMinhHuy_CK1_04.cpp,VuMinhHuy CK1,vuminhhuy,ai,ai_rewrite,VuMinhHuy_CK1_H18.cpp,0.9672,True,VuMinhHuy,True,ASSIGNMENT_1795856785848,train,grp-cf12a02d9ac8,deca48e3716d464d
+ppa-267,267,VuNgocHieu_CK2_03.cpp,VuNgocHieu CK2,vungochieu,ai,ai_rewrite,VuNgocHieu_CK2_H18.cpp,0.9914,True,VuNgocHieu,True,ASSIGNMENT_1795856785848,train,grp-09cf0df1b1fd,0d238fd1ab070ff6
+ppa-413,413,CaoQuocDong_CK3_10.cpp,CaoQuocDong CK3,caoquocdong,ai,ai_rewrite,CaoQuocDong_CK3_H30.cpp,0.9959,True,CaoQuocDong,True,ASSIGNMENT_1795858565384,train,grp-cea00a6cb37b,873a55ecb1db886f
+ppa-417,417,DangMinhVinh_CK3_07.cpp,DangMinhVinh CK3,dangminhvinh,ai,ai_rewrite,DangMinhVinh_CK3_H31.cpp,0.9956,True,DangMinhVinh,True,ASSIGNMENT_1795858565384,train,grp-cea00a6cb37b,6536c53b8514f0b7
+ppa-421,421,DinhHoangSon_CK3_03.cpp,DinhHoangSon CK3,dinhhoangson,ai,ai_rewrite,DinhHoangSon_CK3_H32.cpp,0.9954,True,DinhHoangSon,True,ASSIGNMENT_1795858565384,train,grp-cea00a6cb37b,c6daabfa687ee3d4
+ppa-445,445,LuuVanLinh_GK1_04.cpp,LuuVanLinh GK1,luuvanlinh,ai,ai_rewrite,LuuVanLinh_GK1_H35.cpp,0.9623,True,LuuVanLinh,True,ASSIGNMENT_1795858565384,train,grp-b1ce377c8f94,041b0c19dd212efa
+ppa-452,452,MaiHoangSon_CK3_11.cpp,MaiHoangSon CK3,maihoangson,ai,ai_rewrite,MaiHoangSon_CK3_H36.cpp,0.9393,True,MaiHoangSon,True,ASSIGNMENT_1795858565384,train,grp-613be3773813,371119a43c2e9b2a
+ppa-466,466,NgoVanDiep_CK3_01.cpp,NgoVanDiep CK3,ngovandiep,ai,ai_rewrite,NgoVanDiep_CK3_H38.cpp,0.9431,True,NgoVanDiep,True,ASSIGNMENT_1795858565384,train,grp-cc1e71cc7de0,9255814fa281f8a9
+ppa-477,477,NguyenThiHuong_CK3_08.cpp,NguyenThiHuong CK3,nguyenthihuong,ai,ai_rewrite,NguyenThiHuong_CK3_H41.cpp,0.9432,True,NguyenThiHuong,True,ASSIGNMENT_1795858565384,train,grp-613be3773813,d69160f8b608ede4
+ppa-485,485,PhamGiaManh_CK3_12.cpp,PhamGiaManh CK3,phamgiamanh,ai,ai_rewrite,PhamGiaManh_CK3_H42.cpp,0.9608,True,PhamGiaManh,True,ASSIGNMENT_1795858565384,train,grp-cea00a6cb37b,6e685d85199852b3
+ppa-486,486,PhamNgocManh_CK3_09.cpp,PhamNgocManh CK3,phamngocmanh,ai,ai_rewrite,PhamNgocManh_CK3_H43.cpp,0.9363,False,,False,ASSIGNMENT_1795858565384,train,grp-cc1e71cc7de0,3d19aed43193ccfc
+ppa-498,498,TrinhMinhNgoc_CK3_04.cpp,TrinhMinhNgoc CK3,trinhminhngoc,ai,ai_rewrite,TrinhMinhNgoc_CK3_H45.cpp,0.9609,True,TrinhMinhNgoc,True,ASSIGNMENT_1795858565384,train,grp-6d6ec299cbc8,52a5ac785b6e408e
+ppa-269,269,BuiGiaNhung_GK2_H01.cpp,BuiGiaNhung GK2 H01,buigianhung,human,human_unpaired,,0.0,True,BuiGiaNhung,True,ASSIGNMENT_1795857382337,train,grp-cf0ba1ba40e0,cf5eb1b87e339989
+ppa-270,270,DangHoangPhong_CK2_H02.cpp,DangHoangPhong CK2 H02,danghoangphong,human,human_unpaired,,0.0,True,DangHoangPhong,True,ASSIGNMENT_1795857382337,train,grp-3a65f102258f,efc54286a303742e
+ppa-271,271,DuongGiaPhuong_CK1_H02.cpp,DuongGiaPhuong CK1 H02,duonggiaphuong,human,human_unpaired,,0.0,True,DuongGiaPhuong,True,ASSIGNMENT_1795857382337,train,grp-a811a2883320,fff5fbc8da0a3360
+ppa-272,272,HoangMinhThu_CK2_H03.cpp,HoangMinhThu CK2 H03,hoangminhthu,human,human_unpaired,,0.0,True,HoangMinhThu,True,ASSIGNMENT_1795857382337,train,grp-3680e1e09eea,b63b918270eec47b
+ppa-274,274,NgoHoangPhong_CK1_H01.cpp,NgoHoangPhong CK1 H01,ngohoangphong,human,human_unpaired,,0.0,True,NgoHoangPhong,True,ASSIGNMENT_1795857382337,train,grp-a96a5bccf40d,1f58e0a9f7989de3
+ppa-275,275,NguyenDucPhuc_GK2_H03.cpp,NguyenDucPhuc GK2 H03,nguyenducphuc,human,human_unpaired,,0.0,True,NguyenDucPhuc,True,ASSIGNMENT_1795857382337,train,grp-708ae5dda41d,29af139811fd7281
+ppa-277,277,NguyenGiaThang_CK2_H01.cpp,NguyenGiaThang CK2 H01,nguyengiathang,human,human_unpaired,,0.0,True,NguyenGiaThang,True,ASSIGNMENT_1795857382337,train,grp-73882184a22b,97126d8c15b124ff
+ppa-278,278,NguyenNgocYen_GK3_H02.cpp,NguyenNgocYen GK3 H02,nguyenngocyen,human,human_unpaired,,0.0,True,NguyenNgocYen,True,ASSIGNMENT_1795857382337,train,grp-b953c05fddc1,a6f18f882341b4ff
+ppa-279,279,NguyenThanhTrang_CK3_H02.cpp,NguyenThanhTrang CK3 H02,nguyenthanhtrang,human,human_unpaired,,0.0,True,NguyenThanhTrang,True,ASSIGNMENT_1795857382337,train,grp-e7b04f476c77,d15c3032165f9aed
+ppa-283,283,TranQuocNghia_GK1_H01.cpp,TranQuocNghia GK1 H01,tranquocnghia,human,human_unpaired,,0.0,True,TranQuocNghia,True,ASSIGNMENT_1795857382337,train,grp-360b224a7bcc,787202466b78f5aa
+ppa-284,284,TrinhHoangSang_CK3_H03.cpp,TrinhHoangSang CK3 H03,trinhhoangsang,human,human_unpaired,,0.0,True,TrinhHoangSang,True,ASSIGNMENT_1795857382337,train,grp-b6e9a294b986,4347b61b2e3768b4
+ppa-286,286,BuiGiaNhung_GK2_H01.cpp,BuiGiaNhung GK2 H01,buigianhung,human,human_unpaired,,0.0,True,BuiGiaNhung,True,ASSIGNMENT_1795858083027,train,grp-cf0ba1ba40e0,a018043c481125e8
+ppa-287,287,BuiMinhHong_CK1_H04.cpp,BuiMinhHong CK1 H04,buiminhhong,human,human_original,BuiMinhHong_CK1_05.cpp,0.9436,True,BuiMinhHong,True,ASSIGNMENT_1795858083027,train,grp-0cf836c01cea,cbaa37e9900d6298
+ppa-289,289,BuiThanhBao_CK2_H04.cpp,BuiThanhBao CK2 H04,buithanhbao,human,human_original,BuiThanhBao_CK2_01.cpp,0.954,True,BuiThanhBao,True,ASSIGNMENT_1795858083027,train,grp-ba540c50a824,1ebc6cfdd151bd27
+ppa-292,292,CaoMinhDiep_GK2_H06.cpp,CaoMinhDiep GK2 H06,caominhdiep,human,human_original,CaoMinhDiep_GK2_14.cpp,0.9935,False,,False,ASSIGNMENT_1795858083027,train,grp-8bd3efe37338,844cd523f7704c0d
+ppa-293,293,CaoNgocManh_SORT_H04.cpp,CaoNgocManh SORT H04,caongocmanh,human,human_original,CaoNgocManh_SORT_09.cpp,0.991,True,CaoNgocManh,True,ASSIGNMENT_1795858083027,train,grp-c97669cd4220,3bc44591dfbdc7d3
+ppa-294,294,CaoQuocDong_CK3_H30.cpp,CaoQuocDong CK3 H30,caoquocdong,human,human_original,CaoQuocDong_CK3_10.cpp,0.9959,True,CaoQuocDong,True,ASSIGNMENT_1795858083027,train,grp-cea00a6cb37b,72324396fe2d45e5
+ppa-295,295,CaoThiKien_GK1_H04.cpp,CaoThiKien GK1 H04,caothikien,human,human_original,CaoThiKien_GK1_11.cpp,0.9328,True,CaoThiKien,True,ASSIGNMENT_1795858083027,train,grp-c138ed707a62,808264b969c537cb
+ppa-296,296,CaoVanYen_GK3_H05.cpp,CaoVanYen GK3 H05,caovanyen,human,human_original,CaoVanYen_GK3_10.cpp,0.9853,True,CaoVanYen,True,ASSIGNMENT_1795858083027,train,grp-b1a2cbfaa218,aa4e6af023a03d59
+ppa-297,297,DangHoangPhong_CK2_H02.cpp,DangHoangPhong CK2 H02,danghoangphong,human,human_unpaired,,0.0,True,DangHoangPhong,True,ASSIGNMENT_1795858083027,train,grp-3a65f102258f,47bd4714965e6b79
+ppa-299,299,DangMinhVinh_CK3_H31.cpp,DangMinhVinh CK3 H31,dangminhvinh,human,human_original,DangMinhVinh_CK3_07.cpp,0.9956,True,DangMinhVinh,True,ASSIGNMENT_1795858083027,train,grp-cea00a6cb37b,5864ee7b69656167
+ppa-303,303,DinhHoangSon_CK3_H32.cpp,DinhHoangSon CK3 H32,dinhhoangson,human,human_original,DinhHoangSon_CK3_03.cpp,0.9954,True,DinhHoangSon,True,ASSIGNMENT_1795858083027,train,grp-cea00a6cb37b,14ea9e87e355ab32
+ppa-304,304,DinhHuuTrang_GK1_H05.cpp,DinhHuuTrang GK1 H05,dinhhuutrang,human,human_original,DinhHuuTrang_GK1_14.cpp,0.9906,False,,False,ASSIGNMENT_1795858083027,train,grp-0b2327d95ef1,aa8faafa76cd84a1
+ppa-306,306,DoThiNga_SORT_H06.cpp,DoThiNga SORT H06,dothinga,human,human_original,DoThiNga_SORT_05.cpp,1.0,True,DoThiNga,True,ASSIGNMENT_1795858083027,train,grp-8d6f84384c82,2d40a0962df5ad61
+ppa-307,307,DuongDucDiep_GK2_H10.cpp,DuongDucDiep GK2 H10,duongducdiep,human,human_original,DuongDucDiep_GK2_04.cpp,0.9722,True,DuongDucDiep,True,ASSIGNMENT_1795858083027,train,grp-2bab3cc7f0ee,c4a3426e534d99af
+ppa-308,308,DuongGiaPhuong_CK1_H02.cpp,DuongGiaPhuong CK1 H02,duonggiaphuong,human,human_unpaired,,0.0,True,DuongGiaPhuong,True,ASSIGNMENT_1795858083027,train,grp-a811a2883320,6f39882cee907b5c
+ppa-309,309,DuongHoangYen_CK1_H05.cpp,DuongHoangYen CK1 H05,duonghoangyen,human,human_original,DuongHoangYen_CK1_01.cpp,0.9479,True,DuongHoangYen,True,ASSIGNMENT_1795858083027,train,grp-93861e3c9637,7f807ad464a23e4a
+ppa-311,311,DuongVanDiep_GK1_H06.cpp,DuongVanDiep GK1 H06,duongvandiep,human,human_original,DuongVanDiep_GK1_02.cpp,0.9328,True,DuongVanDiep,True,ASSIGNMENT_1795858083027,train,grp-a05a0e44e24f,4bafc3b62b66ecd5
+ppa-313,313,HoangHoangLien_CK1_H06.cpp,HoangHoangLien CK1 H06,hoanghoanglien,human,human_original,HoangHoangLien_CK1_08.cpp,0.9481,True,HoangHoangLien,True,ASSIGNMENT_1795858083027,train,grp-4f4a8676bfee,14ec06ef170483fc
+ppa-314,314,HoangMinhThu_CK2_H03.cpp,HoangMinhThu CK2 H03,hoangminhthu,human,human_unpaired,,0.0,True,HoangMinhThu,True,ASSIGNMENT_1795858083027,train,grp-3680e1e09eea,8b0c9a6d5edfe3f9
+ppa-315,315,HoangVanHuy_CK1_H07.cpp,HoangVanHuy CK1 H07,hoangvanhuy,human,human_original,HoangVanHuy_CK1_13.cpp,0.9339,True,HoangVanHuy,True,ASSIGNMENT_1795858083027,train,grp-8ca1e756f5ff,47c3e42509bfb5ff
+ppa-316,316,HoNgocPhuc_GK3_H07.cpp,HoNgocPhuc GK3 H07,hongocphuc,human,human_original,HoNgocPhuc_GK3_03.cpp,0.9823,True,HoNgocPhuc,True,ASSIGNMENT_1795858083027,train,grp-b1a2cbfaa218,f2fc899273e41cbf
+ppa-317,317,HoQuocTuan_CK1_H08.cpp,HoQuocTuan CK1 H08,hoquoctuan,human,human_original,HoQuocTuan_CK1_06.cpp,0.9481,True,HoQuocTuan,True,ASSIGNMENT_1795858083027,train,grp-8ca1e756f5ff,687d07c3caa44ea7
+ppa-318,318,HoThanhSon_GK1_H07.cpp,HoThanhSon GK1 H07,hothanhson,human,human_original,HoThanhSon_GK1_01.cpp,0.9452,True,HoThanhSon,True,ASSIGNMENT_1795858083027,train,grp-0748e1e73543,dc9ff451503994f2
+ppa-320,320,LeMinhLong_GK3_H08.cpp,LeMinhLong GK3 H08,leminhlong,human,human_original,LeMinhLong_GK3_04.cpp,0.9524,True,LeMinhLong,True,ASSIGNMENT_1795858083027,train,grp-56c585186752,5a1f673c31845850
+ppa-321,321,LeMinhTuan_CK2_H05.cpp,LeMinhTuan CK2 H05,leminhtuan,human,human_original,LeMinhTuan_CK2_02.cpp,0.9506,True,LeMinhTuan,True,ASSIGNMENT_1795858083027,train,grp-ba540c50a824,187d5380c0a24dc7
+ppa-323,323,LeNgocTrang_CK1_H09.cpp,LeNgocTrang CK1 H09,lengoctrang,human,human_original,LeNgocTrang_CK1_12.cpp,0.9669,True,LeNgocTrang,True,ASSIGNMENT_1795858083027,train,grp-f8f11901b8d3,5000d6701576213d
+ppa-325,325,LeThanhBich_GK1_H08.cpp,LeThanhBich GK1 H08,lethanhbich,human,human_original,LeThanhBich_GK1_05.cpp,0.94,True,LeThanhBich,True,ASSIGNMENT_1795858083027,train,grp-74d39611e940,2ecb9a30f0724833
+ppa-327,327,LuuNgocNga_CK2_H06.cpp,LuuNgocNga CK2 H06,luungocnga,human,human_original,LuuNgocNga_CK2_13.cpp,0.9483,True,LuuNgocNga,True,ASSIGNMENT_1795858083027,train,grp-ba540c50a824,6a76227e78769770
+ppa-328,328,LuuQuocCuong_GK1_H09.cpp,LuuQuocCuong GK1 H09,luuquoccuong,human,human_original,LuuQuocCuong_GK1_13.cpp,0.9297,True,LuuQuocCuong,True,ASSIGNMENT_1795858083027,train,grp-a05a0e44e24f,b2b4e80bbd71f5aa
+ppa-329,329,LuuThiDiep_GK3_H09.cpp,LuuThiDiep GK3 H09,luuthidiep,human,human_original,LuuThiDiep_GK3_07.cpp,0.9832,True,LuuThiDiep,True,ASSIGNMENT_1795858083027,train,grp-b1a2cbfaa218,01dd0a5fb9a76eb3
+ppa-330,330,LuuVanLinh_GK1_H35.cpp,LuuVanLinh GK1 H35,luuvanlinh,human,human_original,LuuVanLinh_GK1_04.cpp,0.9623,True,LuuVanLinh,True,ASSIGNMENT_1795858083027,train,grp-b1ce377c8f94,e4e0f8ec17cf46a9
+ppa-331,331,LyDucDong_CK2_H07.cpp,LyDucDong CK2 H07,lyducdong,human,human_original,LyDucDong_CK2_10.cpp,0.9923,True,LyDucDong,True,ASSIGNMENT_1795858083027,train,grp-09cf0df1b1fd,15e51495ccc6b887
+ppa-334,334,LyThiManh_CK2_H08.cpp,LyThiManh CK2 H08,lythimanh,human,human_original,LyThiManh_CK2_11.cpp,0.9506,True,LyThiManh,True,ASSIGNMENT_1795858083027,train,grp-06e0b630b6c6,59be93b52a1aa599
+ppa-337,337,MaiHoangSon_CK3_H36.cpp,MaiHoangSon CK3 H36,maihoangson,human,human_original,MaiHoangSon_CK3_11.cpp,0.9393,True,MaiHoangSon,True,ASSIGNMENT_1795858083027,train,grp-613be3773813,472ecc96dd1ffe8f
+ppa-338,338,MaiMinhThu_GK2_H15.cpp,MaiMinhThu GK2 H15,maiminhthu,human,human_original,MaiMinhThu_GK2_01.cpp,0.945,True,MaiMinhThu,True,ASSIGNMENT_1795858083027,train,grp-80198d0ea000,3b69f6612704f44d
+ppa-340,340,MaiNgocHuy_CK1_H11.cpp,MaiNgocHuy CK1 H11,maingochuy,human,human_original,MaiNgocHuy_CK1_15.cpp,0.9456,True,MaiNgocHuy,True,ASSIGNMENT_1795858083027,train,grp-8ca1e756f5ff,7e6ea4a5fd8f51a0
+ppa-342,342,MaiQuocNgoc_GK3_H10.cpp,MaiQuocNgoc GK3 H10,maiquocngoc,human,human_original,MaiQuocNgoc_GK3_05.cpp,0.9238,True,MaiQuocNgoc,True,ASSIGNMENT_1795858083027,train,grp-d3c85236c9cf,d977f49130be82f6
+ppa-343,343,MaiThanhQuynh_CK2_H09.cpp,MaiThanhQuynh CK2 H09,maithanhquynh,human,human_original,MaiThanhQuynh_CK2_12.cpp,0.9696,True,MaiThanhQuynh,True,ASSIGNMENT_1795858083027,train,grp-09cf0df1b1fd,661401ca255c3ae1
+ppa-345,345,NgoHoangPhong_CK1_H01.cpp,NgoHoangPhong CK1 H01,ngohoangphong,human,human_unpaired,,0.0,True,NgoHoangPhong,True,ASSIGNMENT_1795858083027,train,grp-a96a5bccf40d,bd4c395699e453c4
+ppa-346,346,NgoMinhSang_SORT_H10.cpp,NgoMinhSang SORT H10,ngominhsang,human,human_original,NgoMinhSang_SORT_07.cpp,1.0,True,NgoMinhSang,True,ASSIGNMENT_1795858083027,train,grp-6006c0f14cbc,f68bb4c06bafb648
+ppa-347,347,NgoMinhUyen_GK3_H12.cpp,NgoMinhUyen GK3 H12,ngominhuyen,human,human_original,NgoMinhUyen_GK3_08.cpp,0.9321,True,NgoMinhUyen,True,ASSIGNMENT_1795858083027,train,grp-87fb07e9db21,5f754d0bcbf895e4
+ppa-349,349,NgoThanhLien_SORT_H11.cpp,NgoThanhLien SORT H11,ngothanhlien,human,human_original,NgoThanhLien_SORT_02.cpp,0.9902,True,NgoThanhLien,True,ASSIGNMENT_1795858083027,train,grp-c0f9be8fdb7b,8b45870b0e3013f8
+ppa-350,350,NgoThanhNgoc_GK3_H14.cpp,NgoThanhNgoc GK3 H14,ngothanhngoc,human,human_original,NgoThanhNgoc_GK3_11.cpp,0.9218,True,NgoThanhNgoc,True,ASSIGNMENT_1795858083027,train,grp-87fb07e9db21,047463ab61d08342
+ppa-351,351,NgoThiHieu_CK2_H10.cpp,NgoThiHieu CK2 H10,ngothihieu,human,human_original,NgoThiHieu_CK2_09.cpp,0.9484,False,,False,ASSIGNMENT_1795858083027,train,grp-ba540c50a824,7422777bed9fbb69
+ppa-352,352,NgoVanDiep_CK3_H38.cpp,NgoVanDiep CK3 H38,ngovandiep,human,human_original,NgoVanDiep_CK3_01.cpp,0.9431,True,NgoVanDiep,True,ASSIGNMENT_1795858083027,train,grp-cc1e71cc7de0,4c18da5c7075b2ac
+ppa-354,354,NguyenDucLien_CK2_H11.cpp,NguyenDucLien CK2 H11,nguyenduclien,human,human_original,NguyenDucLien_CK2_04.cpp,0.9696,True,NguyenDucLien,True,ASSIGNMENT_1795858083027,train,grp-140ba903bc07,b1ff8df527987314
+ppa-355,355,NguyenDucPhuc_GK2_H03.cpp,NguyenDucPhuc GK2 H03,nguyenducphuc,human,human_unpaired,,0.0,True,NguyenDucPhuc,True,ASSIGNMENT_1795858083027,train,grp-708ae5dda41d,da2cd36588d72e54
+ppa-358,358,NguyenGiaThang_CK2_H01.cpp,NguyenGiaThang CK2 H01,nguyengiathang,human,human_unpaired,,0.0,True,NguyenGiaThang,True,ASSIGNMENT_1795858083027,train,grp-73882184a22b,17d671e0d56eb81c
+ppa-359,359,NguyenHoangHuong_CK2_H12.cpp,NguyenHoangHuong CK2 H12,nguyenhoanghuong,human,human_original,NguyenHoangHuong_CK2_06.cpp,0.954,True,NguyenHoangHuong,True,ASSIGNMENT_1795858083027,train,grp-ba540c50a824,3067454cb3710fbd
+ppa-361,361,NguyenHuuDiep_GK1_H11.cpp,NguyenHuuDiep GK1 H11,nguyenhuudiep,human,human_unpaired,NguyenHuuDiep_GK1_09.cpp,0.867,False,,False,ASSIGNMENT_1795858083027,train,grp-0748e1e73543,4b183dd66261284c
+ppa-363,363,NguyenMinhDung_CK2_H13.cpp,NguyenMinhDung CK2 H13,nguyenminhdung,human,human_original,NguyenMinhDung_CK2_14.cpp,0.9927,False,,False,ASSIGNMENT_1795858083027,train,grp-140ba903bc07,27cd849ee397d162
+ppa-364,364,NguyenMinhHuy_SORT_H12.cpp,NguyenMinhHuy SORT H12,nguyenminhhuy,human,human_original,NguyenMinhHuy_SORT_08.cpp,1.0,True,NguyenMinhHuy,True,ASSIGNMENT_1795858083027,train,grp-00fee1b410db,90c24252a2f65657
+ppa-365,365,NguyenNgocQuynh_CK1_H12.cpp,NguyenNgocQuynh CK1 H12,nguyenngocquynh,human,human_original,NguyenNgocQuynh_CK1_10.cpp,0.9922,True,NguyenNgocQuynh,True,ASSIGNMENT_1795858083027,train,grp-f8f11901b8d3,a83b965b83663fe4
+ppa-366,366,NguyenNgocYen_GK3_H02.cpp,NguyenNgocYen GK3 H02,nguyenngocyen,human,human_unpaired,,0.0,True,NguyenNgocYen,True,ASSIGNMENT_1795858083027,train,grp-b953c05fddc1,11ebd872f15ac72f
+ppa-368,368,NguyenThanhTrang_CK3_H02.cpp,NguyenThanhTrang CK3 H02,nguyenthanhtrang,human,human_unpaired,,0.0,True,NguyenThanhTrang,True,ASSIGNMENT_1795858083027,train,grp-e7b04f476c77,83860d38060ffb82
+ppa-370,370,NguyenThiHuong_CK3_H41.cpp,NguyenThiHuong CK3 H41,nguyenthihuong,human,human_original,NguyenThiHuong_CK3_08.cpp,0.9432,True,NguyenThiHuong,True,ASSIGNMENT_1795858083027,train,grp-613be3773813,6ed5bab63d04d2a2
+ppa-371,371,NguyenThiHuy_CK1_H13.cpp,NguyenThiHuy CK1 H13,nguyenthihuy,human,human_original,NguyenThiHuy_CK1_02.cpp,0.9438,True,NguyenThiHuy,True,ASSIGNMENT_1795858083027,train,grp-8ca1e756f5ff,b2128a43b2394714
+ppa-372,372,NguyenThiSang_CK2_H14.cpp,NguyenThiSang CK2 H14,nguyenthisang,human,human_original,NguyenThiSang_CK2_15.cpp,0.9521,True,NguyenThiSang,True,ASSIGNMENT_1795858083027,train,grp-ba540c50a824,a9cae52d45446c38
+ppa-374,374,NguyenVanPhuc_GK1_H12.cpp,NguyenVanPhuc GK1 H12,nguyenvanphuc,human,human_original,NguyenVanPhuc_GK1_15.cpp,0.9355,True,NguyenVanPhuc,True,ASSIGNMENT_1795858083027,train,grp-a05a0e44e24f,fdbb8a917daac8f6
+ppa-376,376,NguyenVanVan_GK1_H13.cpp,NguyenVanVan GK1 H13,nguyenvanvan,human,human_original,NguyenVanVan_GK1_06.cpp,0.9384,True,NguyenVanVan,True,ASSIGNMENT_1795858083027,train,grp-a05a0e44e24f,3d9bca1d8ad16680
+ppa-378,378,PhamDucVinh_GK3_H18.cpp,PhamDucVinh GK3 H18,phamducvinh,human,human_original,PhamDucVinh_GK3_12.cpp,0.9532,True,PhamDucVinh,True,ASSIGNMENT_1795858083027,train,grp-b1a2cbfaa218,c823174dbd7db735
+ppa-379,379,PhamGiaManh_CK3_H42.cpp,PhamGiaManh CK3 H42,phamgiamanh,human,human_original,PhamGiaManh_CK3_12.cpp,0.9608,True,PhamGiaManh,True,ASSIGNMENT_1795858083027,train,grp-cea00a6cb37b,6644a39ca1d37325
+ppa-380,380,PhamNgocManh_CK3_H43.cpp,PhamNgocManh CK3 H43,phamngocmanh,human,human_original,PhamNgocManh_CK3_09.cpp,0.9363,False,,False,ASSIGNMENT_1795858083027,train,grp-cc1e71cc7de0,4b9291eaa816fd6f
+ppa-385,385,TranDucCam_CK1_H14.cpp,TranDucCam CK1 H14,tranduccam,human,human_original,TranDucCam_CK1_07.cpp,0.9916,True,TranDucCam,True,ASSIGNMENT_1795858083027,train,grp-f8f11901b8d3,e04509718c75c539
+ppa-386,386,TranDucThang_CK2_H15.cpp,TranDucThang CK2 H15,tranducthang,human,human_original,TranDucThang_CK2_07.cpp,0.9918,True,TranDucThang,True,ASSIGNMENT_1795858083027,train,grp-09cf0df1b1fd,2e3d0c1242c2f76c
+ppa-387,387,TranMinhNam_CK2_H16.cpp,TranMinhNam CK2 H16,tranminhnam,human,human_original,TranMinhNam_CK2_08.cpp,0.954,True,TranMinhNam,True,ASSIGNMENT_1795858083027,train,grp-06e0b630b6c6,780316b5c42613f7
+ppa-388,388,TranQuocDuc_GK2_H16.cpp,TranQuocDuc GK2 H16,tranquocduc,human,human_original,TranQuocDuc_GK2_09.cpp,0.9363,False,,False,ASSIGNMENT_1795858083027,train,grp-80198d0ea000,b165ed3b92a65d0d
+ppa-389,389,TranQuocNghia_GK1_H01.cpp,TranQuocNghia GK1 H01,tranquocnghia,human,human_unpaired,,0.0,True,TranQuocNghia,True,ASSIGNMENT_1795858083027,train,grp-360b224a7bcc,9d3f93bbd1a1a137
+ppa-390,390,TranThiNga_CK2_H17.cpp,TranThiNga CK2 H17,tranthinga,human,human_original,TranThiNga_CK2_05.cpp,0.9506,True,TranThiNga,True,ASSIGNMENT_1795858083027,train,grp-06e0b630b6c6,c97d980f96af5e8b
+ppa-392,392,TranThiXuan_SORT_H14.cpp,TranThiXuan SORT H14,tranthixuan,human,human_original,TranThiXuan_SORT_01.cpp,0.9807,True,TranThiXuan,True,ASSIGNMENT_1795858083027,train,grp-e8869dc064b3,5df9200ac652c647
+ppa-393,393,TrinhHoangSang_CK3_H03.cpp,TrinhHoangSang CK3 H03,trinhhoangsang,human,human_unpaired,,0.0,True,TrinhHoangSang,True,ASSIGNMENT_1795858083027,train,grp-b6e9a294b986,93e10dbf82926d49
+ppa-395,395,TrinhMinhNgoc_CK3_H45.cpp,TrinhMinhNgoc CK3 H45,trinhminhngoc,human,human_original,TrinhMinhNgoc_CK3_04.cpp,0.9609,True,TrinhMinhNgoc,True,ASSIGNMENT_1795858083027,train,grp-6d6ec299cbc8,fde0712a2bfb61bd
+ppa-396,396,TrinhQuocNam_CK1_H15.cpp,TrinhQuocNam CK1 H15,trinhquocnam,human,human_original,TrinhQuocNam_CK1_09.cpp,0.9406,False,,False,ASSIGNMENT_1795858083027,train,grp-93861e3c9637,c107b3836c41dfa6
+ppa-397,397,TrinhQuocNgoc_CK1_H16.cpp,TrinhQuocNgoc CK1 H16,trinhquocngoc,human,human_original,TrinhQuocNgoc_CK1_03.cpp,0.9911,True,TrinhQuocNgoc,True,ASSIGNMENT_1795858083027,train,grp-f8f11901b8d3,814a5bc1eb29a501
+ppa-399,399,TrinhVanLan_CK1_H17.cpp,TrinhVanLan CK1 H17,trinhvanlan,human,human_original,TrinhVanLan_CK1_11.cpp,0.9438,True,TrinhVanLan,True,ASSIGNMENT_1795858083027,train,grp-4f4a8676bfee,cc547255de9febb4
+ppa-400,400,VuGiaLan_GK1_H15.cpp,VuGiaLan GK1 H15,vugialan,human,human_original,VuGiaLan_GK1_08.cpp,0.9384,True,VuGiaLan,True,ASSIGNMENT_1795858083027,train,grp-c138ed707a62,884b30cfe4e07ca3
+ppa-401,401,VuMinhHuy_CK1_H18.cpp,VuMinhHuy CK1 H18,vuminhhuy,human,human_original,VuMinhHuy_CK1_04.cpp,0.9672,True,VuMinhHuy,True,ASSIGNMENT_1795858083027,train,grp-cf12a02d9ac8,65c92ef1ebadccdc
+ppa-402,402,VuNgocHieu_CK2_H18.cpp,VuNgocHieu CK2 H18,vungochieu,human,human_original,VuNgocHieu_CK2_03.cpp,0.9914,True,VuNgocHieu,True,ASSIGNMENT_1795858083027,train,grp-09cf0df1b1fd,e85c5bf52655c242
+ppa-187,187,CaoGiaBich_GK3_09.cpp,CaoGiaBich GK3,caogiabich,ai,ai_rewrite,CaoGiaBich_GK3_H04.cpp,0.9182,False,,False,ASSIGNMENT_1795856785848,val,grp-f686f697d230,19fecf2e5ff8d088
+ppa-212,212,LeQuocHuy_SORT_11.cpp,LeQuocHuy SORT,lequochuy,ai,ai_rewrite,LeQuocHuy_SORT_H08.cpp,1.0,True,LeQuocHuy,True,ASSIGNMENT_1795856785848,val,grp-ddefc6109a5c,75c36397a0a7d631
+ppa-214,214,LuuNgocCuong_CK1_14.cpp,LuuNgocCuong CK1,luungoccuong,ai,ai_rewrite,LuuNgocCuong_CK1_H10.cpp,0.9926,False,,False,ASSIGNMENT_1795856785848,val,grp-475d1a475dc4,59fd6e5ee54c64d7
+ppa-229,229,MaiThiTuan_GK3_06.cpp,MaiThiTuan GK3,maithituan,ai,ai_rewrite,MaiThiTuan_GK3_H11.cpp,0.9321,True,MaiThiTuan,True,ASSIGNMENT_1795856785848,val,grp-51524bcc4b62,bc201799f496d2e8
+ppa-232,232,NgoNgocTuan_GK3_01.cpp,NgoNgocTuan GK3,ngongoctuan,ai,ai_rewrite,NgoNgocTuan_GK3_H13.cpp,0.9336,True,NgoNgocTuan,True,ASSIGNMENT_1795856785848,val,grp-f686f697d230,52021fd6be0c0c4a
+ppa-237,237,NguyenGiaLong_GK3_15.cpp,NguyenGiaLong GK3,nguyengialong,ai,ai_rewrite,NguyenGiaLong_GK3_H15.cpp,0.9286,True,NguyenGiaLong,True,ASSIGNMENT_1795856785848,val,grp-51524bcc4b62,c24579f7efde913d
+ppa-246,246,NguyenVanBao_GK3_13.cpp,NguyenVanBao GK3,nguyenvanbao,ai,ai_rewrite,NguyenVanBao_GK3_H16.cpp,0.9176,True,NguyenVanBao,True,ASSIGNMENT_1795856785848,val,grp-51524bcc4b62,5c2cd33164a9d2d1
+ppa-249,249,PhamDucNam_GK3_02.cpp,PhamDucNam GK3,phamducnam,ai,ai_rewrite,PhamDucNam_GK3_H17.cpp,0.9218,True,PhamDucNam,True,ASSIGNMENT_1795856785848,val,grp-51524bcc4b62,34d2cf8ecc5ed5ec
+ppa-252,252,TaDucNghia_SORT_06.cpp,TaDucNghia SORT,taducnghia,ai,ai_rewrite,TaDucNghia_SORT_H13.cpp,1.0,True,TaDucNghia,True,ASSIGNMENT_1795856785848,val,grp-2a6447cbb55e,c064fbb2cb0d4900
+ppa-260,260,TrinhHuuBich_SORT_04.cpp,TrinhHuuBich SORT,trinhhuubich,ai,ai_rewrite,TrinhHuuBich_SORT_H15.cpp,1.0,True,TrinhHuuBich,True,ASSIGNMENT_1795856785848,val,grp-ca88a854baf0,f1d73e8286656bcf
+ppa-435,435,HoVanSon_CK3_13.cpp,HoVanSon CK3,hovanson,ai,ai_rewrite,HoVanSon_CK3_H34.cpp,0.9366,True,HoVanSon,True,ASSIGNMENT_1795858565384,val,grp-e735c11ed132,a51b0b526e818869
+ppa-467,467,NgoVanUyen_CK3_06.cpp,NgoVanUyen CK3,ngovanuyen,ai,ai_rewrite,NgoVanUyen_CK3_H39.cpp,0.9432,True,NgoVanUyen,True,ASSIGNMENT_1795858565384,val,grp-e735c11ed132,69b01c3be7bab4ca
+ppa-473,473,NguyenHuuVan_CK3_02.cpp,NguyenHuuVan CK3,nguyenhuuvan,ai,ai_rewrite,NguyenHuuVan_CK3_H40.cpp,0.9393,True,NguyenHuuVan,True,ASSIGNMENT_1795858565384,val,grp-e735c11ed132,92ef92a245d56a42
+ppa-488,488,PhamThiLinh_CK3_14.cpp,PhamThiLinh CK3,phamthilinh,ai,ai_rewrite,PhamThiLinh_CK3_H44.cpp,0.9966,False,,False,ASSIGNMENT_1795858565384,val,grp-30d28dce9e70,4e2183728b172ee1
+ppa-506,506,VuQuocVan_CK3_15.cpp,VuQuocVan CK3,vuquocvan,ai,ai_rewrite,VuQuocVan_CK3_H46.cpp,0.9409,True,VuQuocVan,True,ASSIGNMENT_1795858565384,val,grp-e735c11ed132,66163a67368d6bf1
+ppa-273,273,LeMinhUyen_GK1_H03.cpp,LeMinhUyen GK1 H03,leminhuyen,human,human_unpaired,,0.0,True,LeMinhUyen,True,ASSIGNMENT_1795857382337,val,grp-c13534d49d13,129ffdabcf4eba4a
+ppa-276,276,NguyenGiaNgoc_GK3_H03.cpp,NguyenGiaNgoc GK3 H03,nguyengiangoc,human,human_unpaired,,0.0,True,NguyenGiaNgoc,True,ASSIGNMENT_1795857382337,val,grp-6f7a204b6e5a,af9d83841f03e58c
+ppa-282,282,PhanNgocPhuong_GK3_H01.cpp,PhanNgocPhuong GK3 H01,phanngocphuong,human,human_unpaired,,0.0,True,PhanNgocPhuong,True,ASSIGNMENT_1795857382337,val,grp-a94425550397,065114a9f5ea1016
+ppa-290,290,CaoGiaBich_GK3_H04.cpp,CaoGiaBich GK3 H04,caogiabich,human,human_original,CaoGiaBich_GK3_09.cpp,0.9182,False,,False,ASSIGNMENT_1795858083027,val,grp-f686f697d230,cab335c0d92336cc
+ppa-319,319,HoVanSon_CK3_H34.cpp,HoVanSon CK3 H34,hovanson,human,human_original,HoVanSon_CK3_13.cpp,0.9366,True,HoVanSon,True,ASSIGNMENT_1795858083027,val,grp-e735c11ed132,c2ff39b89bd30269
+ppa-322,322,LeMinhUyen_GK1_H03.cpp,LeMinhUyen GK1 H03,leminhuyen,human,human_unpaired,,0.0,True,LeMinhUyen,True,ASSIGNMENT_1795858083027,val,grp-c13534d49d13,2aa94198e7b3175b
+ppa-324,324,LeQuocHuy_SORT_H08.cpp,LeQuocHuy SORT H08,lequochuy,human,human_original,LeQuocHuy_SORT_11.cpp,1.0,True,LeQuocHuy,True,ASSIGNMENT_1795858083027,val,grp-ddefc6109a5c,9212c8b86ffe8597
+ppa-326,326,LuuNgocCuong_CK1_H10.cpp,LuuNgocCuong CK1 H10,luungoccuong,human,human_original,LuuNgocCuong_CK1_14.cpp,0.9926,False,,False,ASSIGNMENT_1795858083027,val,grp-475d1a475dc4,77b6d9031dc4d48f
+ppa-344,344,MaiThiTuan_GK3_H11.cpp,MaiThiTuan GK3 H11,maithituan,human,human_original,MaiThiTuan_GK3_06.cpp,0.9321,True,MaiThiTuan,True,ASSIGNMENT_1795858083027,val,grp-51524bcc4b62,24ef1cc0aa5c9b09
+ppa-348,348,NgoNgocTuan_GK3_H13.cpp,NgoNgocTuan GK3 H13,ngongoctuan,human,human_original,NgoNgocTuan_GK3_01.cpp,0.9336,True,NgoNgocTuan,True,ASSIGNMENT_1795858083027,val,grp-f686f697d230,6235560e9d029baf
+ppa-353,353,NgoVanUyen_CK3_H39.cpp,NgoVanUyen CK3 H39,ngovanuyen,human,human_original,NgoVanUyen_CK3_06.cpp,0.9432,True,NgoVanUyen,True,ASSIGNMENT_1795858083027,val,grp-e735c11ed132,75f8fbd7fdf99df0
+ppa-356,356,NguyenGiaLong_GK3_H15.cpp,NguyenGiaLong GK3 H15,nguyengialong,human,human_original,NguyenGiaLong_GK3_15.cpp,0.9286,True,NguyenGiaLong,True,ASSIGNMENT_1795858083027,val,grp-51524bcc4b62,497bc7fab62ea4d1
+ppa-357,357,NguyenGiaNgoc_GK3_H03.cpp,NguyenGiaNgoc GK3 H03,nguyengiangoc,human,human_unpaired,,0.0,True,NguyenGiaNgoc,True,ASSIGNMENT_1795858083027,val,grp-6f7a204b6e5a,db10e0925938ade6
+ppa-362,362,NguyenHuuVan_CK3_H40.cpp,NguyenHuuVan CK3 H40,nguyenhuuvan,human,human_original,NguyenHuuVan_CK3_02.cpp,0.9393,True,NguyenHuuVan,True,ASSIGNMENT_1795858083027,val,grp-e735c11ed132,6bc6f3fcd59fc3a3
+ppa-373,373,NguyenVanBao_GK3_H16.cpp,NguyenVanBao GK3 H16,nguyenvanbao,human,human_original,NguyenVanBao_GK3_13.cpp,0.9176,True,NguyenVanBao,True,ASSIGNMENT_1795858083027,val,grp-51524bcc4b62,9c9367fd3f011e71
+ppa-377,377,PhamDucNam_GK3_H17.cpp,PhamDucNam GK3 H17,phamducnam,human,human_original,PhamDucNam_GK3_02.cpp,0.9218,True,PhamDucNam,True,ASSIGNMENT_1795858083027,val,grp-51524bcc4b62,44381389fb306ad8
+ppa-382,382,PhamThiLinh_CK3_H44.cpp,PhamThiLinh CK3 H44,phamthilinh,human,human_original,PhamThiLinh_CK3_14.cpp,0.9966,False,,False,ASSIGNMENT_1795858083027,val,grp-30d28dce9e70,b3ea7a6ce4238f28
+ppa-383,383,PhanNgocPhuong_GK3_H01.cpp,PhanNgocPhuong GK3 H01,phanngocphuong,human,human_unpaired,,0.0,True,PhanNgocPhuong,True,ASSIGNMENT_1795858083027,val,grp-a94425550397,858d426a97737339
+ppa-384,384,TaDucNghia_SORT_H13.cpp,TaDucNghia SORT H13,taducnghia,human,human_original,TaDucNghia_SORT_06.cpp,1.0,True,TaDucNghia,True,ASSIGNMENT_1795858083027,val,grp-2a6447cbb55e,2aadd64245c5c508
+ppa-394,394,TrinhHuuBich_SORT_H15.cpp,TrinhHuuBich SORT H15,trinhhuubich,human,human_original,TrinhHuuBich_SORT_04.cpp,1.0,True,TrinhHuuBich,True,ASSIGNMENT_1795858083027,val,grp-ca88a854baf0,0be3c177b5c48974
+ppa-403,403,VuQuocVan_CK3_H46.cpp,VuQuocVan CK3 H46,vuquocvan,human,human_original,VuQuocVan_CK3_15.cpp,0.9409,True,VuQuocVan,True,ASSIGNMENT_1795858083027,val,grp-e735c11ed132,d8cac7f933943d87

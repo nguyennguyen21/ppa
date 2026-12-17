@@ -87,9 +87,8 @@ public class GitHubSearchProvider implements SearchProvider {
                 String externalId = repoName + ":" + path;
                 ExternalSearchResult r = new ExternalSearchResult(
                         getProviderName(), externalId, repoName, path, htmlUrl, language, null);
-                // dung apiUrl lam sourceUrl noi bo cho fetcher (uu tien), van luu htmlUrl qua externalId/repo
-                // ta encode apiUrl vao sourceUrl neu co, con khong dung htmlUrl
-                r.setSourceUrl(apiUrl != null && !apiUrl.isBlank() ? apiUrl : htmlUrl);
+                // sourceUrl = trang HTML de nguoi dung bam mo; fetchUrl = contents API de tai raw.
+                r.setFetchUrl(apiUrl);
                 out.add(r);
             }
         } catch (Exception e) {

@@ -37,6 +37,7 @@ dependencies {
 
     // 3. SỬA LỖI: Dùng spring-boot-starter-test chuẩn
     testImplementation 'org.springframework.boot:spring-boot-starter-test'
+    testImplementation 'org.springframework.boot:spring-boot-starter-webmvc-test'
     testImplementation 'org.springframework.security:spring-security-test'
 
     testCompileOnly 'org.projectlombok:lombok'

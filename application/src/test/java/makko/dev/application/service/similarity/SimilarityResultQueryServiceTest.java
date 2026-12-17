@@ -101,6 +101,7 @@ class SimilarityResultQueryServiceTest {
                 1, 2, "An", "Binh",
                 new BigDecimal("0.7500"), new BigDecimal("0.70"),
                 new BigDecimal("0.60"), new BigDecimal("0.80"),
-                "HIGH", 4);
+                "HIGH", 4,
+                new BigDecimal("0.55"));
     }
 }
