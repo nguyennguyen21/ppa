@@ -46,6 +46,7 @@ public class SnippetProgressService {
     private static final Pattern WINNOWING_PATTERN = metricPattern("winnowing");
     private static final Pattern TFIDF_PATTERN = metricPattern("tfidf");
     private static final Pattern STRUCTURAL_PATTERN = metricPattern("structural");
+    private static final Pattern AST_PATTERN = metricPattern("ast");
 
     private static final Map<String, Integer> SEVERITY_RANK = Map.of(
             "NONE", 0,
@@ -119,6 +120,7 @@ public class SnippetProgressService {
 
         List<SimilarityCalculationResponse.SimilarityPair> pairs = new ArrayList<>();
         Map<String, SimilarityResult> bestByPair = new LinkedHashMap<>();
+        Map<String, Double> astByPair = new LinkedHashMap<>();
 
         List<SimilarityResult> results = similarityResultRepository.findByAssignmentId(assignmentId);
         for (SimilarityResult result : results) {
@@ -133,13 +135,23 @@ public class SnippetProgressService {
             if (!snippetById.containsKey(firstId) || !snippetById.containsKey(secondId)) {
                 continue;
             }
+            String key = Math.min(firstId, secondId) + "-" + Math.max(firstId, secondId);
+
+            // AST-CC duoc luu rieng (MethodType.AST) boi job AST; gom lai de gan
+            // vao cap COMPOSITE duoi dang mot cot rieng, khong tron vao diem tong.
+            if (result.getMethodType() == MethodType.AST) {
+                double astScore = result.getSimScore() != null
+                        ? result.getSimScore().doubleValue()
+                        : readNumber(AST_PATTERN, result.getDetailJson(), 0);
+                astByPair.merge(key, astScore, Math::max);
+                continue;
+            }
             // Chi lay ket qua tong hop; cac ban ghi theo tung phuong phap (neu co)
             // khong dung de hien thi cap tuong dong.
             if (result.getMethodType() != null && result.getMethodType() != MethodType.COMPOSITE) {
                 continue;
             }
 
-            String key = Math.min(firstId, secondId) + "-" + Math.max(firstId, secondId);
             SimilarityResult current = bestByPair.get(key);
             if (current == null || compareScore(result, current) > 0) {
                 bestByPair.put(key, result);
@@ -150,6 +162,7 @@ public class SnippetProgressService {
             Integer firstId = result.getFirstSnippet().getCodeId();
             Integer secondId = result.getSecondSnippet().getCodeId();
             String detailJson = result.getDetailJson();
+            String pairKey = Math.min(firstId, secondId) + "-" + Math.max(firstId, secondId);
 
             // Tinh truoc cac metric de tranh chay regex nhieu lan (giu nguyen logic).
             String severity = readText(SEVERITY_PATTERN, detailJson, "NONE");
@@ -159,6 +172,7 @@ public class SnippetProgressService {
             double structuralScore = readNumber(STRUCTURAL_PATTERN, detailJson, 0);
 
             BigDecimal overall = result.getSimScore() == null ? BigDecimal.ZERO : result.getSimScore();
+            Double astScore = astByPair.get(pairKey);
             pairs.add(new SimilarityCalculationResponse.SimilarityPair(
                     firstId,
                     secondId,
@@ -169,7 +183,8 @@ public class SnippetProgressService {
                     BigDecimal.valueOf(tfidfScore),
                     BigDecimal.valueOf(structuralScore),
                     severity,
-                    matchingSegments
+                    matchingSegments,
+                    astScore == null ? null : BigDecimal.valueOf(astScore)
             ));
 
             double score = overall.doubleValue();

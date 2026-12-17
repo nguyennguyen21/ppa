@@ -1,4 +1,3 @@
-HELP.md
 .gradle
 build/
 !gradle/wrapper/gradle-wrapper.jar
@@ -42,14 +41,11 @@ out/
 
 ### Database Backups ###
 /backups/
-# Database backups
-/backups/
 
 ### Model & dataset backups (auto-generated) ###
 *.bak.*
 *_bak_*
 /presentation/Data/bak_*/
-/presentation/ml/*.bak.*
 /ml/*.bak.*
 # Environment files (local secrets)
 /.env

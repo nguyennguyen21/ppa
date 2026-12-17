@@ -90,4 +90,22 @@ public class ProcessingQueueRepositoryImpl implements ProcessingQueueRepository 
     public long countQueued() {
         return jpa.countByStatus(QueueStatus.queued);
     }
+
+    @Override
+    @Transactional
+    public boolean claimForProcessing(Integer codeSnippetId, String owner,
+                                      LocalDateTime now, LocalDateTime staleBefore) {
+        return jpa.claimForProcessing(codeSnippetId, owner, now, staleBefore) == 1;
+    }
+
+    @Override
+    public List<Integer> findProcessingCodeIds(LocalDateTime staleBefore) {
+        return jpa.findProcessingCodeIds(staleBefore);
+    }
+
+    @Override
+    @Transactional
+    public void releaseProcessingClaim(Integer codeSnippetId) {
+        jpa.releaseProcessingClaim(codeSnippetId, LocalDateTime.now());
+    }
 }

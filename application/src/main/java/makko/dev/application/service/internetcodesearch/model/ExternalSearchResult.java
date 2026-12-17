@@ -11,6 +11,7 @@ public class ExternalSearchResult {
     private String repositoryName;
     private String filePath;
     private String sourceUrl;
+    private String fetchUrl;
     private String language;
     private String snippet;
 
@@ -37,6 +38,9 @@ public class ExternalSearchResult {
     public void setFilePath(String filePath) { this.filePath = filePath; }
     public String getSourceUrl() { return sourceUrl; }
     public void setSourceUrl(String sourceUrl) { this.sourceUrl = sourceUrl; }
+    /** URL dung de tai noi dung (co the khac URL hien thi, vd GitHub contents API). */
+    public String getFetchUrl() { return fetchUrl; }
+    public void setFetchUrl(String fetchUrl) { this.fetchUrl = fetchUrl; }
     public String getLanguage() { return language; }
     public void setLanguage(String language) { this.language = language; }
     public String getSnippet() { return snippet; }

@@ -10,4 +10,4 @@ After the final model has been trained and evaluated, RunMlPipelineUseCase compu
 The dataset metadata records requested test ratio 0.20 but actual test ratio 34/239 = 0.1423 because whole assignment groups are kept intact. Report the actual counts and ratio, not an assumed 20% test split.
 
 4. Model path ambiguity
-The logged run used and saved root ml/model_bundle.weka, version 20261128185037. A stale model also exists under presentation/ml/model_bundle.weka, version 20261115193948. Since application.yaml uses a relative path, keep the application working directory explicit or consolidate model paths before another run.
+The production model is stored at the project-root path ml/model_bundle.weka. The obsolete presentation/ml artifacts (including model version 20261115193948) are archived under ml/archive/presentation-legacy-20261115. Since application.yaml uses a relative path, keep the application working directory explicit.

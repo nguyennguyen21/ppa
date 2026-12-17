@@ -28,6 +28,31 @@ Tài liệu này tổng hợp các API REST và SSE đang được khai báo tro
 
 Ngoài luồng tác vụ phân tích bất đồng bộ, backend vẫn có endpoint tính tương đồng đồng bộ `POST /api/v1/similarity/calculate/{assignmentId}`. Endpoint này nhận `assignmentId` trên đường dẫn và trả trực tiếp `SimilarityCalculationResponse` khi xử lý xong.
 
+### 2.1. Tìm mã nguồn trên Internet (query + top-k)
+
+Bật tính năng bằng biến môi trường `PPA_INTERNET_SEARCH_ENABLED=true` (mặc định trong `application.yaml` là `true`). Cấu hình liên quan nằm ở `ppa.internet-search`:
+
+- `max-queries`: số truy vấn sinh ra từ một snippet (mặc định `3`).
+- `max-results-per-provider`: số kết quả thô mỗi provider cho mỗi truy vấn (mặc định `5`).
+- `max-fetch`: số tài liệu tối đa được tải về để chấm điểm (mặc định `10`).
+- `top-k`: số kết quả tốt nhất trả về khi không truyền `topK` (mặc định `10`).
+
+| Endpoint | Phương thức | Đầu vào | Đầu ra | Chức năng |
+|---|---|---|---|---|
+| `/api/v1/internet-search/snippets/{snippetId}` | `POST` | `snippetId` trên đường dẫn; `topK` tùy chọn (1–50). | `InternetSearchResponse`: `jobId`, `status`, `providers`, `totalQueries`, `totalResults`, `matches[]` (nguồn, repo, file, điểm giống, trích đoạn, URL). | Sinh truy vấn từ snippet, tìm trên GitHub/StackOverflow, tải nội dung, so khớp và lưu job. |
+| `/api/v1/internet-search/query` | `GET` | `q` (bắt buộc), `language` tùy chọn, `topK` tùy chọn (1–50). | `InternetQuerySearchResponse`: `query`, `language`, `topK`, `providers`, `totalResults`, `matches[]`. | Tìm trực tiếp theo từ khóa/code, trả top-k kết quả giống nhất; không ghi DB. |
+| `/api/v1/internet-search/jobs/{jobId}` | `GET` | `jobId`. | `InternetSearchResponse`. | Lấy lại kết quả một job đã chạy. |
+| `/api/v1/internet-search/snippets/{snippetId}/jobs` | `GET` | `snippetId`. | Danh sách `InternetSearchResponse`. | Lịch sử tìm kiếm của một snippet. |
+
+Ví dụ gọi trực tiếp:
+
+```bash
+curl -u root:1234 "http://localhost:8080/api/v1/internet-search/query?q=binary%20search&language=cpp&topK=5"
+```
+
+Provider mặc định: GitHub Code Search (cần `PPA_GITHUB_TOKEN`) và StackExchange API (không cần token). GitLab mặc định tắt vì API công khai chỉ trả project, không trả mã nguồn.
+
+
 ## 3. Lưu ý khi đưa vào báo cáo
 
 - Bảng mô tả API theo mã nguồn hiện tại; tên trường và kiểu dữ liệu được tổng hợp từ Controller và DTO của backend.

@@ -7,5 +7,5 @@ Prediction: 34 rows exported. Confusion with abstention: AI -> AI 11, Human 1, U
 AI metrics recalculated on all 34: Precision=1.0000; Recall=0.6471; F1=0.7857; FPR=0.0000; AUC=0.9862; strict accuracy=0.7941; coverage=0.8235.
 CV: GroupCV cannot produce valid folds with two class-pure assignment groups; code falls back to random stratified 5-fold CV using single 100-tree RF. Stored CV=0.9268/0.9268/0.9890 is not group CV.
 Reproducibility: two isolated refits produced identical probabilities for all 34 test samples (max difference 0).
-Run logs confirm current model path ml/model_bundle.weka and model version 20261128185037. An older copy remains in presentation/ml; avoid launching with an ambiguous working directory.
+At the time of this 2026-11-28 audit, run logs confirmed model path ml/model_bundle.weka and model version 20261128185037. The older artifact (version 20261115193948) was subsequently moved from presentation/ml to ml/archive/presentation-legacy-20261115; launch from the project root because application.yaml uses a relative model path.
 Unresolved: exact GPT/Claude provenance of current-only records requires read-only DB lookup of file_name and original collection records. SQL is supplied.

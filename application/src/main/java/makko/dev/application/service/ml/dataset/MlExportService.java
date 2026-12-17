@@ -50,14 +50,17 @@ public class MlExportService {
     private final CodeSnippetRepository snippetRepo;
     private final CodeFeatureMetricsRepository metricsRepo;
     private final FeatureEngineeringService feService;
+    private final makko.dev.application.service.ast.AstTreeService astTreeService;
     private final ObjectMapper mapper;
 
     public MlExportService(CodeSnippetRepository snippetRepo,
                            CodeFeatureMetricsRepository metricsRepo,
-                           FeatureEngineeringService feService) {
+                           FeatureEngineeringService feService,
+                           makko.dev.application.service.ast.AstTreeService astTreeService) {
         this.snippetRepo = snippetRepo;
         this.metricsRepo = metricsRepo;
         this.feService = feService;
+        this.astTreeService = astTreeService;
         this.mapper = new ObjectMapper().enable(SerializationFeature.INDENT_OUTPUT);
     }
 
@@ -74,7 +77,7 @@ public class MlExportService {
         List<Map<String, Object>> records = buildRecords();
         Map<String, Object> meta = new LinkedHashMap<>();
         meta.put("generatedAt", LocalDateTime.now().toString());
-        meta.put("featureCount", MlFeatureVectorBuilder.FEATURE_NAMES.length);
+        meta.put("featureCount", MlFeatureVectorBuilder.FULL_FEATURE_NAMES.length);
 
         if (records.isEmpty()) {
             // Do not replace a previously valid dataset with empty files when DB
@@ -116,6 +119,21 @@ public class MlExportService {
         meta.put("duplicatesRemoved", duplicatesRemoved);
         meta.put("countAi", countLabel(deduped, 1));
         meta.put("countHuman", countLabel(deduped, 0));
+
+        // 2b) Kiem chung assignment confounding: neu moi assignment chi chua mot
+        // nhan, model co the hoc "dau vet bai tap" thay vi "dau vet tac gia".
+        // Baseline "chi dung assignmentId" cho biet muc do ro ri nay.
+        AssignmentAudit assignmentAudit = auditAssignments(deduped);
+        meta.put("assignmentAudit", assignmentAudit.rows());
+        meta.put("assignmentOnlyAuc", assignmentAudit.assignmentOnlyAuc());
+        meta.put("assignmentConfounding", assignmentAudit.confounded());
+        if (assignmentAudit.confounded()) {
+            log.warn("Assignment confounding cao: assignment-only AUC={} (>=0.90). "
+                            + "Nhan AI/Human gan nhu trung voi assignmentId; ket qua test "
+                            + "khong chung minh kha nang tong quat sang de moi. "
+                            + "Can thu thap assignment co ca hai nhan truoc khi ket luan.",
+                    String.format("%.4f", assignmentAudit.assignmentOnlyAuc()));
+        }
 
         // 3) Chia theo nhom assignment+actor, giu can bang lop.
         double safeRatio = Math.max(0.05, Math.min(0.5, testRatio));
@@ -203,7 +221,7 @@ public class MlExportService {
             if (m == null) continue;
 
             // Validate feature values (no NaN/Infinity) - checked during toVector conversion.
-            Map<String, Double> features = featuresToMap(m);
+            Map<String, Double> features = featuresToMap(m, sn.getCodeId());
 
             Map<String, Object> rec = new LinkedHashMap<>();
             rec.put("codeId", sn.getCodeId());
@@ -222,10 +240,13 @@ public class MlExportService {
         return out;
     }
 
-    private Map<String, Double> featuresToMap(CodeFeatureMetrics m) {
+    private Map<String, Double> featuresToMap(CodeFeatureMetrics m, Integer codeId) {
         Map<String, Double> map = new LinkedHashMap<>();
-        double[] vec = MlFeatureVectorBuilder.toVector(m, feService);
-        String[] names = MlFeatureVectorBuilder.FEATURE_NAMES;
+        double[] astFeatures = astTreeService != null
+                ? astTreeService.extractLatestFeatures(codeId)
+                : null;
+        double[] vec = MlFeatureVectorBuilder.toFullVector(m, feService, astFeatures);
+        String[] names = MlFeatureVectorBuilder.FULL_FEATURE_NAMES;
         for (int i = 0; i < names.length; i++) {
             map.put(names[i], vec[i]);
         }
@@ -265,6 +286,81 @@ public class MlExportService {
         return conflicting;
     }
 
+    // =====================================================================
+    // ASSIGNMENT CONFOUNDING AUDIT
+    // =====================================================================
+
+    /**
+     * Thong ke nhan theo assignment va tinh AUC cua baseline "chi dung
+     * assignmentId" (diem du doan = ty le AI cua assignment).
+     *
+     * <p>AUC gan 1.0 nghia la chi can biet assignment la du doan dung nhan; khi
+     * do diem test cua model khong chung minh kha nang tong quat sang de moi.</p>
+     */
+    static AssignmentAudit auditAssignments(List<Map<String, Object>> records) {
+        Map<String, long[]> counts = new LinkedHashMap<>();
+        for (Map<String, Object> rec : records) {
+            String assignment = String.valueOf(rec.getOrDefault("assignmentId", ""));
+            int label = asInt(rec.get("label"), -1);
+            long[] pair = counts.computeIfAbsent(assignment, k -> new long[2]);
+            if (label == 0) pair[0]++;
+            else if (label == 1) pair[1]++;
+        }
+
+        List<Map<String, Object>> rows = new ArrayList<>();
+        for (Map.Entry<String, long[]> e : counts.entrySet()) {
+            long human = e.getValue()[0];
+            long ai = e.getValue()[1];
+            Map<String, Object> row = new LinkedHashMap<>();
+            row.put("assignmentId", e.getKey());
+            row.put("human", human);
+            row.put("ai", ai);
+            row.put("pureLabel", human == 0 || ai == 0);
+            rows.add(row);
+        }
+
+        // Baseline assignment-only: dung ty le AI cua assignment lam diem du doan.
+        // Assignment thuan nhan cho diem 0/1 -> AUC 1.0; assignment tron can bang
+        // cho diem 0.5 -> AUC 0.5.
+        List<double[]> scored = new ArrayList<>(records.size());
+        for (Map<String, Object> rec : records) {
+            String assignment = String.valueOf(rec.getOrDefault("assignmentId", ""));
+            int label = asInt(rec.get("label"), -1);
+            if (label != 0 && label != 1) continue;
+            long[] pair = counts.get(assignment);
+            long n = pair[0] + pair[1];
+            double score = n == 0 ? 0.5 : (double) pair[1] / (double) n;
+            scored.add(new double[] {score, label});
+        }
+
+        double auc = auc(scored);
+        boolean confounded = auc >= 0.90;
+        return new AssignmentAudit(rows, auc, confounded);
+    }
+
+    /** AUC cho baseline mot chieu; hoa diem (tie) tinh 0.5. */
+    static double auc(List<double[]> scored) {
+        long positives = scored.stream().filter(s -> s[1] == 1).count();
+        long negatives = scored.size() - positives;
+        if (positives == 0 || negatives == 0) {
+            return 0.5;
+        }
+        double concordant = 0.0;
+        for (double[] pos : scored) {
+            if (pos[1] != 1) continue;
+            for (double[] neg : scored) {
+                if (neg[1] != 0) continue;
+                if (pos[0] > neg[0]) concordant += 1.0;
+                else if (pos[0] == neg[0]) concordant += 0.5;
+            }
+        }
+        return concordant / ((double) positives * (double) negatives);
+    }
+
+    record AssignmentAudit(List<Map<String, Object>> rows,
+                           double assignmentOnlyAuc,
+                           boolean confounded) {}
+
     static List<Map<String, Object>> dedupe(List<Map<String, Object>> records) {
         List<Map<String, Object>> sorted = new ArrayList<>(records);
         sorted.sort(Comparator.comparingInt(r -> asInt(r.get("codeId"), Integer.MAX_VALUE)));
@@ -293,7 +389,7 @@ public class MlExportService {
             return "no-features-" + rec.get("codeId");
         }
         StringBuilder sb = new StringBuilder(256);
-        for (String name : MlFeatureVectorBuilder.FEATURE_NAMES) {
+        for (String name : MlFeatureVectorBuilder.FULL_FEATURE_NAMES) {
             Object value = ((Map<String, Object>) map).get(name);
             double d = 0.0;
             if (value instanceof Number n) d = n.doubleValue();
@@ -518,7 +614,7 @@ public class MlExportService {
         log.debug("Wrote {}", p);
     }
 
-    /** Kiem tra chat luong split: assignment leakage, duplicate content, nhan, 78 feature, NaN/Infinity. */
+    /** Kiem tra chat luong split: assignment leakage, duplicate content, nhan, 93 feature, NaN/Infinity. */
     public static void validateSplit(List<Map<String, Object>> train, List<Map<String, Object>> test) {
         // actor leakage
         Set<String> trainActors = new HashSet<>();
@@ -547,18 +643,19 @@ public class MlExportService {
         if (countLabel(test, 0) == 0 || countLabel(test, 1) == 0) {
             throw new IllegalStateException("Test thieu mot nhan Human/AI.");
         }
-        // 78 features + no NaN/Infinity
+        // 93 features (78 goc + 15 AST) + no NaN/Infinity
         for (List<Map<String, Object>> split : List.of(train, test)) {
             for (Map<String, Object> r : split) {
                 Object f = r.get("features");
                 if (!(f instanceof Map<?, ?> fmap)) {
                     throw new IllegalStateException("Mau thieu features.");
                 }
-                if (fmap.size() != MlFeatureVectorBuilder.FEATURE_NAMES.length) {
-                    throw new IllegalStateException("So luong feature khong du 78: " + fmap.size());
+                if (fmap.size() != MlFeatureVectorBuilder.FULL_FEATURE_NAMES.length) {
+                    throw new IllegalStateException("So luong feature khong du "
+                            + MlFeatureVectorBuilder.FULL_FEATURE_NAMES.length + ": " + fmap.size());
                 }
                 // kiem tra ten feature
-                for (String name : MlFeatureVectorBuilder.FEATURE_NAMES) {
+                for (String name : MlFeatureVectorBuilder.FULL_FEATURE_NAMES) {
                     if (!fmap.containsKey(name)) {
                         throw new IllegalStateException("Thieu feature: " + name);
                     }

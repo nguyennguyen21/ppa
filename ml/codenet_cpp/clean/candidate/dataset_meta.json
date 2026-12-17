@@ -1,0 +1,23 @@
+{
+ "generatedAt": "2026-12-13",
+ "featureCount": 78,
+ "quarantinedCount": 0,
+ "datasetHash": "ad7eccc339590ca2104f29e6df946efac4c5d1a38e9b10ca3488ca6d529da169",
+ "total": 239,
+ "duplicatesRemoved": 1966,
+ "countAi": 102,
+ "countHuman": 137,
+ "trainSize": 156,
+ "valSize": 36,
+ "testSize": 47,
+ "trainAi": 67,
+ "trainHuman": 89,
+ "valAi": 15,
+ "valHuman": 21,
+ "testAi": 20,
+ "testHuman": 27,
+ "groupCount": 69,
+ "groupStrategy": "student + skeleton (union-find)",
+ "leakageCheckStatus": "passed",
+ "supersedes": "split_manifest.json 2026-11-28 (chia theo assignment, 21/34 test mau bi ro ri)"
+}

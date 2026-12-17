@@ -55,7 +55,8 @@ class RealDatasetResearchTrialTest {
         JsonNode meta = mapper.readTree(root.resolve("ml/model_metadata.json").toFile());
         List<String> selected = new ArrayList<>();
         for (JsonNode n : meta.path("selectedFeatures")) selected.add(n.asText());
-        assertEquals(54, selected.size());
+        // So feature co the doi khi thay model (54 -> 58 sau khi deploy K3 2026-12-15).
+        assertEquals(meta.path("featureCount").asInt(), selected.size());
 
         List<Rec> train = readRecords(mapper, root.resolve("presentation/Data/train.json"));
         List<Rec> test = readRecords(mapper, root.resolve("presentation/Data/test.json"));

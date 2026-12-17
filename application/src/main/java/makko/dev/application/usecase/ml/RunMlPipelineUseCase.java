@@ -928,9 +928,9 @@ public class RunMlPipelineUseCase {
     private double[] recordToVector(Map<String, Object> rec) {
         Object f = rec.get("features");
         Map<String, Object> fmap = (f instanceof Map) ? (Map<String, Object>) f : new HashMap<>();
-        double[] vec = new double[MlFeatureVectorBuilder.FEATURE_NAMES.length];
-        for (int i = 0; i < MlFeatureVectorBuilder.FEATURE_NAMES.length; i++) {
-            Object v = fmap.get(MlFeatureVectorBuilder.FEATURE_NAMES[i]);
+        double[] vec = new double[MlFeatureVectorBuilder.FULL_FEATURE_NAMES.length];
+        for (int i = 0; i < MlFeatureVectorBuilder.FULL_FEATURE_NAMES.length; i++) {
+            Object v = fmap.get(MlFeatureVectorBuilder.FULL_FEATURE_NAMES[i]);
             double d = 0.0;
             if (v instanceof Number) d = ((Number) v).doubleValue();
             else if (v != null) {

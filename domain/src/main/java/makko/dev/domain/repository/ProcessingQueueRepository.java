@@ -20,4 +20,22 @@ public interface ProcessingQueueRepository {
     void deleteCompletedBefore(LocalDateTime timestamp);
     long countByStatus(QueueStatus status);
     long countQueued();
+
+    /**
+     * Claim quyen xu ly mot snippet bang mot UPDATE co dieu kien (atomic o DB).
+     *
+     * <p>Chi mot instance thang claim, ke ca khi chay nhieu JVM. Lease het han
+     * khi {@code startedAt} cu hon {@code staleBefore}, cho phep nhat lai
+     * snippet bi treo do instance khac chet giua chung.</p>
+     *
+     * @return {@code true} neu caller nay la nguoi thang claim
+     */
+    boolean claimForProcessing(Integer codeSnippetId, String owner,
+                               LocalDateTime now, LocalDateTime staleBefore);
+
+    /** Id cac snippet dang bi giu lease (processing va chua qua han). */
+    List<Integer> findProcessingCodeIds(LocalDateTime staleBefore);
+
+    /** Nha lease neu snippet van dang processing (chua completed/failed). */
+    void releaseProcessingClaim(Integer codeSnippetId);
 }

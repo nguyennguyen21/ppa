@@ -4,15 +4,20 @@ import makko.dev.application.service.snippet.analysis.SnippetMetricsQueryService
 import makko.dev.domain.entity.CodeSnippet;
 import makko.dev.domain.enums.SnippetStatus;
 import makko.dev.domain.repository.CodeSnippetRepository;
+import makko.dev.domain.repository.ProcessingQueueRepository;
 import org.springframework.beans.factory.annotation.Value;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.support.TransactionTemplate;
 
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
+import java.util.Set;
+import java.util.UUID;
 import java.util.concurrent.ConcurrentHashMap;
 
 /**
@@ -21,6 +26,10 @@ import java.util.concurrent.ConcurrentHashMap;
  * <p>Tach khoi {@code SnippetProcessingOrchestrator} de phan dieu phoi chi con
  * nhiem vu chay pipeline; viec chon lo snippet va kiem tra con hang cho nam o day.
  * Logic khong doi so voi ban goc trong orchestrator.</p>
+ *
+ * <p>Lease duoc luu trong bang {@code processing_queue} (cot san co) thay vi
+ * bo nho, nen nhieu JVM/instance khong the cung nhat mot snippet. Moi claim la
+ * mot {@code UPDATE ... WHERE} nguyen tu o tang DB.</p>
  */
 @Service
 public class SnippetPendingQueryService {
@@ -31,6 +40,7 @@ public class SnippetPendingQueryService {
     private final CodeSnippetRepository snippetRepo;
     private final TransactionTemplate transactionTemplate;
     private final SnippetMetricsQueryService snippetMetricsQueryService;
+    private final ProcessingQueueRepository processingQueueRepository;
 
     /** So snippet toi da xu ly moi chu ky scheduler de assignment moi khong phai doi lau. */
     @Value("${ppa.pipeline.pending-batch-size:20}")
@@ -38,14 +48,15 @@ public class SnippetPendingQueryService {
 
     private final ConcurrentHashMap<String, CachedPending> pendingCache = new ConcurrentHashMap<>();
 
-    /**
-     * Lease ngan han theo codeId de hai vong quet (hoac hai instance) khong
-     * cung nhat mot snippet. Khong can doi schema DB: lease chi nam trong bo
-     * nho va tu het sau {@code ppa.pipeline.snippet-lease-ms}; snippet van duoc
-     * danh dau processed/failed trong DB nhu cu.
-     */
-    private final ConcurrentHashMap<Integer, Long> leases = new ConcurrentHashMap<>();
+    /** Dinh danh instance nay de ghi vao {@code processing_queue.assigned_to} khi debug. */
+    private final String instanceId = "snippet-worker-" + UUID.randomUUID();
 
+    /**
+     * Lease ngan han theo codeId, luu o cot {@code status = processing} +
+     * {@code started_at} cua {@code processing_queue}. Hai vong quet (hoac hai
+     * instance) khong cung nhat mot snippet; lease tu het sau
+     * {@code ppa.pipeline.snippet-lease-ms} neu worker chet giua chung.
+     */
     @Value("${ppa.pipeline.snippet-lease-ms:120000}")
     private long leaseMs = 120_000L;
 
@@ -53,10 +64,12 @@ public class SnippetPendingQueryService {
 
     public SnippetPendingQueryService(CodeSnippetRepository snippetRepo,
                                       TransactionTemplate transactionTemplate,
-                                      SnippetMetricsQueryService snippetMetricsQueryService) {
+                                      SnippetMetricsQueryService snippetMetricsQueryService,
+                                      ProcessingQueueRepository processingQueueRepository) {
         this.snippetRepo = snippetRepo;
         this.transactionTemplate = transactionTemplate;
         this.snippetMetricsQueryService = snippetMetricsQueryService;
+        this.processingQueueRepository = processingQueueRepository;
     }
 
     /**
@@ -74,10 +87,15 @@ public class SnippetPendingQueryService {
             return all;
         }
 
-        // Bo qua snippet dang duoc mot vong quet khac giu lease.
+        LocalDateTime now = LocalDateTime.now();
+        LocalDateTime staleBefore = leaseCutoff(now);
+
+        // Bo qua snippet dang duoc instance khac giu lease (doc tu DB, khong
+        // phai tu bo nho nen nhieu JVM van thay nhau).
+        Set<Integer> leased = new HashSet<>(processingQueueRepository.findProcessingCodeIds(staleBefore));
         List<CodeSnippet> available = new ArrayList<>();
         for (CodeSnippet snippet : all) {
-            if (snippet.getCodeId() != null && isLeased(snippet.getCodeId())) {
+            if (snippet.getCodeId() != null && leased.contains(snippet.getCodeId())) {
                 continue;
             }
             available.add(snippet);
@@ -104,42 +122,37 @@ public class SnippetPendingQueryService {
                         snippet.getCodeId() == null ? 0 : snippet.getCodeId()));
 
         int limit = Math.max(1, pendingBatchSize);
-        List<CodeSnippet> batch = ordered.size() > limit
-                ? new ArrayList<>(ordered.subList(0, limit))
-                : ordered;
-        for (CodeSnippet snippet : batch) {
-            lease(snippet.getCodeId());
+        List<CodeSnippet> batch = new ArrayList<>(Math.min(limit, ordered.size()));
+        for (CodeSnippet snippet : ordered) {
+            if (batch.size() >= limit) {
+                break;
+            }
+            Integer codeId = snippet.getCodeId();
+            if (codeId == null) {
+                continue;
+            }
+            // Claim nguyen tu: instance khac co the vua thang snippet nay.
+            if (processingQueueRepository.claimForProcessing(codeId, instanceId, now, staleBefore)) {
+                batch.add(snippet);
+            }
         }
         return batch;
     }
 
-    private boolean isLeased(Integer codeId) {
-        if (codeId == null) {
-            return false;
-        }
-        Long until = leases.get(codeId);
-        if (until == null) {
-            return false;
-        }
-        if (until <= System.currentTimeMillis()) {
-            leases.remove(codeId, until);
-            return false;
-        }
-        return true;
+    private LocalDateTime leaseCutoff(LocalDateTime now) {
+        long durationMs = Math.max(1_000L, leaseMs);
+        return now.minusNanos(durationMs * 1_000_000L);
     }
 
-    private void lease(Integer codeId) {
-        if (codeId == null) {
-            return;
-        }
-        long duration = Math.max(1_000L, leaseMs);
-        leases.put(codeId, System.currentTimeMillis() + duration);
-    }
-
-    /** Nha lease sau khi snippet da xu ly xong (thanh cong hay loi). */
+    /**
+     * Nha lease sau khi snippet da xu ly xong (thanh cong hay loi). Trigger DB
+     * da chuyen hang doi sang completed/failed nen buoc nay chi dat lai
+     * {@code queued} cho truong hop snippet van con pending (vi du pipeline tra
+     * ve false ma khong ghi trang thai).
+     */
     public void release(Integer codeId) {
         if (codeId != null) {
-            leases.remove(codeId);
+            processingQueueRepository.releaseProcessingClaim(codeId);
         }
     }
 

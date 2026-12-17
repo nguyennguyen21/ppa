@@ -6,8 +6,10 @@ import makko.dev.application.service.similarity.SimilarityCalculationService;
 import makko.dev.application.service.similarity.SimilarityCalculationService.SimilarityResult;
 import makko.dev.domain.entity.CodeFeatureMetrics;
 import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.domain.enums.MethodType;
 import makko.dev.domain.repository.CodeFeatureMetricsRepository;
 import makko.dev.domain.repository.CodeSnippetRepository;
+import makko.dev.domain.repository.SimilarityResultRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
@@ -29,6 +31,7 @@ public class CalculateSimilarityUseCase {
     private final CodeSnippetRepository snippetRepository;
     private final CodeFeatureMetricsRepository metricsRepository;
     private final SimilarityCalculationService similarityService;
+    private final SimilarityResultRepository similarityResultRepository;
 
     /** Nguong coi la "co dau hieu sao chep" (mac dinh 0.60), lay tu cau hinh. */
     @org.springframework.beans.factory.annotation.Value("${similarity.plagiarism-threshold:0.60}")
@@ -36,10 +39,12 @@ public class CalculateSimilarityUseCase {
 
     public CalculateSimilarityUseCase(CodeSnippetRepository snippetRepository,
                                       CodeFeatureMetricsRepository metricsRepository,
-                                      SimilarityCalculationService similarityService) {
+                                      SimilarityCalculationService similarityService,
+                                      SimilarityResultRepository similarityResultRepository) {
         this.snippetRepository = snippetRepository;
         this.metricsRepository = metricsRepository;
         this.similarityService = similarityService;
+        this.similarityResultRepository = similarityResultRepository;
     }
 
     /**
@@ -140,6 +145,20 @@ public class CalculateSimilarityUseCase {
         SimilarityResult result = similarityService.calculateSimilarity(
                 snippet1, metrics1, snippet2, metrics2);
 
+        // AST-CC duoc job AST luu rieng theo MethodType.AST; doc de tra kem trong
+        // cung DTO (khong thay doi diem tong hop).
+        Integer id1 = snippet1.getCodeId();
+        Integer id2 = snippet2.getCodeId();
+        java.math.BigDecimal astSimilarity = null;
+        if (similarityResultRepository != null && id1 != null && id2 != null) {
+            int minId = Math.min(id1, id2);
+            int maxId = Math.max(id1, id2);
+            astSimilarity = similarityResultRepository
+                    .findBySnippetPairAndMethod(minId, maxId, MethodType.AST)
+                    .map(makko.dev.domain.entity.SimilarityResult::getSimScore)
+                    .orElse(null);
+        }
+
         return new SimilarityPair(
                 result.snippetId1(),
                 result.snippetId2(),
@@ -150,7 +169,8 @@ public class CalculateSimilarityUseCase {
                 result.tfidfSimilarity(),
                 result.structuralSimilarity(),
                 result.severity(),
-                result.matchingSegmentsCount()
+                result.matchingSegmentsCount(),
+                astSimilarity
         );
     }
 }

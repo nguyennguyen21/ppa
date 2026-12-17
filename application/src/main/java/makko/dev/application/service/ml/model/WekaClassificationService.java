@@ -144,8 +144,7 @@ public class WekaClassificationService {
     /**
      * Tim file model theo mot vi tri duy nhat: duong dan cau hinh duoc neo vao
      * project root (xem {@link ModelPathResolver}). Khong con fallback sang
-     * {@code presentation/ml} de tranh nap nham model cu khi chay tu module
-     * presentation.
+     * thu muc archive de tranh nap nham model cu khi chay tu module presentation.
      */
     public File resolveModelFile() {
         return ModelPathResolver.resolve(configuredModelPath, "ml/model_bundle.weka");

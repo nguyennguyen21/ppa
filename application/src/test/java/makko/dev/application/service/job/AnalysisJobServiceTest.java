@@ -196,6 +196,26 @@ class AnalysisJobServiceTest {
         assertThat(service.claimNext()).isEmpty();
     }
 
+    @Test
+    @DisplayName("claimNext dung claim nguyen tu DB, khong update lai job da thang")
+    void claimNext_usesAtomicDbClaim() {
+        AnalysisJob job = newJob(AnalysisJobType.SIMILARITY, DE02, AnalysisJobStatus.QUEUED, 0);
+        when(repository.claimQueued(eq(job.getJobId()), any(LocalDateTime.class)))
+                .thenAnswer(invocation -> {
+                    job.setStatus(AnalysisJobStatus.RUNNING);
+                    job.setStartedAt(invocation.getArgument(1));
+                    job.setAttempts(1);
+                    return true;
+                });
+
+        Optional<AnalysisJob> claimed = service.claimNext();
+
+        assertThat(claimed).isPresent();
+        assertThat(claimed.get().getStatus()).isEqualTo(AnalysisJobStatus.RUNNING);
+        verify(repository).claimQueued(eq(job.getJobId()), any(LocalDateTime.class));
+        verify(repository, never()).update(any(AnalysisJob.class));
+    }
+
     // ------------------------------------------------------------------
     // run - thanh cong
     // ------------------------------------------------------------------
@@ -475,7 +495,8 @@ class AnalysisJobServiceTest {
                 new BigDecimal("0.9000"),
                 new BigDecimal("0.7800"),
                 "HIGH",
-                3
+                3,
+                new BigDecimal("0.5600")
         );
         List<SimilarityCalculationResponse.SimilarityPair> pairs = new ArrayList<>();
         pairs.add(pair);

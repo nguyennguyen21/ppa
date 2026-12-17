@@ -1,0 +1,72 @@
+{
+  "rows_in_db": 289,
+  "unique_digests": 289,
+  "samples": 239,
+  "ai": 102,
+  "human": 137,
+  "persons": 120,
+  "components": 69,
+  "component_sizes": [
+    12,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8,
+    8
+  ],
+  "split_counts": {
+    "train": {
+      "ai": 67,
+      "human": 89
+    },
+    "val": {
+      "ai": 15,
+      "human": 21
+    },
+    "test": {
+      "ai": 20,
+      "human": 27
+    }
+  },
+  "split_quota": {
+    "test": {
+      "ai": 20,
+      "human": 27
+    },
+    "val": {
+      "ai": 15,
+      "human": 21
+    },
+    "train": {
+      "ai": 67,
+      "human": 89
+    }
+  },
+  "leak_groups_after_split": 0,
+  "verified_labels": {
+    "ai_rewrite": 102,
+    "human_unpaired": 36,
+    "human_original": 101
+  },
+  "ai_pair_similarity": {
+    "min": 0.9176,
+    "median": 0.95225,
+    "max": 1.0,
+    "ge_0_98": 36,
+    "ge_0_95": 56
+  },
+  "headers": {
+    "ai_with_mssv": 90,
+    "human_with_mssv": 125,
+    "header_name_matches_person": 215
+  },
+  "notes": [
+    "Moi dong DB duoc gop theo digest; khong train tren 2.205 dong tho.",
+    "Nhom = person ∪ skeleton; khong nhom nao bi cat giua cac split.",
+    "Moi file AI deu co cap human cung sinh vien, ty le token giong nhau 0,92–1,00."
+  ]
+}

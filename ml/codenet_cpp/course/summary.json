@@ -1,0 +1,219 @@
+{
+  "total": 1858,
+  "bySource": {
+    "COURSE_AI:chatgpt": {
+      "files": 480,
+      "exactUnique": 240,
+      "skeletonUnique": 232,
+      "kinds": {
+        "complete": 480
+      },
+      "badStub": 0,
+      "stubMarker": 0,
+      "noMain": 0,
+      "braceBad": 0,
+      "medianLines": 35,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 340,
+        "test": 72,
+        "val": 68
+      }
+    },
+    "COURSE_AI:chatgpt-sv-set": {
+      "files": 50,
+      "exactUnique": 50,
+      "skeletonUnique": 50,
+      "kinds": {
+        "complete": 50
+      },
+      "badStub": 0,
+      "stubMarker": 0,
+      "noMain": 0,
+      "braceBad": 0,
+      "medianLines": 47,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 36,
+        "val": 7,
+        "test": 7
+      }
+    },
+    "COURSE_AI:claude": {
+      "files": 250,
+      "exactUnique": 250,
+      "skeletonUnique": 242,
+      "kinds": {
+        "complete": 250
+      },
+      "badStub": 0,
+      "stubMarker": 0,
+      "noMain": 0,
+      "braceBad": 0,
+      "medianLines": 40,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 176,
+        "test": 34,
+        "val": 40
+      }
+    },
+    "COURSE_AI:deepseek": {
+      "files": 460,
+      "exactUnique": 460,
+      "skeletonUnique": 44,
+      "kinds": {
+        "template": 460
+      },
+      "badStub": 460,
+      "stubMarker": 460,
+      "noMain": 0,
+      "braceBad": 0,
+      "medianLines": 49,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 326,
+        "test": 70,
+        "val": 64
+      }
+    },
+    "COURSE_AI:gemini": {
+      "files": 480,
+      "exactUnique": 457,
+      "skeletonUnique": 444,
+      "kinds": {
+        "complete": 80,
+        "fragment": 176,
+        "partial": 224
+      },
+      "badStub": 224,
+      "stubMarker": 0,
+      "noMain": 400,
+      "braceBad": 0,
+      "medianLines": 15,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 340,
+        "test": 72,
+        "val": 68
+      }
+    },
+    "COURSE_AI:qwen": {
+      "files": 88,
+      "exactUnique": 88,
+      "skeletonUnique": 83,
+      "kinds": {
+        "complete": 88
+      },
+      "badStub": 0,
+      "stubMarker": 0,
+      "noMain": 0,
+      "braceBad": 0,
+      "medianLines": 18,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 67,
+        "test": 11,
+        "val": 10
+      }
+    },
+    "COURSE_SV:synthetic": {
+      "files": 50,
+      "exactUnique": 50,
+      "skeletonUnique": 50,
+      "kinds": {
+        "complete": 50
+      },
+      "badStub": 0,
+      "stubMarker": 0,
+      "noMain": 0,
+      "braceBad": 0,
+      "medianLines": 33,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 36,
+        "val": 7,
+        "test": 7
+      }
+    }
+  },
+  "byLanguage": {
+    "c": {
+      "files": 889,
+      "exactUnique": 889,
+      "skeletonUnique": 662,
+      "kinds": {
+        "complete": 459,
+        "template": 230,
+        "fragment": 70,
+        "partial": 130
+      },
+      "badStub": 360,
+      "stubMarker": 230,
+      "noMain": 200,
+      "braceBad": 0,
+      "medianLines": 35,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 632,
+        "test": 131,
+        "val": 126
+      }
+    },
+    "cpp": {
+      "files": 969,
+      "exactUnique": 969,
+      "skeletonUnique": 739,
+      "kinds": {
+        "complete": 539,
+        "template": 230,
+        "fragment": 106,
+        "partial": 94
+      },
+      "badStub": 324,
+      "stubMarker": 230,
+      "noMain": 200,
+      "braceBad": 0,
+      "medianLines": 36,
+      "leakPPA60": 0,
+      "leakLC60": 0,
+      "splits": {
+        "train": 689,
+        "test": 142,
+        "val": 138
+      }
+    }
+  },
+  "duplicates": {
+    "exactDuplicateFiles": 263,
+    "skeletonDuplicateFiles": 713,
+    "cCppPairs": 869,
+    "cCppByteIdentical": 263
+  },
+  "problemCoverage": {
+    "cppProblems": 244,
+    "modelsPerProblem": {
+      "1": 4,
+      "3": 125,
+      "4": 85,
+      "5": 30
+    },
+    "problemsAllFive": 30
+  },
+  "leakage": {
+    "count60": {},
+    "bySource60": {},
+    "maxPPA": 0.4303,
+    "maxLeetCode": 0.2836,
+    "maxCodeNet": 0.2077
+  },
+  "leakExamples": []
+}

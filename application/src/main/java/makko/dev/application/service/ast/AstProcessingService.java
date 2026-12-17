@@ -45,6 +45,17 @@ public class AstProcessingService {
         this.astParserService = astParserService;
     }
 
+    /**
+     * Optional: xoa cache feature AST cua snippet sau khi parse lai, de du doan
+     * AI/export doc dung cay moi thay vi ban cache cu (TTL 60s).
+     */
+    private AstTreeService astTreeService;
+
+    @org.springframework.beans.factory.annotation.Autowired(required = false)
+    public void setAstTreeService(AstTreeService astTreeService) {
+        this.astTreeService = astTreeService;
+    }
+
     @Value("${app.ast-parser.executable-path:./ast_cc_parser}")
     private String parserExecutablePath;
 
@@ -88,6 +99,10 @@ public class AstProcessingService {
         // bo ast_agiarism/ast_nodes cho cung snippet). FK ast_nodes_ibfk_1 ON DELETE
         // CASCADE nen xoa analysis se don luon toan bo nodes con lai.
         if (snippet.getCodeId() != null) {
+            // AST sap bi thay -> bo cache feature de khong tra feature cu.
+            if (astTreeService != null) {
+                astTreeService.evict(snippet.getCodeId());
+            }
             int removed = astAnalysisRepository.findByCodeSnippetId(snippet.getCodeId()).size();
             if (removed > 0) {
                 log.info("♻️ Reprocess AST snippet ID {}: removing {} stale AST analysis record(s).",

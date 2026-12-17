@@ -213,7 +213,7 @@ public class AiHighlightService {
         try {
             CodeFeatureMetrics metrics =
                     snippetMetricsService.calculateMetrics(code, language);
-            return fromPrediction(aiOriginClassificationService.predict(metrics), "model");
+            return fromPrediction(aiOriginClassificationService.predict(metrics, codeId), "model");
         } catch (Exception e) {
             log.warn("On-the-fly prediction failed for snippet {}: {}", codeId, e.getMessage());
             return Overall.unknown();

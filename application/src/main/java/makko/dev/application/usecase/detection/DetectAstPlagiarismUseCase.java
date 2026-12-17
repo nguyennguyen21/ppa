@@ -6,15 +6,20 @@ import makko.dev.application.service.similarity.ASTCCSimilarityService.MatchingS
 import makko.dev.domain.entity.AstAnalysis;
 import makko.dev.domain.entity.AstNode;
 import makko.dev.domain.entity.CodeSnippet;
+import makko.dev.domain.entity.SimilarityResult;
+import makko.dev.domain.enums.MethodType;
 import makko.dev.domain.enums.SnippetStatus;
 import makko.dev.domain.repository.AstAnalysisRepository;
+import makko.dev.domain.repository.AstNodeRepository;
 import makko.dev.domain.repository.CodeSnippetRepository;
+import makko.dev.domain.repository.SimilarityResultRepository;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.math.BigDecimal;
+import java.time.LocalDateTime;
 import java.util.ArrayList;
 import java.util.HashMap;
 import java.util.List;
@@ -28,22 +33,28 @@ public class DetectAstPlagiarismUseCase {
 
     private final CodeSnippetRepository snippetRepo;
     private final AstAnalysisRepository astAnalysisRepo;
+    private final AstNodeRepository astNodeRepo;
     private final ASTCCSimilarityService astCCService;
+    private final SimilarityResultRepository similarityResultRepository;
 
     public DetectAstPlagiarismUseCase(CodeSnippetRepository snippetRepo,
                                       AstAnalysisRepository astAnalysisRepo,
-                                      ASTCCSimilarityService astCCService) {
+                                      AstNodeRepository astNodeRepo,
+                                      ASTCCSimilarityService astCCService,
+                                      SimilarityResultRepository similarityResultRepository) {
         this.snippetRepo = snippetRepo;
         this.astAnalysisRepo = astAnalysisRepo;
+        this.astNodeRepo = astNodeRepo;
         this.astCCService = astCCService;
+        this.similarityResultRepository = similarityResultRepository;
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PlagiarismReport execute(String assignmentId) {
         return execute(assignmentId, DEFAULT_THRESHOLD);
     }
 
-    @Transactional(readOnly = true)
+    @Transactional
     public PlagiarismReport execute(String assignmentId, BigDecimal threshold) {
         log.info("Starting AST-CC plagiarism detection for assignment: {} (threshold: {})", assignmentId, threshold);
         long startTime = System.currentTimeMillis();
@@ -63,7 +74,15 @@ public class DetectAstPlagiarismUseCase {
 
             if (analyses != null && !analyses.isEmpty()) {
                 // Lấy bản phân tích AST đầu tiên (hoặc mới nhất)
-                AstNode root = rebuildTree(analyses.get(0));
+                AstAnalysis analysis = analyses.get(0);
+                // Pseudo-AST (fallback regex) không phải AST thật -> không so khớp.
+                // is_valid=false của parser thật vẫn dùng được vì cây đã có node
+                // (xem AstTreeService.isPseudoAst).
+                if (makko.dev.application.service.ast.AstTreeService.isPseudoAst(analysis)) {
+                    log.debug("Skip pseudo AST for snippet {}", snippet.getCodeId());
+                    continue;
+                }
+                AstNode root = rebuildTree(analysis);
                 if (root != null) {
                     snippetsWithAst.add(new SnippetWithAst(snippet, root));
                 }
@@ -88,6 +107,10 @@ public class DetectAstPlagiarismUseCase {
 
                 AstCCResult result = astCCService.calculateSimilarity(a.root(), b.root());
                 totalComparisons++;
+
+                // Luu rieng ket qua AST-CC (MethodType.AST) de API tien trinh/doc
+                // ket qua tra kem cot astSimilarity ma khong doi diem COMPOSITE.
+                saveAstSimilarity(a, b, result, threshold);
 
                 if (result.similarityDecimal().compareTo(threshold) >= 0) {
                     List<MatchDetail> details = new ArrayList<>();
@@ -124,6 +147,48 @@ public class DetectAstPlagiarismUseCase {
         return new PlagiarismReport(assignmentId, snippets.size(), totalComparisons, matches);
     }
 
+    /**
+     * Upsert ket qua AST-CC cho mot cap snippet vao {@code similarity_results}
+     * voi {@link MethodType#AST}. Cac ban ghi COMPOSITE giu nguyen.
+     */
+    private void saveAstSimilarity(SnippetWithAst a, SnippetWithAst b,
+                                   AstCCResult result, BigDecimal threshold) {
+        if (similarityResultRepository == null
+                || a.snippet().getCodeId() == null || b.snippet().getCodeId() == null) {
+            return;
+        }
+        try {
+            CodeSnippet first = a.snippet().getCodeId() <= b.snippet().getCodeId()
+                    ? a.snippet() : b.snippet();
+            CodeSnippet second = first == a.snippet() ? b.snippet() : a.snippet();
+
+            SimilarityResult entity = similarityResultRepository
+                    .findBySnippetPairAndMethod(first.getCodeId(), second.getCodeId(), MethodType.AST)
+                    .orElseGet(SimilarityResult::new);
+            entity.setFirstSnippet(first);
+            entity.setSecondSnippet(second);
+            entity.setMethodType(MethodType.AST);
+            entity.setSimScore(result.similarityDecimal());
+            entity.setThresholdPassed(result.similarityDecimal().compareTo(threshold) >= 0);
+            entity.setThresholdValue(threshold);
+            entity.setWeightConfig("{\"ast\":1.0}");
+            entity.setExecutionTimeMs(BigDecimal.ZERO);
+            entity.setDetailJson(String.format(
+                    "{\"ast\":%s,\"scorePercent\":%d,\"intersection\":%d,\"union\":%d,"
+                            + "\"severity\":\"%s\",\"matches\":%d}",
+                    result.similarityDecimal(), result.scorePercent(),
+                    result.intersectionSize(), result.unionSize(),
+                    determineSeverity(result.similarityDecimal()),
+                    result.topMatches().size()));
+            entity.setCreatedAt(LocalDateTime.now());
+            similarityResultRepository.save(entity);
+        } catch (Exception e) {
+            // Khong de loi ghi ket qua phu lam hong ca lan detect AST.
+            log.warn("Cannot persist AST similarity for snippets {} and {}: {}",
+                    a.snippet().getCodeId(), b.snippet().getCodeId(), e.getMessage());
+        }
+    }
+
     // ==================== AST Tree Reconstruction ====================
 
     /**
@@ -131,6 +196,10 @@ public class DetectAstPlagiarismUseCase {
      */
     private AstNode rebuildTree(AstAnalysis analysis) {
         List<AstNode> nodes = analysis.getNodes();
+        // AstAnalysisMapper khong map danh sach node -> tai truc tiep theo astId.
+        if ((nodes == null || nodes.isEmpty()) && analysis.getAstId() != null) {
+            nodes = astNodeRepo.findByAstId(analysis.getAstId());
+        }
         if (nodes == null || nodes.isEmpty()) return null;
 
         Map<Integer, AstNode> nodeMap = new HashMap<>();

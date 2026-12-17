@@ -1,7 +1,6 @@
 package makko.dev.application.usecase.snippet;
 
 import jakarta.annotation.PreDestroy;
-import makko.dev.application.service.ast.AstProcessingService;
 import makko.dev.application.service.detection.CodeSimilarityDetectionService;
 import makko.dev.application.service.detection.basefile.BaseFileDetectionService;
 import makko.dev.application.service.snippet.SnippetPendingQueryService;
@@ -76,7 +75,6 @@ public class SnippetProcessingOrchestrator {
     private final CodeAdvancedMetricsRepository advancedMetricsRepo;
     private final KgramIndexRepository kgramIndexRepo;
     private final NgramDataRepository ngramDataRepository;
-    private final AstProcessingService astProcessingService;
     private final DetectTokenClonesUseCase detectTokenClonesUseCase;
     private final BaseFileDetectionService baseFileDetectionService;
     private final TransactionTemplate transactionTemplate;
@@ -98,7 +96,6 @@ public class SnippetProcessingOrchestrator {
                                      CodeAdvancedMetricsRepository advancedMetricsRepo,
                                      KgramIndexRepository kgramIndexRepo,
                                      NgramDataRepository ngramDataRepository,
-                                     AstProcessingService astProcessingService,
                                      DetectTokenClonesUseCase detectTokenClonesUseCase,
                                      BaseFileDetectionService baseFileDetectionService,
                                      TransactionTemplate transactionTemplate,
@@ -117,7 +114,6 @@ public class SnippetProcessingOrchestrator {
         this.advancedMetricsRepo = advancedMetricsRepo;
         this.kgramIndexRepo = kgramIndexRepo;
         this.ngramDataRepository = ngramDataRepository;
-        this.astProcessingService = astProcessingService;
         this.detectTokenClonesUseCase = detectTokenClonesUseCase;
         this.baseFileDetectionService = baseFileDetectionService;
         this.transactionTemplate = transactionTemplate;
@@ -142,7 +138,6 @@ public class SnippetProcessingOrchestrator {
         this.advancedMetricsRepo = null;
         this.kgramIndexRepo = null;
         this.ngramDataRepository = null;
-        this.astProcessingService = null;
         this.detectTokenClonesUseCase = null;
         this.baseFileDetectionService = null;
         this.transactionTemplate = null;

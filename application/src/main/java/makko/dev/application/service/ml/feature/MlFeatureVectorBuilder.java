@@ -18,7 +18,8 @@ import java.util.Set;
 
 /**
  * Chuyen CodeFeatureMetrics (+ derived features) thanh vector double cho ML.
- * Thu tu feature duoc co dinh trong FEATURE_NAMES de train/test nhat quan.
+ * Thu tu feature goc duoc co dinh trong FEATURE_NAMES; vector day du (co AST)
+ * dung FULL_FEATURE_NAMES de train/test nhat quan.
  *
  * <p><b>Tuong thich nguoc:</b> cac feature cu giu nguyen ten va vi tri. Feature
  * moi duoc noi vao cuoi mang, nen model Weka cu (luu theo ten) van duoc map
@@ -26,7 +27,7 @@ import java.util.Set;
  */
 public final class MlFeatureVectorBuilder {
 
-    public static final String[] FEATURE_NAMES = new String[] {
+    private static final String[] BASE_FEATURE_NAMES = new String[] {
         // base metrics (giu nguyen thu tu cu)
         "lineCount", "totalLines", "nonWhitespaceLines", "functionCountFeat", "variableCountFeat",
         "parameterCount", "loopCountFeat", "conditionalCount", "averageLineLength", "blankLineRatio",
@@ -52,22 +53,38 @@ public final class MlFeatureVectorBuilder {
         "rangeForCount", "ioStatementCount", "functionLengthStdDev"
     };
 
+    /** Danh sach 15 dac trung AST (M2.2). */
+    public static final String[] AST_FEATURE_NAMES = AstFeatures.featureNames();
+
+    /**
+     * Vector day du = 78 feature goc + 15 feature AST (93 chieu).
+     *
+     * <p>{@link #FEATURE_NAMES} van giu 78 feature goc de khong lam vo cac
+     * consumer cu (research 99 chieu, test baseline). Nhung noi nao train/model
+     * can dung AST thi doc {@code FULL_FEATURE_NAMES} va goi
+     * {@link #toFullVector(CodeFeatureMetrics, FeatureEngineeringService, double[])}.</p>
+     */
+    public static final String[] FULL_FEATURE_NAMES = concat(BASE_FEATURE_NAMES, AST_FEATURE_NAMES);
+
+    /** Ten cu: 78 feature goc (khong gom AST). */
+    public static final String[] FEATURE_NAMES = BASE_FEATURE_NAMES;
+
     /**
      * Cac feature chi phan anh KICH THUOC file. Chung khong duoc dua vao danh
      * sach ung vien khi chon feature, de model khong "hoc thuoc" file dai la AI.
      *
-     * <p>Van duoc giu trong {@link #FEATURE_NAMES} va trong file export de tuong
-     * thich du lieu cu; chi bi loai khoi candidate set cua qua trinh train.</p>
+     * <p>Van duoc giu trong {@link #FULL_FEATURE_NAMES} va trong file export de
+     * tuong thich du lieu cu; chi bi loai khoi candidate set khi train.</p>
      */
-    /** Danh sach 15 dac trung AST (M2.2). Chua duoc noi vao FEATURE_NAMES de giu tuong thich 78 feature. */
-    public static final String[] AST_FEATURE_NAMES = AstFeatures.featureNames();
     public static final Set<String> SIZE_PROXY_FEATURES = Collections.unmodifiableSet(new LinkedHashSet<>(List.of(
             "lineCount", "totalLines", "nonWhitespaceLines", "functionCountFeat", "variableCountFeat",
             "parameterCount", "loopCountFeat", "conditionalCount", "namespaceCount",
             "expressionStatementCount", "functionLengthAvg", "functionLengthMax",
             "returnStatementCount", "classCountFeat", "controlStructureCount", "commentCountFeat",
             "cyclomaticComplexityFeat", "avgCyclomaticComplexity", "uniqueIdentifierCount",
-            "statementCount"
+            "statementCount",
+            // AST: cac feature dem kich thuoc cay cung ti le voi do dai file.
+            "astNodeCount", "astDepth", "astBranchCount", "astLeafCount", "maxControlDepth"
     )));
 
     /** Danh sach feature duoc phep chon lam ung vien khi train. */
@@ -77,11 +94,11 @@ public final class MlFeatureVectorBuilder {
 
     static {
         FEATURE_INDEX = new LinkedHashMap<>();
-        for (int i = 0; i < FEATURE_NAMES.length; i++) {
-            FEATURE_INDEX.put(FEATURE_NAMES[i], i);
+        for (int i = 0; i < FULL_FEATURE_NAMES.length; i++) {
+            FEATURE_INDEX.put(FULL_FEATURE_NAMES[i], i);
         }
         List<String> candidates = new ArrayList<>();
-        for (String name : FEATURE_NAMES) {
+        for (String name : FULL_FEATURE_NAMES) {
             if (!SIZE_PROXY_FEATURES.contains(name)) {
                 candidates.add(name);
             }
@@ -194,6 +211,29 @@ public final class MlFeatureVectorBuilder {
     }
 
     /**
+     * Vector 93 chieu: 78 feature goc + 15 feature AST.
+     *
+     * <p>AST co the null (snippet chua parse duoc / goi cu) - khi do 15 chieu AST
+     * nhan 0. Model cu (chi 78 ten) van chay dung vi
+     * {@link #toModelVector(double[], String[])} chon theo TEN.</p>
+     */
+    public static double[] toFullVector(CodeFeatureMetrics m, FeatureEngineeringService fe,
+                                        double[] astFeatures) {
+        double[] base = toVector(m, fe);
+        double[] full = new double[FULL_FEATURE_NAMES.length];
+        System.arraycopy(base, 0, full, 0, Math.min(base.length, full.length));
+        if (astFeatures != null) {
+            int offset = FEATURE_NAMES.length;
+            int n = Math.min(astFeatures.length, AST_FEATURE_NAMES.length);
+            for (int i = 0; i < n; i++) {
+                double v = astFeatures[i];
+                full[offset + i] = (Double.isNaN(v) || Double.isInfinite(v)) ? 0.0 : v;
+            }
+        }
+        return full;
+    }
+
+    /**
      * Chon cac chieu tu vector day du theo danh sach ten feature cua model.
      *
      * <p>Day la cau noi giua vector 78 chieu hien tai va model cu chi dung 20
@@ -226,4 +266,11 @@ public final class MlFeatureVectorBuilder {
 
     private static double dbl(Integer x) { return x == null ? 0.0 : x.doubleValue(); }
     private static double bd(BigDecimal x) { return x == null ? 0.0 : x.doubleValue(); }
+
+    private static String[] concat(String[] first, String[] second) {
+        String[] out = new String[first.length + second.length];
+        System.arraycopy(first, 0, out, 0, first.length);
+        System.arraycopy(second, 0, out, first.length, second.length);
+        return out;
+    }
 }
